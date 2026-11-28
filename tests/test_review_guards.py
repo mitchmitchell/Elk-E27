@@ -629,6 +629,7 @@ def test_commentcheck_allows_only_the_listed_forms(tmp_path: Path) -> None:
         "x = 1  # fmt: skip",
         "x = 1  # fmt: skip -- keeps the aligned table",
         "# fmt: off -- keeps the aligned table",
+        "# fmt: on -- closes the aligned table",
     ],
 )
 def test_commentcheck_rejects_suppression_edges(tmp_path: Path, line: str) -> None:
@@ -655,6 +656,71 @@ def test_commentcheck_shell_gets_no_rule_reason_allowance(tmp_path: Path) -> Non
         encoding="utf-8",
     )
     assert [f.line for f in commentcheck.check_file(sample, "sample.sh")] == [2]
+
+
+@pytest.mark.parametrize(
+    ("source", "lines"),
+    [
+        ("x = 1#c\n", [1]),
+        ("x = 1 # c\n", [1]),
+        ('x = "v"#c\n', [1]),
+        ("x = ''#c\n", [1]),
+        ('x = ""#c\n', [1]),
+        ('x = """"""#c\n', [1]),
+        ('x = ["a",#c\n    "b"]\n', [1]),
+        ('x = "a#b"\n', []),
+        ("x = 'a#b'\n", []),
+        ('x = "a\\"#b"\n', []),
+        ("x = 'a\"#b'\n", []),
+        ('x = """\n# in a string\nmore#\n"""\n', []),
+        ("x = '''\n# in a string\n'''\n", []),
+        ('x = """\nline \\\n# still the string\n"""\n', []),
+        ('x = """\n# in a string\n""" # after\n', [3]),
+        ('x = """a"""" # after\n', [1]),
+        ('x = """a""""\ny = 1#c\n', [2]),
+        ('x = """a""#b"""\n', []),
+    ],
+)
+def test_commentcheck_reads_toml_comments_with_a_toml_tokenizer(
+    tmp_path: Path, source: str, lines: list[int]
+) -> None:
+    """A ``#`` outside a TOML string is a comment even without a space before it."""
+    sample = tmp_path / "sample.toml"
+    sample.write_text(source, encoding="utf-8")
+    assert [f.line for f in commentcheck.check_file(sample, "sample.toml")] == lines
+
+
+def test_commentcheck_keeps_the_yaml_hash_rule_for_yaml(tmp_path: Path) -> None:
+    """YAML still needs whitespace before ``#``; the same text is a comment in TOML."""
+    text = "x = 1#c\ny = 2 # c\n"
+    yaml_file = tmp_path / "sample.yml"
+    yaml_file.write_text(text, encoding="utf-8")
+    toml_file = tmp_path / "sample.toml"
+    toml_file.write_text(text, encoding="utf-8")
+    assert [f.line for f in commentcheck.check_file(yaml_file, "sample.yml")] == [2]
+    assert [f.line for f in commentcheck.check_file(toml_file, "sample.toml")] == [1, 2]
+
+
+def test_commentcheck_toml_exclusion_reason_needs_no_space(tmp_path: Path) -> None:
+    """A reasoned exclude entry stays allowed when its ``#`` touches the comma."""
+    sample = tmp_path / "sample.toml"
+    sample.write_text(
+        'extend-exclude = [\n    "scripts/vendored.py",# vendored upstream file\n'
+        '    "tests/fixtures",# why\n]\n',
+        encoding="utf-8",
+    )
+    assert [f.line for f in commentcheck.check_file(sample, "sample.toml")] == [3]
+
+
+def test_commentcheck_flags_a_new_comment_in_the_dev_ha_config(tmp_path: Path) -> None:
+    """The dev Home Assistant config keeps its URL comments and gains no others."""
+    config = ROOT / "config" / "configuration.yaml"
+    text = config.read_text(encoding="utf-8")
+    assert commentcheck.check_file(config, "config/configuration.yaml") == []
+    sample = tmp_path / "configuration.yaml"
+    sample.write_text(f"{text}# turn on debug logging\n", encoding="utf-8")
+    lines = [f.line for f in commentcheck.check_file(sample, "configuration.yaml")]
+    assert lines == [len(text.splitlines()) + 1]
 
 
 def test_commentcheck_ceiling_must_match_exactly(tmp_path: Path) -> None:
@@ -690,6 +756,7 @@ def test_commentcheck_scope_covers_code_tests_scripts_and_config() -> None:
         ".github/workflows/lint.yml",
         ".ruff.toml",
         "pytest.ini",
+        "config/configuration.yaml",
     ):
         assert expected in scanned
     assert "scripts/loopcheck.py" not in scanned

@@ -320,3 +320,37 @@ def test_elk111_ignores_metadata_exception_classes(
     path = tmp_path / "probe_loop.py"
     path.write_text(source, encoding="utf-8")
     assert loopcheck.check_source(source, path, loopcheck.Config(root=tmp_path)) == []
+
+
+def _elk111(tmp_path: Path, source: str) -> list[tuple[str, int]]:
+    path = tmp_path / "probe_loop.py"
+    path.write_text(source, encoding="utf-8")
+    findings = loopcheck.check_source(source, path, loopcheck.Config(root=tmp_path))
+    return [(f.code, f.line) for f in findings]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "importlib.metadata.distribution('elke27')",
+        "importlib.metadata.distributions()",
+        "importlib.metadata.files('elke27')",
+        "importlib.metadata.requires('elke27')",
+        "importlib.metadata.metadata('elke27')",
+        "importlib.metadata.entry_points()",
+        "importlib.metadata.packages_distributions()",
+    ],
+)
+def test_elk111_flags_every_metadata_reader(tmp_path: Path, call: str) -> None:
+    """Every importlib.metadata reader is ELK111; the no-I/O list is exceptions only."""
+    source = f"import importlib.metadata\n\n\ndef f():\n    return {call}\n"
+    assert _elk111(tmp_path, source) == [("ELK111", 5)]
+
+
+def test_elk111_getattr_resolution_needs_builtin_getattr(tmp_path: Path) -> None:
+    """A local function named like getattr does not resolve to the imported member."""
+    source = (
+        "import importlib\n\n\ndef pick(a, b):\n    return a\n\n\n"
+        "def f():\n    return pick(importlib, 'import_module')('json')\n"
+    )
+    assert _elk111(tmp_path, source) == []

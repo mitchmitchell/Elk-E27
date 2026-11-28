@@ -45,6 +45,7 @@ if TYPE_CHECKING:
 SHELL_SHEBANG = "#!"
 CONFIG_SUFFIXES = {".toml", ".ini", ".cfg", ".txt", ".yml", ".yaml", ".sh"}
 MIN_REASON_WORDS = 3
+MULTILINE_QUOTES = {'"""', "'''"}
 
 URL_ONLY = re.compile(r"https?://\S+")
 LICENSE = re.compile(r"SPDX-License-Identifier:|^Copyright\b")
@@ -188,12 +189,72 @@ def _hash_index(line: str) -> int | None:
     return None
 
 
-def config_comments(source: str) -> Iterator[tuple[int, str, str]]:
-    """Yield ``(line, raw comment, code before it)`` for ``#`` comments."""
+def _skip_quoted(line: str, index: int, state: str) -> tuple[int, str | None]:
+    """Advance through string content from ``index``; return ``(index, state)``."""
+    quote = state[0]
+    multiline = state in MULTILINE_QUOTES
+    while index < len(line):
+        char = line[index]
+        if char == "\\" and quote == '"':
+            index += 2
+        elif char != quote:
+            index += 1
+        elif not multiline:
+            return index + 1, None
+        else:
+            run = len(line) - index - len(line[index:].lstrip(quote))
+            if run >= len(state):
+                return index + run, None
+            index += run
+    return index, state if multiline else None
+
+
+def toml_hash_indexes(source: str) -> dict[int, int]:
+    """
+    Return ``{line: column}`` for the ``#`` that starts a TOML comment on a line.
+
+    A ``#`` inside a basic, literal or multi-line string is not a comment, and a
+    comment needs no whitespace before it (``x = 1#c`` is a comment).
+    """
+    found: dict[int, int] = {}
+    state: str | None = None
     for number, line in enumerate(source.splitlines(), 1):
-        index = _hash_index(line)
-        if index is not None:
-            yield number, line[index:], line[:index]
+        index = 0
+        while index < len(line):
+            if state is not None:
+                index, state = _skip_quoted(line, index, state)
+                continue
+            char = line[index]
+            if char == "#":
+                found[number] = index
+                break
+            if char in {"'", '"'}:
+                opener = char * 3 if line.startswith(char * 3, index) else char
+                state = opener
+                index += len(opener)
+            else:
+                index += 1
+    return found
+
+
+def hash_indexes(source: str, *, toml: bool = False) -> dict[int, int]:
+    """Return ``{line: column}`` of each comment-starting ``#`` in a config file."""
+    if toml:
+        return toml_hash_indexes(source)
+    return {
+        number: index
+        for number, line in enumerate(source.splitlines(), 1)
+        if (index := _hash_index(line)) is not None
+    }
+
+
+def config_comments(
+    source: str, *, toml: bool = False
+) -> Iterator[tuple[int, str, str]]:
+    """Yield ``(line, raw comment, code before it)`` for ``#`` comments."""
+    lines = source.splitlines()
+    for number, index in hash_indexes(source, toml=toml).items():
+        yield number, lines[number - 1][index:], lines[number - 1][:index]
 
 
 def _explains_rule(lines: list[str], number: int, code: str) -> bool:
@@ -209,12 +270,16 @@ def _explains_rule(lines: list[str], number: int, code: str) -> bool:
     return False
 
 
-def exclusion_entry_lines(lines: list[str]) -> set[int]:
+def exclusion_entry_lines(
+    lines: list[str], hashes: dict[int, int] | None = None
+) -> set[int]:
     """Return the line numbers of string entries inside exclude lists."""
+    if hashes is None:
+        hashes = hash_indexes("\n".join(lines))
     entries: set[int] = set()
     inside = False
     for number, line in enumerate(lines, 1):
-        index = _hash_index(line)
+        index = hashes.get(number)
         code = line if index is None else line[:index]
         if EXCLUDE_LIST.match(code):
             inside = "]" not in code
@@ -238,8 +303,9 @@ def check_file(path: Path, rel: str) -> list[Finding]:
                 findings.append(Finding(rel, number, raw.strip()))
         return findings
     lines = source.splitlines()
-    excluded_entries = exclusion_entry_lines(lines)
-    for number, raw, code in config_comments(source):
+    toml = path.suffix == ".toml"
+    excluded_entries = exclusion_entry_lines(lines, hash_indexes(source, toml=toml))
+    for number, raw, code in config_comments(source, toml=toml):
         body = raw.lstrip("#").strip()
         if allowed(body, first_line=number == 1, raw=raw):
             continue

@@ -1,5 +1,6 @@
 [tool.elke27.commentcheck]
 paths = [
+    "config/configuration.yaml",
     "custom_components",
     "tests",
     "scripts",
