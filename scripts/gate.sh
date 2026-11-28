@@ -35,7 +35,8 @@ With no arguments every step runs, in this order:
   pytest       pytest with runtime, unraisable and thread warnings as errors,
                recording branch coverage of $PACKAGE in coverage.xml
   diffcov      every changed $PACKAGE line and branch since the merge base
-               with \$GATE_BASE (default origin/main) is covered (100%)
+               with \$GATE_BASE (default origin/main) is covered (100%); fails
+               when coverage.xml is older than a file under $PACKAGE or tests
   hassfest     Home Assistant hassfest at the pinned homeassistant version
 
 Groups: lint (deps ruff format mypy loopcheck comments passthrough),
@@ -105,10 +106,18 @@ step_diffcov() {
         echo "coverage.xml is missing; the pytest step must run first"
         return 1
     fi
+    if [ -n "$(find "$PACKAGE" tests -type f -not -path '*/__pycache__/*' -newer coverage.xml | head -n 1)" ]; then
+        echo "coverage.xml is older than the working tree; run the pytest step first"
+        return 1
+    fi
     if ! git rev-parse --verify --quiet "$GATE_BASE^{commit}" >/dev/null; then
         echo "compare base $GATE_BASE not found; fetch it (git fetch origin main)"
         return 1
     fi
+    git merge-base "$GATE_BASE" HEAD >/dev/null 2>&1 || {
+        echo "no merge base with $GATE_BASE; fetch full history (fetch-depth: 0)"
+        return 1
+    }
     "$PY" -m diff_cover.diff_cover_tool coverage.xml \
         --compare-branch="$GATE_BASE" --branch-coverage \
         --include "$PACKAGE/**" --include-untracked --fail-under=100

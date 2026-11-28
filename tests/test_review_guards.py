@@ -496,6 +496,37 @@ def test_ci_runs_checks_only_through_the_gate_script() -> None:
     assert _workflow_dir_problems(WORKFLOWS) == []
 
 
+GATE = ROOT / "scripts" / "gate.sh"
+DIFFCOV_FLAGS = (
+    "--cov-branch",
+    "--branch-coverage",
+    '--include "$PACKAGE/**"',
+    "--include-untracked",
+)
+
+
+def test_gate_diffcov_contract_is_pinned() -> None:
+    """The diff-coverage step keeps its threshold, scope and CI history (#195)."""
+    text = GATE.read_text(encoding="utf-8")
+    for flag in DIFFCOV_FLAGS:
+        assert flag in text, flag
+    assert re.search(r"--fail-under=100$", text, re.MULTILINE)
+    order = re.search(r"^ORDER=\((.*)\)$", text, re.MULTILINE)
+    assert order is not None
+    steps = order.group(1).split()
+    assert steps.index("pytest") + 1 == steps.index("diffcov")
+    assert 'tests) echo "deps pytest diffcov"' in text
+    workflow = _load_workflow(WORKFLOWS / "tests.yml")
+    assert isinstance(workflow, dict)
+    steps_in_job = workflow["jobs"]["pytest"]["steps"]
+    checkout = next(
+        step
+        for step in steps_in_job
+        if str(step.get("uses", "")).startswith("actions/checkout@")
+    )
+    assert checkout["with"]["fetch-depth"] == 0
+
+
 _REUSABLE_JOB = {
     "uses": "org/repo/.github/workflows/lint.yml@v1",
     "permissions": {},
