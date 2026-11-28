@@ -409,6 +409,8 @@ GATE_WORKFLOWS = {
 }
 _DIRECT_CHECK = re.compile(r"\b(ruff|mypy|pytest|loopcheck|hassfest)\b")
 ALLOWED_ACTIONS = ("actions/checkout@", "actions/setup-python@", "hacs/action@")
+_FULL_SHA = re.compile(r"[0-9a-f]{40}")
+_ELKE27_INSTALL = re.compile(r"elke27|manifest\.json", re.IGNORECASE)
 
 
 def _load_workflow(path: Path) -> object:
@@ -434,11 +436,20 @@ def _job_problems(where: str, job: object) -> tuple[list[str], list[str]]:
         uses = step.get("uses")
         if uses is not None and not str(uses).startswith(ALLOWED_ACTIONS):
             problems.append(f"{at} uses {uses}, which is not allowlisted")
+        elif uses is not None and not _FULL_SHA.fullmatch(str(uses).partition("@")[2]):
+            problems.append(
+                f"{at} uses {uses}, which is not pinned to a full commit SHA"
+            )
         if "run" in step:
             run = str(step["run"])
             runs.append(run)
             if _DIRECT_CHECK.search(run) and "gate.sh" not in run:
                 problems.append(f"{at} runs a check outside scripts/gate.sh")
+            if _ELKE27_INSTALL.search(run):
+                problems.append(
+                    f"{at} names elke27 or reads manifest.json; "
+                    "requirements_test.txt and the gate deps step own the pin"
+                )
     return problems, runs
 
 
@@ -539,6 +550,9 @@ def test_reusable_workflow_job_fails_the_guard(tmp_path: Path) -> None:
         assert f"{name}:x: job has no steps" in problems
 
 
+_PINNED = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+
+
 def test_unlisted_step_action_fails_the_guard() -> None:
     """A step action outside the allowlist fails (Tester F1)."""
     workflow = {
@@ -546,7 +560,7 @@ def test_unlisted_step_action_fails_the_guard() -> None:
         "jobs": {
             "lint": {
                 "steps": [
-                    {"uses": "actions/checkout@abc"},
+                    {"uses": f"actions/checkout@{_PINNED}"},
                     {"uses": "home-assistant/actions/hassfest@abc"},
                     {"run": "scripts/gate.sh lint"},
                 ]
@@ -739,8 +753,78 @@ def test_lookalike_actions_fail_the_guard() -> None:
 
 def test_each_allowlisted_action_passes_the_guard() -> None:
     """Every allowlisted action passes on its own."""
-    for uses in ("actions/checkout@v4", "actions/setup-python@v5", "hacs/action@main"):
+    for action in ("actions/checkout", "actions/setup-python", "hacs/action"):
+        uses = f"{action}@{_PINNED}"
         assert _one_job({"steps": [{"uses": uses}, _GATE_STEP]}) == [], uses
+
+
+_NOT_PINNED = "which is not pinned to a full commit SHA"
+_UNPINNED = (
+    "actions/checkout@v4",
+    "actions/setup-python@v5.1.0",
+    "hacs/action@main",
+    "actions/checkout@3d3c42e",
+    f"actions/checkout@{_PINNED[:-1]}",
+    f"actions/checkout@{_PINNED}0",
+    f"actions/checkout@{_PINNED.upper()}",
+    f"actions/checkout@{_PINNED[:-1]}g",
+    "actions/checkout@",
+)
+
+
+def test_unpinned_action_fails_the_guard() -> None:
+    """An allowlisted action must be pinned to a full 40-character commit SHA."""
+    for uses in _UNPINNED:
+        expected = f"lint.yml:lint: step 0 uses {uses}, {_NOT_PINNED}"
+        assert _one_job({"steps": [{"uses": uses}, _GATE_STEP]}) == [expected], uses
+
+
+def test_tag_pinned_workflow_file_fails_the_directory_guard(tmp_path: Path) -> None:
+    """Swapping a pinned SHA for a tag in a real workflow file is caught."""
+    for path in WORKFLOWS.iterdir():
+        if path.suffix in WORKFLOW_SUFFIXES:
+            text = path.read_text(encoding="utf-8")
+            if path.name == "lint.yml":
+                text = text.replace(
+                    f"actions/checkout@{_PINNED}", "actions/checkout@v7"
+                )
+            (tmp_path / path.name).write_text(text, encoding="utf-8")
+    assert _workflow_dir_problems(tmp_path) == [
+        f"lint.yml:ruff: step 0 uses actions/checkout@v7, {_NOT_PINNED}"
+    ]
+
+
+_INLINE_INSTALLS = (
+    "pip install elke27==0.5.0",
+    "python3 -m pip install -U elke27",
+    "pip install ELKE27==0.6.0",
+    "python3 -c \"import json; print(json.load(open('manifest.json')))\"",
+    "jq -r '.requirements[0]' manifest.json | xargs pip install",
+    "scripts/gate.sh lint && pip install elke27==0.5.0",
+)
+
+
+_INLINE_PROBLEM = (
+    "names elke27 or reads manifest.json; "
+    "requirements_test.txt and the gate deps step own the pin"
+)
+
+
+def test_inline_elke27_install_fails_the_guard() -> None:
+    """A run step that names elke27 or reads manifest.json fails."""
+    for run in _INLINE_INSTALLS:
+        problems = _one_job({"steps": [{"run": run}, _GATE_STEP]})
+        assert problems == [f"lint.yml:lint: step 0 {_INLINE_PROBLEM}"], run
+
+
+def test_requirements_install_and_gate_steps_pass_the_guard() -> None:
+    """The one sanctioned install path, requirements_test.txt, is not flagged."""
+    steps = [
+        {"run": "python3 -m pip install -r requirements_test.txt"},
+        {"run": "python3 -m pip install uv==0.13.5"},
+        _GATE_STEP,
+    ]
+    assert _one_job({"steps": steps}) == []
 
 
 def test_direct_checks_fail_and_gate_steps_pass() -> None:
