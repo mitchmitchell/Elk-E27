@@ -785,9 +785,13 @@ def test_tag_pinned_workflow_file_fails_the_directory_guard(tmp_path: Path) -> N
         if path.suffix in WORKFLOW_SUFFIXES:
             text = path.read_text(encoding="utf-8")
             if path.name == "lint.yml":
-                text = text.replace(
-                    f"actions/checkout@{_PINNED}", "actions/checkout@v7"
+                text, swapped = re.subn(
+                    r"actions/checkout@[0-9a-f]{40}",
+                    "actions/checkout@v7",
+                    text,
+                    count=1,
                 )
+                assert swapped == 1
             (tmp_path / path.name).write_text(text, encoding="utf-8")
     assert _workflow_dir_problems(tmp_path) == [
         f"lint.yml:ruff: step 0 uses actions/checkout@v7, {_NOT_PINNED}"
