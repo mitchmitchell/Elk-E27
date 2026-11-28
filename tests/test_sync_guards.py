@@ -255,11 +255,12 @@ def test_scanner_counts_each_form(tmp_path: Path) -> None:
         "    spread = time.monotonic() - time.monotonic()\n"
         "    await asyncio.gather(asyncio.sleep(1), nap(2))\n"
         "    await asyncio.wait_for(asyncio.sleep(5), 1)\n"
-        "    stamp = time.time_ns() + time.perf_counter_ns()\n",
+        "    stamp = time.time_ns() + time.perf_counter_ns()\n"
+        "    await asyncio.shield(asyncio.sleep(1))\n",
         encoding="utf-8",
     )
     expected = [6, 7, 9, 10, 11, 12, 13, 15, 16, 18, 20, 22]
-    expected += [25, 25, 26, 26, 27, 28, 28]
+    expected += [25, 25, 26, 26, 27, 28, 28, 29]
     if _test_sync_lines(module) != expected:
         pytest.fail(f"{_test_sync_lines(module)} != {expected}")
 
