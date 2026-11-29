@@ -27,7 +27,15 @@ TESTS = ROOT / "tests"
 EXCLUDED = {TESTS / "loopcheck"}
 
 SLEEP_CALLS = {"asyncio.sleep", "time.sleep"}
-CLOCK_CALLS = {"time.monotonic", "time.time", "time.perf_counter", "time.monotonic_ns"}
+CLOCK_CALLS = {
+    "time.monotonic",
+    "time.time",
+    "time.perf_counter",
+    "time.monotonic_ns",
+    "time.time_ns",
+    "time.perf_counter_ns",
+}
+SLEEP_WRAPPERS = {"asyncio.gather", "asyncio.wait_for", "asyncio.shield"}
 LOOP_GETTERS = {"asyncio.get_running_loop", "asyncio.get_event_loop"}
 ALIASED_CALLS = SLEEP_CALLS | CLOCK_CALLS
 
@@ -115,6 +123,16 @@ class _Scanner:
             and self.qualify(node.value.func) == "asyncio.sleep"
         ]
 
+    def wrapped_sleeps(self) -> list[int]:
+        """Sleeps handed straight to ``gather``, ``wait_for`` or ``shield``."""
+        return [
+            arg.lineno
+            for node in ast.walk(self.tree)
+            if isinstance(node, ast.Call) and self.qualify(node.func) in SLEEP_WRAPPERS
+            for arg in node.args
+            if isinstance(arg, ast.Call) and self.qualify(arg.func) == "asyncio.sleep"
+        ]
+
     def blocking_sleeps(self) -> list[int]:
         return [
             node.lineno
@@ -159,6 +177,7 @@ def _test_sync_lines(path: Path) -> list[int]:
     scanner = _scanner(path)
     lines = [
         *scanner.awaited_sleeps(),
+        *scanner.wrapped_sleeps(),
         *scanner.blocking_sleeps(),
         *scanner.clock_reads(),
     ]
@@ -175,7 +194,7 @@ def _sync_counts() -> dict[str, list[int]]:
 
 
 def test_tests_do_not_synchronise_with_sleeps_or_the_clock() -> None:
-    """Awaited sleeps, time.sleep and clock reads in tests only shrink."""
+    """Awaited or wrapped sleeps, time.sleep and clock reads only shrink."""
     found = _sync_counts()
     problems = []
     for rel in sorted(set(found) | set(SLEEP_CEILING)):
@@ -206,7 +225,7 @@ def test_integration_never_yields_with_sleep_zero() -> None:
 
 
 def test_scanner_counts_each_form(tmp_path: Path) -> None:
-    """Awaited sleeps, aliases, time.sleep and every clock read count once."""
+    """Awaited and wrapped sleeps, aliases, time.sleep and clock reads all count."""
     module = tmp_path / "test_sample.py"
     module.write_text(
         "import asyncio\n"
@@ -228,10 +247,20 @@ def test_scanner_counts_each_form(tmp_path: Path) -> None:
         "    s = asyncio.sleep\n"
         "    await s(delay=0)\n"
         "    clock = time.monotonic_ns\n"
-        "    elapsed = clock() - t0\n",
+        "    elapsed = clock() - t0\n"
+        "    blocker = time.sleep\n"
+        "    blocker(1)\n"
+        "    from .asyncio import sleep as rel_nap\n"
+        "    await rel_nap(1)\n"
+        "    spread = time.monotonic() - time.monotonic()\n"
+        "    await asyncio.gather(asyncio.sleep(1), nap(2))\n"
+        "    await asyncio.wait_for(asyncio.sleep(5), 1)\n"
+        "    stamp = time.time_ns() + time.perf_counter_ns()\n"
+        "    await asyncio.shield(asyncio.sleep(1))\n",
         encoding="utf-8",
     )
-    expected = [6, 7, 9, 10, 11, 12, 13, 15, 16, 18, 20]
+    expected = [6, 7, 9, 10, 11, 12, 13, 15, 16, 18, 20, 22]
+    expected += [25, 25, 26, 26, 27, 28, 28, 29]
     if _test_sync_lines(module) != expected:
         pytest.fail(f"{_test_sync_lines(module)} != {expected}")
 
