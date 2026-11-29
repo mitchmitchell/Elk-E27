@@ -712,6 +712,21 @@ def test_commentcheck_toml_exclusion_reason_needs_no_space(tmp_path: Path) -> No
     assert [f.line for f in commentcheck.check_file(sample, "sample.toml")] == [3]
 
 
+def test_exclusion_entry_lines_requires_hashes_and_rejects_the_yaml_rule() -> None:
+    """A TOML exclude entry whose ``#`` touches the comma needs TOML comment columns."""
+    source = (
+        'extend-exclude = [\n    "scripts/vendored.py",# vendored upstream file\n'
+        '    "tests/fixtures",# why\n]\n'
+    )
+    lines = source.splitlines()
+    toml_hashes = commentcheck.hash_indexes(source, toml=True)
+    yaml_hashes = commentcheck.hash_indexes(source, toml=False)
+    assert commentcheck.exclusion_entry_lines(lines, toml_hashes) == {2, 3}
+    assert commentcheck.exclusion_entry_lines(lines, yaml_hashes) == set()
+    with pytest.raises(TypeError):
+        commentcheck.exclusion_entry_lines(lines)
+
+
 def test_commentcheck_flags_a_new_comment_in_the_dev_ha_config(tmp_path: Path) -> None:
     """The dev Home Assistant config keeps its URL comments and gains no others."""
     config = ROOT / "config" / "configuration.yaml"

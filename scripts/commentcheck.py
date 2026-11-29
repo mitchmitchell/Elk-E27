@@ -249,11 +249,12 @@ def hash_indexes(source: str, *, toml: bool = False) -> dict[int, int]:
 
 
 def config_comments(
-    source: str, *, toml: bool = False
+    source: str,
+    hashes: dict[int, int],
 ) -> Iterator[tuple[int, str, str]]:
     """Yield ``(line, raw comment, code before it)`` for ``#`` comments."""
     lines = source.splitlines()
-    for number, index in hash_indexes(source, toml=toml).items():
+    for number, index in hashes.items():
         yield number, lines[number - 1][index:], lines[number - 1][:index]
 
 
@@ -270,12 +271,8 @@ def _explains_rule(lines: list[str], number: int, code: str) -> bool:
     return False
 
 
-def exclusion_entry_lines(
-    lines: list[str], hashes: dict[int, int] | None = None
-) -> set[int]:
+def exclusion_entry_lines(lines: list[str], hashes: dict[int, int]) -> set[int]:
     """Return the line numbers of string entries inside exclude lists."""
-    if hashes is None:
-        hashes = hash_indexes("\n".join(lines))
     entries: set[int] = set()
     inside = False
     for number, line in enumerate(lines, 1):
@@ -303,9 +300,9 @@ def check_file(path: Path, rel: str) -> list[Finding]:
                 findings.append(Finding(rel, number, raw.strip()))
         return findings
     lines = source.splitlines()
-    toml = path.suffix == ".toml"
-    excluded_entries = exclusion_entry_lines(lines, hash_indexes(source, toml=toml))
-    for number, raw, code in config_comments(source, toml=toml):
+    hashes = hash_indexes(source, toml=path.suffix == ".toml")
+    excluded_entries = exclusion_entry_lines(lines, hashes)
+    for number, raw, code in config_comments(source, hashes):
         body = raw.lstrip("#").strip()
         if allowed(body, first_line=number == 1, raw=raw):
             continue
