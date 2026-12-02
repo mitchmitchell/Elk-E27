@@ -16,7 +16,7 @@ STRICT_WARNINGS=(
     -W error::pytest.PytestUnhandledThreadExceptionWarning
 )
 GATE_BASE="${GATE_BASE:-origin/main}"
-ORDER=(deps ruff format mypy loopcheck comments passthrough pytest diffcov hassfest)
+ORDER=(deps ruff format mypy loopcheck comments passthrough releasenotes pytest diffcov hassfest)
 
 usage() {
     cat <<USAGE
@@ -32,6 +32,7 @@ With no arguments every step runs, in this order:
   loopcheck    scripts/loopcheck.py on $PACKAGE
   comments     scripts/commentcheck.py: no comment beyond the frozen ceiling
   passthrough  the integration never uses the elke27 raw pass-through
+  releasenotes docs/release-notes links are absolute https and tag-pinned
   pytest       pytest with runtime, unraisable and thread warnings as errors,
                recording branch coverage of $PACKAGE in coverage.xml
   diffcov      every changed $PACKAGE line and branch since the merge base
@@ -39,7 +40,7 @@ With no arguments every step runs, in this order:
                when coverage.xml is older than a file under $PACKAGE or tests
   hassfest     Home Assistant hassfest at the pinned homeassistant version
 
-Groups: lint (deps ruff format mypy loopcheck comments passthrough),
+Groups: lint (deps ruff format mypy loopcheck comments passthrough releasenotes),
         tests (deps pytest diffcov), validate (hassfest), all.
 Every selected step runs; the exit status is 1 if any failed.
 USAGE
@@ -92,6 +93,10 @@ step_passthrough() {
         return 1
     fi
     echo "no raw pass-through use"
+}
+
+step_releasenotes() {
+    "$PY" scripts/release_notes_links.py
 }
 
 step_pytest() {
@@ -168,10 +173,10 @@ step_hassfest() {
 expand() {
     case "$1" in
         all) echo "${ORDER[@]}" ;;
-        lint) echo "deps ruff format mypy loopcheck comments passthrough" ;;
+        lint) echo "deps ruff format mypy loopcheck comments passthrough releasenotes" ;;
         tests) echo "deps pytest diffcov" ;;
         validate) echo "hassfest" ;;
-        deps | ruff | format | mypy | loopcheck | comments | passthrough | pytest | diffcov | hassfest) echo "$1" ;;
+        deps | ruff | format | mypy | loopcheck | comments | passthrough | releasenotes | pytest | diffcov | hassfest) echo "$1" ;;
         *) return 1 ;;
     esac
 }

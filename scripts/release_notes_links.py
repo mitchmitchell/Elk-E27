@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""
+Check that docs/release-notes links are absolute https and tag-pinned.
+
+A GitHub Release body is published byte-for-byte from
+``docs/release-notes/vX.Y.Z.md``. Relative links resolve in the repository
+view and break in a release body, so every Markdown link and bare URL in
+those files must be an absolute ``https://`` URL (in-page ``#`` anchors are
+allowed). A ``github.com/mitchmitchell/HACS-Elk-E27`` ``/blob/`` or
+``/tree/`` link must be pinned to the tag in that notes file's name
+(``v0.5.1.md`` → ``/blob/v0.5.1/`` or ``/tree/v0.5.1/``). Compare URLs and
+other hosts stay allowed.
+
+The only grandfathered files are listed in ``ALLOWLIST`` (exact paths, not a
+glob). Adding a path needs a tracking issue; dropping a path is required
+once that file no longer needs the exception. The checker does not rewrite
+files.
+
+Usage: ``python scripts/release_notes_links.py [ROOT]``. Prints findings and
+exits 1 when any file fails.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+from pathlib import Path
+import re
+import sys
+from typing import TYPE_CHECKING
+from urllib.parse import unquote, urlparse
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+NOTES_DIR = Path("docs") / "release-notes"
+REPO_HOST = "github.com"
+REPO_PREFIX = "/mitchmitchell/HACS-Elk-E27/"
+VERSION_FILE = re.compile(r"^(v[0-9]+(?:\.[0-9]+)*)\.md$")
+ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "docs/release-notes/v0.2.0.md",
+        "docs/release-notes/v0.2.1.md",
+        "docs/release-notes/v0.5.0.md",
+    }
+)
+
+_FENCE_OPEN = re.compile(r"^( {0,3})(`{3,}|~{3,})")
+_INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`)(?:(?!\1).)*?\1")
+_INLINE_LINK = re.compile(
+    r"!\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*"
+    r"(?P<imgdest><[^>\n]+>|(?:[^()\s]|\([^)]*\))+)"
+    r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
+    r"|\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*"
+    r"(?P<dest><[^>\n]+>|(?:[^()\s]|\([^)]*\))+)"
+    r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
+)
+_REF_DEF = re.compile(
+    r"^ {0,3}\[[^\]]+\]:\s*(?P<dest><[^>]+>|\S+)"
+    r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*$",
+    re.MULTILINE,
+)
+_AUTOLINK = re.compile(r"<(?P<dest>[a-zA-Z][a-zA-Z0-9+.-]*:[^\s>]+)>")
+_BARE_URL = re.compile(r"(?P<dest>https?://[^\s<>\]\"']+|//[^\s<>\]\"']+)")
+
+
+@dataclass(frozen=True, slots=True)
+class LinkUse:
+    """One link or bare URL destination, with its 1-based line number."""
+
+    line: int
+    target: str
+
+
+def _strip_fences(text: str) -> str:
+    """Blank out fenced code blocks while preserving line numbers."""
+    lines = text.splitlines(keepends=True)
+    out: list[str] = []
+    fence: str | None = None
+    for line in lines:
+        newline = "\n" if line.endswith("\n") else ""
+        if fence is not None:
+            if line.lstrip(" ").startswith(fence):
+                fence = None
+            out.append(newline)
+            continue
+        match = _FENCE_OPEN.match(line)
+        if match:
+            fence = match.group(2)
+            out.append(newline)
+            continue
+        out.append(line)
+    return "".join(out)
+
+
+def _strip_inline_code(text: str) -> str:
+    """Replace inline code spans with spaces so they are not parsed as links."""
+    return _INLINE_CODE.sub(lambda match: " " * len(match.group(0)), text)
+
+
+def _destination(raw: str) -> str:
+    """Return the URL from a markdown destination, without angles or a title."""
+    text = raw.strip()
+    if text.startswith("<") and text.endswith(">"):
+        return text[1:-1].strip()
+    return text.split()[0] if text else text
+
+
+def _line_at(text: str, index: int) -> int:
+    return text.count("\n", 0, index) + 1
+
+
+def _trim_bare_url(raw: str) -> str:
+    """Strip punctuation that commonly follows a bare URL in prose."""
+    return raw.rstrip(".,;:'\")")
+
+
+def iter_link_targets(text: str) -> list[LinkUse]:
+    """Return markdown, autolink, and bare-URL destinations from ``text``."""
+    body = _strip_inline_code(_strip_fences(text))
+    found: list[LinkUse] = []
+    seen: set[tuple[int, str]] = set()
+
+    def add(index: int, raw: str, *, bare: bool = False) -> None:
+        target = _trim_bare_url(_destination(raw)) if bare else _destination(raw)
+        if not target:
+            return
+        item = (_line_at(body, index), target)
+        if item in seen:
+            return
+        seen.add(item)
+        found.append(LinkUse(*item))
+
+    for match in _INLINE_LINK.finditer(body):
+        raw = match.group("dest") or match.group("imgdest")
+        add(match.start(), raw)
+    for pattern in (_REF_DEF, _AUTOLINK):
+        for match in pattern.finditer(body):
+            add(match.start("dest"), match.group("dest"))
+    for match in _BARE_URL.finditer(body):
+        add(match.start("dest"), match.group("dest"), bare=True)
+    return found
+
+
+def is_in_page_anchor(target: str) -> bool:
+    """Return True when ``target`` is a same-document ``#`` fragment only."""
+    return bool(target) and target.startswith("#") and not target.startswith("#/")
+
+
+def is_https_absolute(target: str) -> bool:
+    """Return True when ``target`` is an absolute ``https://`` URL."""
+    parsed = urlparse(target)
+    return parsed.scheme.lower() == "https" and bool(parsed.netloc)
+
+
+def tag_for_notes(filename: str) -> str | None:
+    """Return the release tag encoded in a ``vX.Y.Z.md`` file name, if any."""
+    match = VERSION_FILE.fullmatch(filename)
+    return match.group(1) if match else None
+
+
+def repo_blob_tree_ref(target: str) -> str | None:
+    """Return the ``blob``/``tree`` ref for a file link into this repo, else None."""
+    parsed = urlparse(target)
+    host = (parsed.hostname or "").lower()
+    if host != REPO_HOST:
+        return None
+    path = unquote(parsed.path or "")
+    for kind in ("blob", "tree"):
+        prefix = f"{REPO_PREFIX}{kind}/"
+        if path.startswith(prefix):
+            return path[len(prefix) :].split("/", 1)[0]
+    return None
+
+
+def _rel(path: Path, root: Path) -> str:
+    return path.resolve().relative_to(root.resolve()).as_posix()
+
+
+def note_files(root: Path) -> list[Path]:
+    """Return markdown files under ``docs/release-notes/`` only."""
+    notes = root / NOTES_DIR
+    if not notes.is_dir():
+        return []
+    return sorted(path for path in notes.glob("*.md") if path.is_file())
+
+
+def findings_for_file(path: Path, *, root: Path, allowlisted: bool) -> list[str]:
+    """Return lint findings for one notes file, or an empty list if allowlisted."""
+    rel = _rel(path, root)
+    if allowlisted:
+        return []
+    tag = tag_for_notes(path.name)
+    findings: list[str] = []
+    for link in iter_link_targets(path.read_text(encoding="utf-8")):
+        if is_in_page_anchor(link.target):
+            continue
+        loc = f"{rel}:{link.line}"
+        if not is_https_absolute(link.target):
+            findings.append(f"{loc}: {link.target!r} is not an absolute https:// URL")
+            continue
+        if tag is None:
+            continue
+        ref = repo_blob_tree_ref(link.target)
+        if ref is not None and ref != tag:
+            findings.append(f"{loc}: {link.target!r} is not pinned to {tag}")
+    return findings
+
+
+def check_tree(
+    root: Path,
+    *,
+    allowlist: Iterable[str] | Mapping[str, object] | None = None,
+) -> list[str]:
+    """
+    Return all findings under ``root``.
+
+    Uses ``allowlist`` when given, otherwise ``ALLOWLIST``.
+    """
+    allowed = frozenset(ALLOWLIST if allowlist is None else allowlist)
+    findings: list[str] = []
+    seen: set[str] = set()
+    for path in note_files(root):
+        rel = _rel(path, root)
+        seen.add(rel)
+        findings.extend(findings_for_file(path, root=root, allowlisted=rel in allowed))
+    findings.extend(
+        f"{rel}: drop this path from the legacy allowlist; the file is gone"
+        for rel in sorted(allowed - seen)
+    )
+    return findings
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point; returns 1 when any release-notes file fails the check."""
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument(
+        "root",
+        nargs="?",
+        type=Path,
+        default=REPO_ROOT,
+        help="repository root (default: this repository)",
+    )
+    args = parser.parse_args(argv)
+    findings = check_tree(args.root.resolve())
+    for line in findings:
+        sys.stdout.write(f"{line}\n")
+    if findings:
+        return 1
+    sys.stdout.write("release-notes links: ok\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
