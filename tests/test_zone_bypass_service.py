@@ -3110,6 +3110,25 @@ async def test_a_failing_undo_is_raised_when_the_call_was_not_cancelled(
     assert CODE not in caplog.text
 
 
+async def test_a_failed_status_read_after_rollback_is_logged_by_zone_and_class(
+    hass: HomeAssistant,
+    three_zones: tuple[FakeClient, ClientHarness],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client, mock_client = three_zones
+    zones = _zone_entities(hass)
+    _script_bypass(client, mock_client, {(2, True): TIMEOUT_APPLIED})
+    client.read_errors = [ValueError("undo broke")]
+    caplog.set_level(logging.WARNING)
+    with pytest.raises(ValueError, match="undo broke"):
+        await _call_zone_bypass(hass, [zones[1], zones[2]])
+    assert (
+        "Zone status read after rollback failed for zones 1, 2: ValueError"
+        in caplog.text
+    )
+    assert CODE not in caplog.text
+
+
 async def test_the_undo_runs_in_a_task_home_assistant_tracks(
     hass: HomeAssistant,
     three_zones: tuple[FakeClient, ClientHarness],
