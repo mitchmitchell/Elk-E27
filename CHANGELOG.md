@@ -19,8 +19,8 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   ([#213](https://github.com/mitchmitchell/HACS-Elk-E27/pull/213)).
 - After a refused zone bypass (a rejected or missing code, or a condition such as the zone
   not being ready or not bypassable), Home Assistant raises a Repairs issue for any zone
-  that could not be restored. This replaces the old persistent notification. A timeout or
-  unacknowledged write is reported in the error only
+  that could not be restored. This replaces the old persistent notification. A timeout,
+  unacknowledged write or other panel error is reported in the error only
   ([#187](https://github.com/mitchmitchell/HACS-Elk-E27/pull/187)).
 
 ### Changed
@@ -33,11 +33,14 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 ### Fixed
 - Bypassing several zones at once now checks each target first (entity, zone and code
   format only). The integration then rolls back the changes it confirmed, and any zone it
-  could not restore is listed in the error. A zone whose write timed out after the panel
-  applied it is not rolled back or listed; that will be fixed in 0.5.1
+  could not restore is normally listed in the error. A zone whose write timed out after the
+  panel applied it is not rolled back or listed, and a rollback error outside the Home
+  Assistant error set can stop the loop without listing zones; those cases will be fixed in
+  0.5.1
   ([#180](https://github.com/mitchmitchell/HACS-Elk-E27/pull/180),
   [#186](https://github.com/mitchmitchell/HACS-Elk-E27/pull/186),
-  [#216](https://github.com/mitchmitchell/HACS-Elk-E27/issues/216)).
+  [#216](https://github.com/mitchmitchell/HACS-Elk-E27/issues/216),
+  [#217](https://github.com/mitchmitchell/HACS-Elk-E27/issues/217)).
 - A zone listed on the still-bypassed or still-unbypassed Repairs issue is removed from the
   opposite issue, so a zone is never listed on both
   ([#190](https://github.com/mitchmitchell/HACS-Elk-E27/issues/190),

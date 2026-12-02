@@ -523,12 +523,13 @@ the panel's reason, for example *zone cannot be bypassed (error 11023)*.
 
 With several zones, they're bypassed one at a time. Before sending, the action checks each
 target (entity, zone and code format only). If a later command fails, it rolls back the
-changes it confirmed, and any zone it could not restore is listed in the error. A zone
-whose write timed out after the panel applied it is not rolled back or listed; that will
-be fixed in 0.5.1. After a refused command (a rejected or missing code, or a condition
-such as the zone not being ready or not bypassable), a Repairs issue lists any zone that
-could not be restored; this replaces the old persistent notification. A timeout or
-unacknowledged write is reported in the error only.
+changes it confirmed, and any zone it could not restore is normally listed in the error.
+A zone whose write timed out after the panel applied it is not rolled back or listed, and
+a rollback error outside the Home Assistant error set can stop the loop without listing
+zones; those cases will be fixed in 0.5.1. After a refused command (a rejected or missing
+code, or a condition such as the zone not being ready or not bypassable), a Repairs issue
+lists any zone that could not be restored; this replaces the old persistent notification.
+A timeout, unacknowledged write or other panel error is reported in the error only.
 
 Disarming an armed area clears all bypasses (panel behavior); disarming an area that is
 already disarmed does not.
@@ -1019,13 +1020,15 @@ Update in HACS and restart Home Assistant. No re-link, no delete and re-add. Ent
 stay the same. This release still uses `elke27` 0.6.0. If an arm command may or may not
 have reached the panel, the error is now the same for away, stay and night. Bypassing
 several zones at once now checks each target first (entity, zone and code format only),
-then rolls back the changes it confirmed; any zone it could not restore is listed in the
-error. A zone whose write timed out after the panel applied it is not rolled back or
-listed; that will be fixed in 0.5.1. After a refused bypass (a rejected or missing code,
-or a condition such as the zone not being ready or not bypassable), a Repairs issue lists
-any zone that could not be restored; this replaces the old persistent notification. A
-timeout or unacknowledged write is reported in the error only. The integration now ships
-its own icon and logo.
+then rolls back the changes it confirmed; any zone it could not restore is normally
+listed in the error. A zone whose write timed out after the panel applied it is not
+rolled back or listed, and a rollback error outside the Home Assistant error set can
+stop the loop without listing zones; those cases will be fixed in 0.5.1. After a
+refused bypass (a rejected or missing code, or a condition such as the zone not being
+ready or not bypassable), a Repairs issue lists any zone that could not be restored;
+this replaces the old persistent notification. A timeout, unacknowledged write or other
+panel error is reported in the error only. The integration now ships its own icon and
+logo.
 
 ### To 0.4.0
 
