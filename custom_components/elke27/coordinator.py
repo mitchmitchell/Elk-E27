@@ -1482,20 +1482,25 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
 
     def _handle_event(self, event: Any) -> None:
         """Handle client events on the Home Assistant event loop."""
-        received = next(self._status_stamps) if _confirmed_zone_ids(event) else None
-        self.hass.loop.call_soon_threadsafe(self._process_event, event, received)
+        zone_ids = _confirmed_zone_ids(event)
+        reported = (zone_ids, next(self._status_stamps)) if zone_ids else None
+        self.hass.loop.call_soon_threadsafe(self._process_event, event, reported)
 
     @callback
-    def _process_event(self, event: Any, received: int | None = None) -> None:
+    def _process_event(
+        self, event: Any, reported: tuple[tuple[int, ...], int] | None
+    ) -> None:
         """
         Process an event from the client.
 
-        ``received`` is the stamp taken when the event arrived. A panel status
-        report is what lets a zone leave a Repairs issue; a pushed snapshot alone
-        never does, because after a timeout the cache still holds the state from
-        before the call.
+        ``reported`` is the zones whose status the panel confirmed, with the
+        stamp taken when the event arrived. A panel status report is what lets
+        a zone leave a Repairs issue; a pushed snapshot alone never does,
+        because after a timeout the cache still holds the state from before
+        the call. The stamp is never taken here.
         """
-        self._confirm_zones_from_event(event, received)
+        if reported is not None:
+            self._confirm_zones_from_event(*reported)
         if isinstance(event, ZoneStatusUpdated):
             _LOGGER.debug(
                 "Zone status event received: zone_id=%s changed_fields=%s",
@@ -1523,12 +1528,8 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         self._set_snapshot(self.get_snapshot())
 
     @callback
-    def _confirm_zones_from_event(self, event: Any, received: int | None) -> None:
+    def _confirm_zones_from_event(self, zone_ids: tuple[int, ...], stamp: int) -> None:
         """Let zones the panel just reported leave their Repairs issues."""
-        zone_ids = _confirmed_zone_ids(event)
-        if not zone_ids:
-            return
-        stamp = received if received is not None else next(self._status_stamps)
         reported = {
             zone_id
             for zone_id in zone_ids

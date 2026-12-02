@@ -37,6 +37,7 @@ from elke27_lib.events import (
     UNSET_SEQ,
     UNSET_SESSION_ID,
     CsmSnapshotUpdated,
+    DomainCsmChanged,
     ZonesStatusBulkUpdated,
     ZoneStatusUpdated,
 )
@@ -2959,7 +2960,8 @@ async def test_a_failing_undo_never_replaces_the_cancellation(
         await task
     assert task.cancelled()
     assert any(
-        "undo failed" in record.getMessage() and "ValueError" in record.getMessage()
+        "undo failed for zones 1" in record.getMessage()
+        and "ValueError" in record.getMessage()
         for record in caplog.records
     )
     assert CODE not in caplog.text
@@ -3057,9 +3059,10 @@ async def test_the_undo_runs_in_a_task_home_assistant_tracks(
     _script_bypass(client, mock_client, {(2, True): TIMEOUT_APPLIED})
     with (
         patch.object(hass, "async_create_task", wraps=hass.async_create_task) as spy,
-        pytest.raises(HomeAssistantError),
+        pytest.raises(HomeAssistantError) as err,
     ):
         await _call_zone_bypass(hass, [zones[1], zones[2]])
+    assert err.value.translation_key == "zone_bypass_failed_rolled_back"
     assert [call.args[1] for call in spy.call_args_list] == ["elke27 zone bypass undo"]
 
 
@@ -3415,6 +3418,18 @@ async def _push_cached_snapshot(
         mock_client.emit(connection_event(connected=False))
     elif kind == "refresh_now":
         await coordinator.async_refresh_now()
+    elif kind == "domain_csm_empty":
+        mock_client.emit(
+            DomainCsmChanged(
+                kind=DomainCsmChanged.KIND,
+                at=UNSET_AT,
+                seq=UNSET_SEQ,
+                classification=UNSET_CLASSIFICATION,
+                route=UNSET_ROUTE,
+                session_id=UNSET_SESSION_ID,
+                csm_domain="",
+            )
+        )
     elif kind == "csm_snapshot":
         mock_client.emit(
             CsmSnapshotUpdated(
@@ -3443,6 +3458,7 @@ async def _push_cached_snapshot(
         "reconnected",
         "link_dropped",
         "refresh_now",
+        "domain_csm_empty",
         "csm_snapshot",
         "status_not_confirmed",
         "other_zone_status",

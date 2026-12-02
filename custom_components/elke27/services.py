@@ -845,7 +845,10 @@ async def _async_handle_zone_bypass(hass: HomeAssistant, call: ServiceCall) -> N
                     )
                 except Exception as err:
                     _LOGGER.warning(
-                        "Zone bypass undo failed: %s", type(err).__name__, exc_info=True
+                        "Zone bypass undo failed for zones %s: %s",
+                        ", ".join(str(zone.zone_id) for zone, *_rest in undo),
+                        type(err).__name__,
+                        exc_info=True,
                     )
             raise
 
