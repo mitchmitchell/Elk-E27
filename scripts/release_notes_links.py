@@ -6,10 +6,11 @@ A GitHub Release body is published byte-for-byte from
 ``docs/release-notes/vX.Y.Z.md``. Relative links resolve in the repository
 view and break in a release body, so every Markdown link and bare URL in
 those files must be an absolute ``https://`` URL (in-page ``#`` anchors are
-allowed). A ``github.com/mitchmitchell/HACS-Elk-E27`` ``/blob/`` or
-``/tree/`` link must be pinned to the tag in that notes file's name
-(``v0.5.1.md`` → ``/blob/v0.5.1/`` or ``/tree/v0.5.1/``). Compare URLs and
-other hosts stay allowed.
+allowed). Any link that resolves to a file in this repository — including
+``github.com``, ``www.github.com`` and ``raw.githubusercontent.com``, any
+case of the owner or repo name, and ``/blob/``, ``/tree/``, ``/raw/`` or
+``/blame/`` — must be pinned to the tag in that notes file's name
+(``v0.5.1.md`` → ref ``v0.5.1``). Compare URLs and other hosts stay allowed.
 
 The only grandfathered files are listed in ``ALLOWLIST`` (exact paths, not a
 glob). Adding a path needs a tracking issue; dropping a path is required
@@ -31,12 +32,15 @@ from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlparse
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Iterable, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 NOTES_DIR = Path("docs") / "release-notes"
-REPO_HOST = "github.com"
-REPO_PREFIX = "/mitchmitchell/HACS-Elk-E27/"
+REPO_OWNER = "mitchmitchell"
+REPO_NAME = "hacs-elk-e27"
+GITHUB_HOSTS = frozenset({"github.com"})
+RAW_HOSTS = frozenset({"raw.githubusercontent.com"})
+GITHUB_FILE_KINDS = frozenset({"blob", "tree", "raw", "blame"})
 VERSION_FILE = re.compile(r"^(v[0-9]+(?:\.[0-9]+)*)\.md$")
 ALLOWLIST: frozenset[str] = frozenset(
     {
@@ -57,7 +61,7 @@ _INLINE_LINK = re.compile(
     r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
 )
 _REF_DEF = re.compile(
-    r"^ {0,3}\[[^\]]+\]:\s*(?P<dest><[^>]+>|\S+)"
+    r"^(?:>[ \t]*)* {0,3}\[[^\]]+\]:\s*(?P<dest><[^>]+>|\S+)"
     r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*$",
     re.MULTILINE,
 )
@@ -160,17 +164,47 @@ def tag_for_notes(filename: str) -> str | None:
     return match.group(1) if match else None
 
 
-def repo_blob_tree_ref(target: str) -> str | None:
-    """Return the ``blob``/``tree`` ref for a file link into this repo, else None."""
+def _canonical_host(hostname: str) -> str:
+    """Return a lowercase host with a leading ``www.`` removed."""
+    return hostname.casefold().removeprefix("www.")
+
+
+def _is_this_repo(owner: str, repo: str) -> bool:
+    """Return True when owner and repo name this repository, ignoring case."""
+    return (
+        owner.casefold() == REPO_OWNER
+        and repo.casefold().removesuffix(".git") == REPO_NAME
+    )
+
+
+def repo_file_target(target: str) -> tuple[str, str] | None:
+    """
+    Return ``(ref, path)`` if ``target`` is a file link into this repository.
+
+    One parser covers GitHub host aliases, every file path kind (``blob``,
+    ``tree``, ``raw``, ``blame``), ``raw.githubusercontent.com``, and any
+    case of the owner or repository name. Compare, issue and other non-file
+    URLs return None.
+    """
     parsed = urlparse(target)
-    host = (parsed.hostname or "").lower()
-    if host != REPO_HOST:
-        return None
-    path = unquote(parsed.path or "")
-    for kind in ("blob", "tree"):
-        prefix = f"{REPO_PREFIX}{kind}/"
-        if path.startswith(prefix):
-            return path[len(prefix) :].split("/", 1)[0]
+    host = _canonical_host(parsed.hostname or "")
+    parts = [unquote(part) for part in (parsed.path or "").split("/") if part]
+    if host in GITHUB_HOSTS:
+        try:
+            owner, repo, kind, ref, *rest = parts
+        except ValueError:
+            return None
+        if kind.casefold() not in GITHUB_FILE_KINDS or not _is_this_repo(owner, repo):
+            return None
+        return ref, "/".join(rest)
+    if host in RAW_HOSTS:
+        try:
+            owner, repo, ref, *rest = parts
+        except ValueError:
+            return None
+        if not _is_this_repo(owner, repo):
+            return None
+        return ref, "/".join(rest)
     return None
 
 
@@ -186,11 +220,9 @@ def note_files(root: Path) -> list[Path]:
     return sorted(path for path in notes.glob("*.md") if path.is_file())
 
 
-def findings_for_file(path: Path, *, root: Path, allowlisted: bool) -> list[str]:
-    """Return lint findings for one notes file, or an empty list if allowlisted."""
+def findings_for_file(path: Path, *, root: Path) -> list[str]:
+    """Return lint findings for one notes file."""
     rel = _rel(path, root)
-    if allowlisted:
-        return []
     tag = tag_for_notes(path.name)
     findings: list[str] = []
     for link in iter_link_targets(path.read_text(encoding="utf-8")):
@@ -202,8 +234,8 @@ def findings_for_file(path: Path, *, root: Path, allowlisted: bool) -> list[str]
             continue
         if tag is None:
             continue
-        ref = repo_blob_tree_ref(link.target)
-        if ref is not None and ref != tag:
+        parsed = repo_file_target(link.target)
+        if parsed is not None and parsed[0] != tag:
             findings.append(f"{loc}: {link.target!r} is not pinned to {tag}")
     return findings
 
@@ -211,12 +243,13 @@ def findings_for_file(path: Path, *, root: Path, allowlisted: bool) -> list[str]
 def check_tree(
     root: Path,
     *,
-    allowlist: Iterable[str] | Mapping[str, object] | None = None,
+    allowlist: Iterable[str] | None = None,
 ) -> list[str]:
     """
     Return all findings under ``root``.
 
-    Uses ``allowlist`` when given, otherwise ``ALLOWLIST``.
+    Uses ``allowlist`` when given, otherwise ``ALLOWLIST``. An allowlisted
+    file that no longer has findings must be dropped from the list.
     """
     allowed = frozenset(ALLOWLIST if allowlist is None else allowlist)
     findings: list[str] = []
@@ -224,7 +257,15 @@ def check_tree(
     for path in note_files(root):
         rel = _rel(path, root)
         seen.add(rel)
-        findings.extend(findings_for_file(path, root=root, allowlisted=rel in allowed))
+        file_findings = findings_for_file(path, root=root)
+        if rel in allowed:
+            if not file_findings:
+                findings.append(
+                    f"{rel}: drop this path from the legacy allowlist; "
+                    "it no longer needs the exception"
+                )
+            continue
+        findings.extend(file_findings)
     findings.extend(
         f"{rel}: drop this path from the legacy allowlist; the file is gone"
         for rel in sorted(allowed - seen)

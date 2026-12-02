@@ -26,6 +26,21 @@ V040_GARAGE = (
 MAIN_GARAGE = (
     "https://github.com/mitchmitchell/HACS-Elk-E27/blob/main/README.md#garage-doors"
 )
+CASEFOLD_MAIN = "https://github.com/mitchmitchell/hacs-elk-e27/blob/main/README.md"
+WWW_MAIN = "https://www.github.com/mitchmitchell/HACS-Elk-E27/blob/main/README.md"
+RAW_MAIN = "https://github.com/mitchmitchell/HACS-Elk-E27/raw/main/README.md"
+BLAME_MAIN = "https://github.com/mitchmitchell/HACS-Elk-E27/blame/main/README.md"
+RAW_CONTENT_MAIN = (
+    "https://raw.githubusercontent.com/mitchmitchell/HACS-Elk-E27/main/README.md"
+)
+PINNED_ALIASES = (
+    "https://github.com/mitchmitchell/hacs-elk-e27/blob/v0.5.1/README.md",
+    "https://www.github.com/mitchmitchell/HACS-Elk-E27/blob/v0.5.1/README.md",
+    "https://github.com/mitchmitchell/HACS-Elk-E27/raw/v0.5.1/README.md",
+    "https://github.com/mitchmitchell/HACS-Elk-E27/blame/v0.5.1/README.md",
+    "https://raw.githubusercontent.com/mitchmitchell/HACS-Elk-E27/v0.5.1/README.md",
+    "https://github.com/mitchmitchell/HACS-Elk-E27/tree/v0.5.1/docs",
+)
 
 
 def _load() -> ModuleType:
@@ -167,16 +182,16 @@ def test_m6_readme_and_changelog_are_out_of_scope() -> None:
         for link in tool.iter_link_targets(
             (ROOT / "README.md").read_text(encoding="utf-8")
         )
-        if tool.is_https_absolute(link.target) is False
-        and tool.is_in_page_anchor(link.target) is False
+        if not tool.is_https_absolute(link.target)
+        and not tool.is_in_page_anchor(link.target)
     ]
     changelog_relative = [
         link.target
         for link in tool.iter_link_targets(
             (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         )
-        if tool.is_https_absolute(link.target) is False
-        and tool.is_in_page_anchor(link.target) is False
+        if not tool.is_https_absolute(link.target)
+        and not tool.is_in_page_anchor(link.target)
     ]
     assert readme_relative
     assert changelog_relative
@@ -199,3 +214,92 @@ def test_template_uses_an_absolute_tag_pinned_example() -> None:
     text = (ROOT / "docs" / "release-notes" / "TEMPLATE.md").read_text(encoding="utf-8")
     assert REPO_BLOB_EXAMPLE in text
     assert tool.check_tree(ROOT) == []
+
+
+def test_m7_casefold_repo_blob_main_fails(notes: Path) -> None:
+    """M7: a lower-case repo blob/main URL must fail the pin check."""
+    _write(notes, "v0.5.1.md", f"See [README]({CASEFOLD_MAIN}).\n")
+    findings = tool.check_tree(notes, allowlist=frozenset())
+    assert findings
+    assert any(
+        "v0.5.1.md" in item and CASEFOLD_MAIN in item and "not pinned to v0.5.1" in item
+        for item in findings
+    )
+
+
+def test_m8_www_host_blob_main_fails(notes: Path) -> None:
+    """M8: a www.github.com blob/main URL must fail the pin check."""
+    _write(notes, "v0.5.1.md", f"See [README]({WWW_MAIN}).\n")
+    findings = tool.check_tree(notes, allowlist=frozenset())
+    assert findings
+    assert any(
+        "v0.5.1.md" in item and WWW_MAIN in item and "not pinned to v0.5.1" in item
+        for item in findings
+    )
+
+
+def test_m9_raw_main_fails(notes: Path) -> None:
+    """M9: a /raw/main file link into this repo must fail the pin check."""
+    _write(notes, "v0.5.1.md", f"See [README]({RAW_MAIN}).\n")
+    findings = tool.check_tree(notes, allowlist=frozenset())
+    assert findings
+    assert any(
+        "v0.5.1.md" in item and RAW_MAIN in item and "not pinned to v0.5.1" in item
+        for item in findings
+    )
+
+
+def test_m10_blame_main_fails(notes: Path) -> None:
+    """M10: a /blame/main file link into this repo must fail the pin check."""
+    _write(notes, "v0.5.1.md", f"See [README]({BLAME_MAIN}).\n")
+    findings = tool.check_tree(notes, allowlist=frozenset())
+    assert findings
+    assert any(
+        "v0.5.1.md" in item and BLAME_MAIN in item and "not pinned to v0.5.1" in item
+        for item in findings
+    )
+
+
+def test_m11_raw_githubusercontent_main_fails(notes: Path) -> None:
+    """M11: a raw.githubusercontent.com main URL must fail the pin check."""
+    _write(notes, "v0.5.1.md", f"See [README]({RAW_CONTENT_MAIN}).\n")
+    findings = tool.check_tree(notes, allowlist=frozenset())
+    assert findings
+    assert any(
+        "v0.5.1.md" in item
+        and RAW_CONTENT_MAIN in item
+        and "not pinned to v0.5.1" in item
+        for item in findings
+    )
+
+
+def test_tag_pinned_host_and_kind_aliases_pass(notes: Path) -> None:
+    """The same aliases pinned to v0.5.1, plus /tree/, are accepted."""
+    body = "\n".join(f"See [README]({url})." for url in PINNED_ALIASES) + "\n"
+    _write(notes, "v0.5.1.md", body)
+    assert tool.check_tree(notes, allowlist=frozenset()) == []
+
+
+def test_reference_definition_in_a_blockquote_is_checked(notes: Path) -> None:
+    """A relative reference definition inside a blockquote is still a finding."""
+    _write(
+        notes,
+        "v0.5.1.md",
+        "> [Garage doors][garage]\n>\n> [garage]: ../../README.md#garage-doors\n",
+    )
+    findings = tool.check_tree(notes, allowlist=frozenset())
+    assert any("../../README.md#garage-doors" in item for item in findings)
+
+
+def test_allowlist_entry_with_no_findings_must_be_dropped(notes: Path) -> None:
+    """An allowlisted file that would already pass must be removed from the list."""
+    _write(notes, "v0.2.0.md", "See [Upgrade](#upgrade).\n")
+    findings = tool.check_tree(
+        notes, allowlist=frozenset({"docs/release-notes/v0.2.0.md"})
+    )
+    assert findings == [
+        (
+            "docs/release-notes/v0.2.0.md: drop this path from the legacy allowlist; "
+            "it no longer needs the exception"
+        )
+    ]

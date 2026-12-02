@@ -46,7 +46,9 @@ ignore = [
     "S101",  # assertions are the contract under test
     "TRY003",  # long exception messages in structured bypass stubs
 ]
-"tests/test_release_notes_links.py" = ["S101"]
+"tests/test_release_notes_links.py" = [
+    "S101",  # assertions are the contract under test
+]
 
 [lint.flake8-pytest-style]
 fixture-parentheses = false
