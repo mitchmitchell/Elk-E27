@@ -264,6 +264,35 @@ def test_reference_definition_in_a_blockquote_is_checked(notes: Path) -> None:
     assert any("../../README.md#garage-doors" in item for item in findings)
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("- [garage]: ../../README.md#garage-doors\n", id="M15-dash"),
+        pytest.param("* [garage]: ../../README.md#garage-doors\n", id="M15-star"),
+        pytest.param("+ [garage]: ../../README.md#garage-doors\n", id="M15-plus"),
+        pytest.param("1. [garage]: ../../README.md#garage-doors\n", id="M16-dot"),
+        pytest.param("1) [garage]: ../../README.md#garage-doors\n", id="M16-paren"),
+        pytest.param(
+            "> - [garage]: ../../README.md#garage-doors\n", id="M17-quote-list"
+        ),
+        pytest.param(
+            "  > [garage]: ../../README.md#garage-doors\n", id="M18-list-quote"
+        ),
+    ],
+)
+def test_reference_definition_in_a_container_is_checked(notes: Path, body: str) -> None:
+    """A relative reference definition in a list or quoted list is still a finding."""
+    _write(notes, "v0.5.1.md", body)
+    findings = tool.check_tree(notes, allowlist=frozenset())
+    assert any("../../README.md#garage-doors" in item for item in findings)
+
+
+def test_indented_code_reference_definition_is_ignored(notes: Path) -> None:
+    """Four-space indented code is not a Markdown reference definition."""
+    _write(notes, "v0.5.1.md", "    [garage]: ../../README.md#garage-doors\n")
+    assert tool.check_tree(notes, allowlist=frozenset()) == []
+
+
 def test_allowlist_entry_with_no_findings_must_be_dropped(notes: Path) -> None:
     """An allowlisted file that would already pass must be removed from the list."""
     _write(notes, "v0.2.0.md", "See [Upgrade](#upgrade).\n")
