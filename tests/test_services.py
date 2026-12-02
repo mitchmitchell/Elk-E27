@@ -363,6 +363,9 @@ class ZoneBypassServiceTest(unittest.IsolatedAsyncioTestCase):
             )
 
 
+_TIMED_OUT = "timed out"
+
+
 @unittest.skipUnless(_HAS_DEPS, "homeassistant and elke27 are required")
 class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
     """Test the elke27.alarm_arm_automatic action."""
@@ -539,6 +542,65 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         data = hass.bus.async_fire.call_args.args[1]
         assert data["zone_id"] == 1
         assert data["bypassed_zone_ids"] == []
+
+    async def test_timeout_after_apply_writes_the_failing_zone_back_too(self) -> None:
+        """Zone B times out after the panel applied it: B is rolled back with A."""
+        hass = MagicMock()
+        runtime = _alarm_runtime(_two_area_snapshot())
+
+        async def _bypass(zone_id: int, **kwargs: Any) -> bool:
+            if zone_id == 2 and kwargs["bypassed"]:
+                raise HomeAssistantError(_TIMED_OUT) from Elke27TimeoutError("quiet")
+            return True
+
+        runtime.coordinator.async_set_zone_bypass = AsyncMock(side_effect=_bypass)
+        entities = {
+            "alarm_control_panel.house": (
+                _entry("aa:bb:cc:dd:ee:ff:1", config_entry_id="entry-abc"),
+                runtime,
+            )
+        }
+        with (
+            patch.object(integration.persistent_notification, "async_create"),
+            self.assertRaises(HomeAssistantError),
+        ):
+            await self._run(hass, {"mode": "away", "code": "1234"}, entities)
+        assert runtime.coordinator.async_set_zone_bypass.await_args_list == [
+            unittest.mock.call(1, bypassed=True, pin="1234"),
+            unittest.mock.call(2, bypassed=True, pin="1234"),
+            unittest.mock.call(2, bypassed=False, pin="1234"),
+            unittest.mock.call(1, bypassed=False, pin="1234"),
+        ]
+        data = hass.bus.async_fire.call_args.args[1]
+        assert data["rolled_back_zone_ids"] == [2, 1]
+        assert data["still_bypassed_zone_ids"] == []
+        runtime.coordinator.async_arm_area.assert_not_called()
+
+    async def test_first_zone_timeout_after_apply_is_written_back(self) -> None:
+        """A timeout on the first zone leaves nothing behind: that zone is undone."""
+        hass = MagicMock()
+        runtime = _alarm_runtime(_two_area_snapshot())
+
+        async def _bypass(zone_id: int, **kwargs: Any) -> bool:
+            if zone_id == 1 and kwargs["bypassed"]:
+                raise HomeAssistantError(_TIMED_OUT) from Elke27TimeoutError("quiet")
+            return True
+
+        runtime.coordinator.async_set_zone_bypass = AsyncMock(side_effect=_bypass)
+        entities = {
+            "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
+        }
+        with (
+            patch.object(integration.persistent_notification, "async_create"),
+            self.assertRaises(HomeAssistantError),
+        ):
+            await self._run(hass, {"mode": "away", "code": "1234"}, entities)
+        assert runtime.coordinator.async_set_zone_bypass.await_args_list == [
+            unittest.mock.call(1, bypassed=True, pin="1234"),
+            unittest.mock.call(1, bypassed=False, pin="1234"),
+        ]
+        data = hass.bus.async_fire.call_args.args[1]
+        assert data["rolled_back_zone_ids"] == [1]
 
     async def test_area_one_arms_area_two_fails(self) -> None:
         """Areas are independent: area 1 stays armed, area 2's failure is reported."""

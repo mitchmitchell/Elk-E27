@@ -73,6 +73,7 @@ from .errors import (
     command_homeassistant_error,
     homeassistant_error,
     is_connection_error,
+    is_outcome_unknown_failure,
     is_timeout_error,
     panel_error_code,
 )
@@ -80,7 +81,10 @@ from .identity import build_client_identity
 from .panel_mac import async_verify_panel_mac
 from .reconnect import ReconnectSupervisor
 from .tasks import create_background_task
-from .zone_notifications import notify_still_changed_zones_by_panel
+from .zone_notifications import (
+    async_reconcile_still_changed_issues,
+    notify_still_changed_zones_by_panel,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine, Iterable
@@ -114,9 +118,6 @@ DEBOUNCED_REFRESH_ERRORS: tuple[type[Exception], ...] = (
     *COMMAND_ERRORS,
     HomeAssistantError,
 )
-
-
-_ROLLBACK_ERRORS: tuple[type[Exception], ...] = (HomeAssistantError, *COMMAND_ERRORS)
 
 
 class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
@@ -594,7 +595,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         except COMMAND_ERRORS as err:
             _log_command_failure("Barrier", barrier_id, "set", err)
             self._note_command_error(err)
-            if _is_outcome_unknown(err):
+            if is_outcome_unknown_failure(err):
                 await self.async_refresh_barrier(barrier_id)
                 raise homeassistant_error(
                     translation_key="barrier_outcome_unknown"
@@ -710,7 +711,8 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
 
         Return the zones that were bypassed. Stop at the first failure without
         retrying it (a refusal is reported, never retried); ZoneBypassFailedError
-        names the failed zone, the reason, and the zones already bypassed. The
+        names the failed zone, the reason, and the zones already bypassed, plus the
+        failed zone itself when its outcome is unknown (it may have been bypassed). The
         caller decides whether to roll those back with async_rollback_bypasses.
         Each zone is appended to ``attempted`` (when given) before its bypass is
         sent, so a caller that is cancelled mid-way knows what may be bypassed.
@@ -737,7 +739,10 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
                     await self.async_raise_code_rejected(
                         rejected, bypassed, pin, gate=gate
                     )
-                raise ZoneBypassFailedError(zone, str(err), bypassed) from err
+                possibly_bypassed = (
+                    [*bypassed, zone] if is_outcome_unknown_failure(err) else bypassed
+                )
+                raise ZoneBypassFailedError(zone, str(err), possibly_bypassed) from err
             if not acknowledged:
                 raise ZoneBypassFailedError(
                     zone, "bypass was not acknowledged.", bypassed
@@ -828,12 +833,9 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         """
         still_bypassed: list[ZoneState] = []
         if bypassed:
-            try:
-                _rolled_back, still_bypassed = await self.async_rollback_bypasses(
-                    tuple(bypassed), pin, gate=gate
-                )
-            except _ROLLBACK_ERRORS:  # never hide the refusal behind these
-                still_bypassed = list(bypassed)
+            _rolled_back, still_bypassed = await self.async_rollback_bypasses(
+                tuple(bypassed), pin, gate=gate
+            )
         if still_bypassed:
             zone_ids = ", ".join(str(zone.zone_id) for zone in still_bypassed)
             _LOGGER.warning(
@@ -861,6 +863,9 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
 
         Each zone is written once at ``bypassed`` (False to un-bypass after a
         bypass, True to re-bypass after an un-bypass). A failure is not retried.
+        Every zone is attempted: any error from one zone's write, of any type,
+        leaves that zone in still_bypassed and the loop goes on, because one
+        failed undo must not stop the others. Cancellation is not caught.
         Return (rolled_back, still_bypassed), both in attempt order.
         """
         rolled_back: list[ZoneState] = []
@@ -872,9 +877,12 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
                 acknowledged = await self.async_set_zone_bypass(
                     zone.zone_id, bypassed=bypassed, pin=pin
                 )
-            except (Elke27PinRequiredError, HomeAssistantError) as err:
+            except Exception as err:
                 _LOGGER.warning(
-                    "Could not undo bypass of zone %s: %s", zone.zone_id, err
+                    "Could not undo bypass of zone %s: %s",
+                    zone.zone_id,
+                    type(err).__name__,
+                    exc_info=True,
                 )
                 acknowledged = False
             if acknowledged:
@@ -882,6 +890,23 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             else:
                 still_bypassed.append(zone)
         return rolled_back, still_bypassed
+
+    async def async_refresh_zone_status(self) -> bool:
+        """
+        Read every zone's status from the panel once and publish the snapshot.
+
+        Return True when the panel answered. The snapshot is read only after
+        the request returns, so it holds the panel's reply. A failed read is
+        logged and leaves the published snapshot as it was.
+        """
+        client = self._client
+        if client is None:
+            return False
+        reply = await self._async_status_request(client, "zone_get_all_zones_status")
+        if reply is None:
+            return False
+        self._set_snapshot(client.get_snapshot())
+        return True
 
     async def async_set_zone_bypass(
         self, zone_id: int, *, bypassed: bool, pin: str | None = None
@@ -1016,7 +1041,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             night_err = arm_night_command_error(err)
             if night_err is not None:
                 raise night_err from err
-            if _is_outcome_unknown(err):
+            if is_outcome_unknown_failure(err):
                 raise homeassistant_error(
                     translation_key="arm_outcome_unknown"
                 ) from err
@@ -1525,14 +1550,11 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
     def _set_snapshot(self, snapshot: PanelSnapshot | None) -> None:
         """Update coordinator data and track snapshot version."""
         self._snapshot_seq += 1
-        self.async_set_updated_data(snapshot or PanelSnapshot.empty())
-
-
-def _is_outcome_unknown(err: BaseException) -> bool:
-    """Return True for Elke27CommandOutcomeUnknownError (elke27 0.3.14+)."""
-    return any(
-        cls.__name__ == "Elke27CommandOutcomeUnknownError" for cls in type(err).__mro__
-    )
+        published = snapshot or PanelSnapshot.empty()
+        async_reconcile_still_changed_issues(
+            self.hass, self.config_entry.entry_id, published
+        )
+        self.async_set_updated_data(published)
 
 
 def _is_permission_error(err: BaseException) -> bool:
