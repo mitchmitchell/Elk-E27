@@ -6,7 +6,12 @@ from __future__ import annotations
 from typing import Any
 
 from elke27_lib import AreaState, ArmMode
-from elke27_lib.errors import Elke27CommandOutcomeUnknownError
+from elke27_lib.errors import (
+    Elke27CommandOutcomeUnknownError,
+    Elke27ConnectionError,
+    Elke27DisconnectedError,
+    Elke27TimeoutError,
+)
 import pytest
 
 from homeassistant.components.alarm_control_panel import AlarmControlPanelEntityFeature
@@ -51,6 +56,29 @@ async def test_arm_outcome_unknown_reaches_the_service_call(
     arms = [params for kind, params in client.calls if kind == "arm"]
     assert len(arms) == 1
     assert arms[0]["mode"] is mode
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [Elke27DisconnectedError(), Elke27ConnectionError(), Elke27TimeoutError()],
+    ids=["disconnected", "connection", "timeout"],
+)
+async def test_arm_failure_that_is_not_an_unknown_outcome_keeps_its_own_error(
+    hass: HomeAssistant, setup: Setup, failure: Exception
+) -> None:
+    """Only an explicit unknown-outcome error reports arm_outcome_unknown."""
+    client = FakeClient(command_result(refresh=True))
+    client.snapshot = snapshot_with(client.snapshot, areas={1: _area()})
+    await setup(client)
+    client.write_result = failure
+    with pytest.raises(HomeAssistantError) as ctx:
+        await hass.services.async_call(
+            "alarm_control_panel",
+            "alarm_arm_away",
+            {"entity_id": ALARM, ATTR_CODE: "1234"},
+            blocking=True,
+        )
+    assert ctx.value.translation_key != "arm_outcome_unknown"
 
 
 async def test_features_without_area_in_snapshot(

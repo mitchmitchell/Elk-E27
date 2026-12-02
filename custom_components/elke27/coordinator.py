@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
+import itertools
 import logging
 import time
 from typing import TYPE_CHECKING, Any, NoReturn
@@ -30,6 +31,7 @@ from elke27_lib.events import (
     CsmSnapshotUpdated,
     DomainCsmChanged,
     TableCsmChanged,
+    ZonesStatusBulkUpdated,
     ZoneStatusUpdated,
 )
 
@@ -84,6 +86,7 @@ from .tasks import create_background_task
 from .zone_notifications import (
     async_reconcile_still_changed_issues,
     notify_still_changed_zones_by_panel,
+    zones_have_still_changed_issue,
 )
 
 if TYPE_CHECKING:
@@ -184,6 +187,8 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         # Bumped on every snapshot push. A fallback read that saw a push while
         # it ran is re-read once, so it never overwrites newer state.
         self._snapshot_seq = 0
+        self._status_stamps = itertools.count(1)
+        self._listed_stamp: dict[int, int] = {}
         self._fallback_refresh_count = 0
         self._last_fallback_at: datetime | None = None
         # D5 soak counter (Architect default, pending Mitch's OK): automatic
@@ -216,7 +221,12 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             raise self._setup_failed(err) from err
 
     async def _async_update_data(self) -> PanelSnapshot:
-        """Read the CSM and the primed domain configs; return the snapshot."""
+        """
+        Read the CSM and the primed domain configs; return the snapshot.
+
+        A Repairs issue kept from an earlier run is checked against one zone
+        status read, so a zone the panel now shows restored leaves it.
+        """
         try:
             await self.async_refresh_now()
             await self.async_refresh_domains(PRIMED_DOMAINS)
@@ -226,6 +236,8 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             ) from err
         except SETUP_RETRY_ERRORS as err:
             raise self._setup_failed(err) from err
+        if zones_have_still_changed_issue(self.hass, self.config_entry.entry_id):
+            await self.async_refresh_zone_status()
         return self.get_snapshot() or PanelSnapshot.empty()
 
     def _setup_failed(self, err: BaseException) -> UpdateFailed:
@@ -595,7 +607,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         except COMMAND_ERRORS as err:
             _log_command_failure("Barrier", barrier_id, "set", err)
             self._note_command_error(err)
-            if is_outcome_unknown_failure(err):
+            if _is_outcome_unknown(err):
                 await self.async_refresh_barrier(barrier_id)
                 raise homeassistant_error(
                     translation_key="barrier_outcome_unknown"
@@ -841,13 +853,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             _LOGGER.warning(
                 "Code rejected; zones still bypassed after rollback: %s", zone_ids
             )
-            notify_still_changed_zones_by_panel(
-                self.hass,
-                zones_by_config_entry={
-                    self.config_entry.entry_id: still_bypassed,
-                },
-                bypass=True,
-            )
+            self.async_report_still_changed_zones(still_bypassed, bypass=True)
         raise rejected
 
     async def async_rollback_bypasses(
@@ -1041,7 +1047,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             night_err = arm_night_command_error(err)
             if night_err is not None:
                 raise night_err from err
-            if is_outcome_unknown_failure(err):
+            if _is_outcome_unknown(err):
                 raise homeassistant_error(
                     translation_key="arm_outcome_unknown"
                 ) from err
@@ -1476,11 +1482,20 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
 
     def _handle_event(self, event: Any) -> None:
         """Handle client events on the Home Assistant event loop."""
-        self.hass.loop.call_soon_threadsafe(self._process_event, event)
+        received = next(self._status_stamps) if _confirmed_zone_ids(event) else None
+        self.hass.loop.call_soon_threadsafe(self._process_event, event, received)
 
     @callback
-    def _process_event(self, event: Any) -> None:
-        """Process an event from the client."""
+    def _process_event(self, event: Any, received: int | None = None) -> None:
+        """
+        Process an event from the client.
+
+        ``received`` is the stamp taken when the event arrived. A panel status
+        report is what lets a zone leave a Repairs issue; a pushed snapshot alone
+        never does, because after a timeout the cache still holds the state from
+        before the call.
+        """
+        self._confirm_zones_from_event(event, received)
         if isinstance(event, ZoneStatusUpdated):
             _LOGGER.debug(
                 "Zone status event received: zone_id=%s changed_fields=%s",
@@ -1506,6 +1521,39 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
                 self._queue_domain_refresh({event.csm_domain})
             return
         self._set_snapshot(self.get_snapshot())
+
+    @callback
+    def _confirm_zones_from_event(self, event: Any, received: int | None) -> None:
+        """Let zones the panel just reported leave their Repairs issues."""
+        zone_ids = _confirmed_zone_ids(event)
+        if not zone_ids:
+            return
+        stamp = received if received is not None else next(self._status_stamps)
+        reported = {
+            zone_id
+            for zone_id in zone_ids
+            if self._listed_stamp.get(zone_id, 0) < stamp
+        }
+        async_reconcile_still_changed_issues(
+            self.hass,
+            self.config_entry.entry_id,
+            self.get_snapshot() or PanelSnapshot.empty(),
+            reported,
+        )
+
+    @callback
+    def async_report_still_changed_zones(
+        self, zones: Sequence[ZoneState], *, bypass: bool
+    ) -> None:
+        """Raise the Repairs issue for zones a failed call left changed."""
+        stamp = next(self._status_stamps)
+        for zone in zones:
+            self._listed_stamp[zone.zone_id] = stamp
+        notify_still_changed_zones_by_panel(
+            self.hass,
+            zones_by_config_entry={self.config_entry.entry_id: zones},
+            bypass=bypass,
+        )
 
     def _queue_domain_refresh(self, domains: Iterable[str]) -> None:
         """Queue a refresh for the given domains and debounce updates."""
@@ -1550,11 +1598,23 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
     def _set_snapshot(self, snapshot: PanelSnapshot | None) -> None:
         """Update coordinator data and track snapshot version."""
         self._snapshot_seq += 1
-        published = snapshot or PanelSnapshot.empty()
-        async_reconcile_still_changed_issues(
-            self.hass, self.config_entry.entry_id, published
-        )
-        self.async_set_updated_data(published)
+        self.async_set_updated_data(snapshot or PanelSnapshot.empty())
+
+
+def _confirmed_zone_ids(event: Any) -> tuple[int, ...]:
+    """Return the zones whose status the panel reported in this event."""
+    if isinstance(event, ZoneStatusUpdated) and event.status_confirmed:
+        return (event.zone_id,)
+    if isinstance(event, ZonesStatusBulkUpdated):
+        return event.updated_ids
+    return ()
+
+
+def _is_outcome_unknown(err: BaseException) -> bool:
+    """Return True for Elke27CommandOutcomeUnknownError (elke27 0.3.14+)."""
+    return any(
+        cls.__name__ == "Elke27CommandOutcomeUnknownError" for cls in type(err).__mro__
+    )
 
 
 def _is_permission_error(err: BaseException) -> bool:

@@ -670,7 +670,6 @@ def _entity_runtime_data(
     )
 
 
-_ZoneBypassTarget = ZoneBypassTarget
 type _AreaLockSpec = tuple[str, Elke27DataUpdateCoordinator, int]
 
 
@@ -695,7 +694,7 @@ async def _async_raise_zone_bypass_failure(
     zone: ZoneState,
     *,
     reason: str = "",
-    pending: list[_ZoneBypassTarget],
+    pending: list[ZoneBypassTarget],
     code: str,
     bypass: bool,
     cause: HomeAssistantError | Elke27PinRequiredError | None,
@@ -713,7 +712,7 @@ async def _async_raise_zone_bypass_failure(
     outcome = ZoneBypassOutcome()
     if undo:
         outcome = await async_complete_despite_cancel(
-            async_undo_zone_bypass(hass, undo, code, bypass=bypass)
+            hass, async_undo_zone_bypass(undo, code, bypass=bypass)
         )
     rejected = code_rejected_error(cause) if cause is not None else None
     if rejected is not None:
@@ -754,6 +753,7 @@ def _zone_bypass_failure_error(
             outcome.restored,
             outcome.still_changed,
             outcome.unconfirmed,
+            bypass=bypass,
         )
     if acknowledged:
         return zone_bypass_service_failed_error(
@@ -783,7 +783,7 @@ async def _async_handle_zone_bypass(hass: HomeAssistant, call: ServiceCall) -> N
     if not entity_ids:
         raise service_validation_error(translation_key="no_zone_target")
 
-    resolved: list[_ZoneBypassTarget] = []
+    resolved: list[ZoneBypassTarget] = []
     for entity_id in entity_ids:
         entity_entry, runtime_data, entry_id = _entity_runtime_data(
             hass, entity_id, Platform.BINARY_SENSOR
@@ -801,7 +801,7 @@ async def _async_handle_zone_bypass(hass: HomeAssistant, call: ServiceCall) -> N
         resolved.append((zone, runtime_data, entry_id, entity_id))
 
     seen: set[tuple[str, int]] = set()
-    targets: list[_ZoneBypassTarget] = []
+    targets: list[ZoneBypassTarget] = []
     for zone, runtime_data, entry_id, entity_id in resolved:
         key = (entry_id, zone.zone_id)
         if key in seen:
@@ -823,7 +823,7 @@ async def _async_handle_zone_bypass(hass: HomeAssistant, call: ServiceCall) -> N
         seen_locks.add(lock_key)
         lock_specs.append((entry_id, runtime_data.coordinator, zone.area_id))
 
-    pending: list[_ZoneBypassTarget] = []
+    pending: list[ZoneBypassTarget] = []
     restored_by_entry: dict[str, list[int]] = {}
     async with _async_area_arm_locks(lock_specs):
         try:
@@ -839,9 +839,14 @@ async def _async_handle_zone_bypass(hass: HomeAssistant, call: ServiceCall) -> N
             undo = tuple(pending)
             pending.clear()
             if undo:
-                await async_complete_despite_cancel(
-                    async_undo_zone_bypass(hass, undo, code, bypass=bypass)
-                )
+                try:
+                    await async_complete_despite_cancel(
+                        hass, async_undo_zone_bypass(undo, code, bypass=bypass)
+                    )
+                except Exception as err:
+                    _LOGGER.warning(
+                        "Zone bypass undo failed: %s", type(err).__name__, exc_info=True
+                    )
             raise
 
     for entry_id, zone_ids in restored_by_entry.items():
@@ -850,9 +855,9 @@ async def _async_handle_zone_bypass(hass: HomeAssistant, call: ServiceCall) -> N
 
 async def _async_bypass_targets(
     hass: HomeAssistant,
-    targets: Sequence[_ZoneBypassTarget],
+    targets: Sequence[ZoneBypassTarget],
     *,
-    pending: list[_ZoneBypassTarget],
+    pending: list[ZoneBypassTarget],
     restored_by_entry: dict[str, list[int]],
     code: str,
     bypass: bool,

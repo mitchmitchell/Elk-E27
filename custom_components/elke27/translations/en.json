@@ -393,16 +393,16 @@
       "message": "This panel was set up with an older version. Remove it and add it again."
     },
     "legacy_migration_blocked": {
-      "message": "The upgrade is blocked by leftover entities. Open Settings \u2192 Repairs to fix it."
+      "message": "The upgrade is blocked by leftover entities. Open Settings → Repairs to fix it."
     },
     "legacy_migration_partial": {
-      "message": "The upgrade was interrupted. Open Settings \u2192 Repairs to finish it."
+      "message": "The upgrade was interrupted. Open Settings → Repairs to finish it."
     },
     "legacy_migration_record_malformed": {
-      "message": "Elk E27 couldn't read its upgrade notes. Open Settings \u2192 Repairs to fix it."
+      "message": "Elk E27 couldn't read its upgrade notes. Open Settings → Repairs to fix it."
     },
     "legacy_migration_write_failed": {
-      "message": "The upgrade couldn't save, and nothing was changed. Open Settings \u2192 Repairs to retry."
+      "message": "The upgrade couldn't save, and nothing was changed. Open Settings → Repairs to retry."
     },
     "legacy_relink_required": {
       "message": "Elk E27 was upgraded from the older version (0.1). Select Reconfigure and enter the access code and passphrase to finish; your entities are kept."
@@ -482,12 +482,6 @@
     "zone_bypass_failed_restored_unconfirmed": {
       "message": "{zone}: {reason} Zones {rolled_back_zone_numbers} were restored. Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
     },
-    "zone_bypass_failed_changed_unconfirmed": {
-      "message": "{zone}: {reason} These zones are still changed: {still_zone_numbers}. Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
-    },
-    "zone_bypass_failed_restored_changed_unconfirmed": {
-      "message": "{zone}: {reason} Zones {rolled_back_zone_numbers} were restored. These zones are still changed: {still_zone_numbers}. Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
-    },
     "zone_bypass_failed_still_bypassed": {
       "message": "{zone}: {reason} Zones {rolled_back_zone_numbers} were restored. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
     },
@@ -505,15 +499,27 @@
     },
     "zone_not_found": {
       "message": "{entity_id} isn't on the panel right now. Reload Elk E27 or pick a different zone."
+    },
+    "zone_bypass_failed_still_bypassed_unconfirmed": {
+      "message": "{zone}: {reason} These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service. Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_bypassed_unconfirmed": {
+      "message": "{zone}: {reason} Zones {rolled_back_zone_numbers} were restored. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service. Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_unbypassed_unconfirmed": {
+      "message": "{zone}: {reason} These zones are no longer bypassed: {still_unbypassed_zone_numbers}. Bypass them again with the zone bypass service. Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_unbypassed_unconfirmed": {
+      "message": "{zone}: {reason} Zones {rolled_back_zone_numbers} were restored. These zones are no longer bypassed: {still_unbypassed_zone_numbers}. Bypass them again with the zone bypass service. Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
     }
   },
   "issues": {
     "duplicate_unique_id": {
-      "description": "This entry could not be assigned identity {candidate} because another entry ({other_entry}) already uses it. Remove one of the duplicate Elk E27 entries under Settings \u2192 Devices & services.",
+      "description": "This entry could not be assigned identity {candidate} because another entry ({other_entry}) already uses it. Remove one of the duplicate Elk E27 entries under Settings → Devices & services.",
       "title": "Duplicate panel configuration"
     },
     "legacy_duplicates": {
-      "description": "The upgrade kept one entity for each panel item. These older duplicates were left and stay unavailable:{entities}\n\nTo remove them: go to Settings \u2192 Devices & services \u2192 Entities, search for each entity ID above, open it, select the gear icon, then select **Delete**. Then reload Elk E27 (Settings \u2192 Devices & services \u2192 Elk E27 \u2192 \u22ee \u2192 **Reload**) and this notice clears.",
+      "description": "The upgrade kept one entity for each panel item. These older duplicates were left and stay unavailable:{entities}\n\nTo remove them: go to Settings → Devices & services → Entities, search for each entity ID above, open it, select the gear icon, then select **Delete**. Then reload Elk E27 (Settings → Devices & services → Elk E27 → ⋮ → **Reload**) and this notice clears.",
       "title": "Duplicate Elk E27 entities from the older version"
     },
     "legacy_migration_blocked": {
@@ -523,19 +529,19 @@
         },
         "step": {
           "confirm": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities ({count}):{entities}\n\nSelect **Submit** to delete the listed entities and retry the upgrade. This removes their history link, so take a backup first. To keep them, close this and delete or rename them yourself under Settings \u2192 Devices & services \u2192 Entities.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities ({count}):{entities}\n\nSelect **Submit** to delete the listed entities and retry the upgrade. This removes their history link, so take a backup first. To keep them, close this and delete or rename them yourself under Settings → Devices & services → Entities.",
             "title": "Delete leftover entities"
           },
           "confirm_partial": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities this can delete ({count}):{entities}\n\nListed entities this Elk E27 entry doesn't own, so this can't delete them ({kept_count}):{kept}\n\nRemove those by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services.\n\nSelect **Submit** to delete the entities this can delete and retry the upgrade. This removes their history link, so take a backup first. To keep any of them, close this and delete or rename them yourself under Settings \u2192 Devices & services \u2192 Entities.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities this can delete ({count}):{entities}\n\nListed entities this Elk E27 entry doesn't own, so this can't delete them ({kept_count}):{kept}\n\nRemove those by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services.\n\nSelect **Submit** to delete the entities this can delete and retry the upgrade. This removes their history link, so take a backup first. To keep any of them, close this and delete or rename them yourself under Settings → Devices & services → Entities.",
             "title": "Delete leftover entities"
           },
           "retry": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Leftover entities that already use the new names ({count}):{conflicts}\n\nRemove the leftover entities that block the upgrade of this Elk E27 entry by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services. Then select **Submit** to retry the upgrade.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Leftover entities that already use the new names ({count}):{conflicts}\n\nRemove the leftover entities that block the upgrade of this Elk E27 entry by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services. Then select **Submit** to retry the upgrade.",
             "title": "Retry the Elk E27 upgrade"
           },
           "retry_manual": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. These leftover entities block the upgrade, but this Elk E27 entry doesn't own them, so this can't delete them ({count}):{entities}\n\nRemove them by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services. Then select **Submit** to retry the upgrade.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. These leftover entities block the upgrade, but this Elk E27 entry doesn't own them, so this can't delete them ({count}):{entities}\n\nRemove them by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services. Then select **Submit** to retry the upgrade.",
             "title": "Remove leftover entities by hand"
           }
         }
@@ -549,19 +555,19 @@
         },
         "step": {
           "confirm": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities ({count}):{entities}\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**).\n\nSelect **Submit** to delete the listed entities and retry the upgrade. This removes their history link, so take a backup first. To keep them, close this and delete or rename them yourself under Settings \u2192 Devices & services \u2192 Entities.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities ({count}):{entities}\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**).\n\nSelect **Submit** to delete the listed entities and retry the upgrade. This removes their history link, so take a backup first. To keep them, close this and delete or rename them yourself under Settings → Devices & services → Entities.",
             "title": "Delete leftover entities"
           },
           "confirm_partial": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities this can delete ({count}):{entities}\n\nListed entities this Elk E27 entry doesn't own, so this can't delete them ({kept_count}):{kept}\n\nRemove those by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**).\n\nSelect **Submit** to delete the entities this can delete and retry the upgrade. This removes their history link, so take a backup first. To keep any of them, close this and delete or rename them yourself under Settings \u2192 Devices & services \u2192 Entities.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities this can delete ({count}):{entities}\n\nListed entities this Elk E27 entry doesn't own, so this can't delete them ({kept_count}):{kept}\n\nRemove those by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**).\n\nSelect **Submit** to delete the entities this can delete and retry the upgrade. This removes their history link, so take a backup first. To keep any of them, close this and delete or rename them yourself under Settings → Devices & services → Entities.",
             "title": "Delete leftover entities"
           },
           "retry": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Leftover Elk E27 devices in the way: {count}.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**). Then select **Submit** to retry the upgrade.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Leftover Elk E27 devices in the way: {count}.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**). Then select **Submit** to retry the upgrade.",
             "title": "Retry the Elk E27 upgrade"
           },
           "retry_manual": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. These leftover entities block the upgrade, but this Elk E27 entry doesn't own them, so this can't delete them ({count}):{entities}\n\nRemove them by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**). Then select **Submit** to retry the upgrade.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. These leftover entities block the upgrade, but this Elk E27 entry doesn't own them, so this can't delete them ({count}):{entities}\n\nRemove them by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**). Then select **Submit** to retry the upgrade.",
             "title": "Remove leftover entities by hand"
           }
         }
@@ -575,19 +581,19 @@
         },
         "step": {
           "confirm": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities ({count}):{entities}\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**).\n\nSelect **Submit** to delete the listed entities and retry the upgrade. This removes their history link, so take a backup first. To keep them, close this and delete or rename them yourself under Settings \u2192 Devices & services \u2192 Entities.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities ({count}):{entities}\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**).\n\nSelect **Submit** to delete the listed entities and retry the upgrade. This removes their history link, so take a backup first. To keep them, close this and delete or rename them yourself under Settings → Devices & services → Entities.",
             "title": "Delete leftover entities"
           },
           "confirm_partial": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities this can delete ({count}):{entities}\n\nListed entities this Elk E27 entry doesn't own, so this can't delete them ({kept_count}):{kept}\n\nRemove those by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**).\n\nSelect **Submit** to delete the entities this can delete and retry the upgrade. This removes their history link, so take a backup first. To keep any of them, close this and delete or rename them yourself under Settings \u2192 Devices & services \u2192 Entities.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities this can delete ({count}):{entities}\n\nListed entities this Elk E27 entry doesn't own, so this can't delete them ({kept_count}):{kept}\n\nRemove those by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**).\n\nSelect **Submit** to delete the entities this can delete and retry the upgrade. This removes their history link, so take a backup first. To keep any of them, close this and delete or rename them yourself under Settings → Devices & services → Entities.",
             "title": "Delete leftover entities"
           },
           "retry": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Leftover items in the way: {count}, of which devices: {other}. Leftover entities:{conflicts}\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**). Remove any remaining leftover entities by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services. Then select **Submit** to retry the upgrade.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Leftover items in the way: {count}, of which devices: {other}. Leftover entities:{conflicts}\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**). Remove any remaining leftover entities by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services. Then select **Submit** to retry the upgrade.",
             "title": "Retry the Elk E27 upgrade"
           },
           "retry_manual": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. These leftover entities block the upgrade, but this Elk E27 entry doesn't own them, so this can't delete them ({count}):{entities}\n\nRemove them by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**). Then select **Submit** to retry the upgrade.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. These leftover entities block the upgrade, but this Elk E27 entry doesn't own them, so this can't delete them ({count}):{entities}\n\nRemove them by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**). Then select **Submit** to retry the upgrade.",
             "title": "Remove leftover entities by hand"
           }
         }

@@ -10,7 +10,7 @@ from homeassistant.helpers import issue_registry as ir
 from .const import DOMAIN, ISSUE_ZONES_STILL_BYPASSED, ISSUE_ZONES_STILL_UNBYPASSED
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Mapping, Sequence
 
     from elke27_lib import PanelSnapshot, ZoneState
 
@@ -139,21 +139,41 @@ def async_clear_zones_from_still_changed_issues(
 
 
 @callback
+def zones_have_still_changed_issue(hass: HomeAssistant, config_entry_id: str) -> bool:
+    """Return True when either still-changed issue is open for this entry."""
+    registry = ir.async_get(hass)
+    return any(
+        registry.async_get_issue(DOMAIN, issue_id) is not None
+        for issue_id in (
+            zones_still_bypassed_issue_id(config_entry_id),
+            zones_still_unbypassed_issue_id(config_entry_id),
+        )
+    )
+
+
+@callback
 def async_reconcile_still_changed_issues(
-    hass: HomeAssistant, config_entry_id: str, snapshot: PanelSnapshot
+    hass: HomeAssistant,
+    config_entry_id: str,
+    snapshot: PanelSnapshot,
+    reported_zone_ids: Collection[int],
 ) -> None:
     """
-    Trim both issues for zones the snapshot shows at their intended state.
+    Trim both issues for reported zones the snapshot shows at their intended state.
 
-    A zone with no entry in the snapshot, or one the library marks stale, proves
-    nothing and is never cleared.
+    Only a zone the panel just reported on can leave an issue. A snapshot pushed
+    for any other reason proves nothing: after a timeout the library still holds
+    the state from before the call. A zone with no entry in the snapshot, or one
+    the library marks stale, is never cleared either.
     """
+    reported = set(reported_zone_ids)
 
     def _shows(*, bypassed: bool) -> Callable[[int], bool]:
         def _restored(zone_id: int) -> bool:
             zone = snapshot.zones.get(zone_id)
             return (
-                zone is not None
+                zone_id in reported
+                and zone is not None
                 and zone_id not in snapshot.stale_zone_ids
                 and zone.bypassed is bypassed
             )

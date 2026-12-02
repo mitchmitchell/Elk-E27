@@ -7,8 +7,6 @@ from dataclasses import dataclass
 import logging
 from typing import TYPE_CHECKING
 
-from .zone_notifications import notify_still_changed_zones_by_panel
-
 if TYPE_CHECKING:
     from collections.abc import Coroutine, Sequence
 
@@ -16,6 +14,7 @@ if TYPE_CHECKING:
 
     from homeassistant.core import HomeAssistant
 
+    from .coordinator import Elke27DataUpdateCoordinator
     from .models import Elke27RuntimeData
 
 _LOGGER = logging.getLogger(__package__)
@@ -62,7 +61,6 @@ def _restored_or_not(
 
 
 async def async_undo_zone_bypass(
-    hass: HomeAssistant,
     pending: Sequence[ZoneBypassTarget],
     code: str,
     *,
@@ -77,14 +75,13 @@ async def async_undo_zone_bypass(
     or unconfirmed are logged by zone number and raised as a Repairs issue.
     """
     by_entry: dict[str, list[ZoneState]] = {}
-    coordinators = {}
+    coordinators: dict[str, Elke27DataUpdateCoordinator] = {}
     for zone, runtime_data, entry_id, _entity_id in pending:
         by_entry.setdefault(entry_id, []).append(zone)
         coordinators[entry_id] = runtime_data.coordinator
     restored: list[ZoneState] = []
     still_changed: list[ZoneState] = []
     unconfirmed: list[ZoneState] = []
-    left_by_entry: dict[str, list[ZoneState]] = {}
     for entry_id, zones in by_entry.items():
         coordinator = coordinators[entry_id]
         acknowledged, _failed = await coordinator.async_rollback_bypasses(
@@ -93,13 +90,16 @@ async def async_undo_zone_bypass(
         read_ok = await coordinator.async_refresh_zone_status()
         snapshot = coordinator.get_snapshot() if read_ok else None
         acknowledged_ids = {zone.zone_id for zone in acknowledged}
+        left: list[ZoneState] = []
         for zone in reversed(zones):
             verdict = _restored_or_not(zone, snapshot, acknowledged_ids, bypass=bypass)
             if verdict is True:
                 restored.append(zone)
                 continue
             (unconfirmed if verdict is None else still_changed).append(zone)
-            left_by_entry.setdefault(entry_id, []).append(zone)
+            left.append(zone)
+        if left:
+            coordinator.async_report_still_changed_zones(left, bypass=bypass)
     if still_changed:
         _LOGGER.warning(
             "Zone bypass failed; zones still changed after rollback: %s",
@@ -110,10 +110,6 @@ async def async_undo_zone_bypass(
             "Zone bypass failed; zones not confirmed after rollback: %s",
             ", ".join(str(item.zone_id) for item in unconfirmed),
         )
-    if left_by_entry:
-        notify_still_changed_zones_by_panel(
-            hass, zones_by_config_entry=left_by_entry, bypass=bypass
-        )
     return ZoneBypassOutcome(
         restored=tuple(restored),
         still_changed=tuple(still_changed),
@@ -121,22 +117,29 @@ async def async_undo_zone_bypass(
     )
 
 
-async def async_complete_despite_cancel[T](work: Coroutine[None, None, T]) -> T:
+async def async_complete_despite_cancel[T](
+    hass: HomeAssistant, work: Coroutine[None, None, T]
+) -> T:
     """
     Run ``work`` to the end even when the caller is cancelled meanwhile.
 
-    The work runs in its own task. A cancellation of the caller is held back
-    until the work has finished and is then raised, so an undo that has started
-    is never abandoned. Cancelling the caller more than once does not change that.
+    The work runs in a task Home Assistant tracks, so shutdown waits for it. A
+    cancellation of the caller is held back until the work has finished and is
+    then raised, whether the work succeeded or failed. Cancelling the caller more
+    than once does not change that.
     """
-    task = asyncio.ensure_future(work)
+    task = hass.async_create_task(work, "elke27 zone bypass undo", eager_start=True)
     cancelled = False
     while not task.done():
         try:
-            await asyncio.shield(task)
+            await asyncio.wait((task,))
         except asyncio.CancelledError:
             cancelled = True
-    result = task.result()
     if cancelled:
+        if not task.cancelled() and (err := task.exception()) is not None:
+            _LOGGER.warning(
+                "Zone bypass undo failed after the call was cancelled: %s",
+                type(err).__name__,
+            )
         raise asyncio.CancelledError
-    return result
+    return task.result()

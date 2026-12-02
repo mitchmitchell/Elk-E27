@@ -14,9 +14,10 @@ from typing import TYPE_CHECKING, Any, Literal
 if TYPE_CHECKING:
     from custom_components.elke27.coordinator import Elke27DataUpdateCoordinator
     from homeassistant.core import HomeAssistant
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from elke27_lib import AreaState, ArmMode, PanelSnapshot, ZoneState
+from elke27_lib.client import Result
 from elke27_lib.errors import (
     E27Error,
     E27Timeout,
@@ -28,6 +29,16 @@ from elke27_lib.errors import (
     Elke27PanelError,
     Elke27PinRequiredError,
     Elke27TimeoutError,
+)
+from elke27_lib.events import (
+    UNSET_AT,
+    UNSET_CLASSIFICATION,
+    UNSET_ROUTE,
+    UNSET_SEQ,
+    UNSET_SESSION_ID,
+    CsmSnapshotUpdated,
+    ZonesStatusBulkUpdated,
+    ZoneStatusUpdated,
 )
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -63,6 +74,7 @@ from tests.conftest import (
     FakeClient,
     Setup,
     command_result,
+    connection_event,
     entity_ids,
     panel_snapshot,
     snapshot_with,
@@ -168,10 +180,53 @@ def _two_area_snapshot() -> PanelSnapshot:
     )
 
 
+def _status_event(*zone_ids: int) -> ZonesStatusBulkUpdated:
+    return ZonesStatusBulkUpdated(
+        kind=ZonesStatusBulkUpdated.KIND,
+        at=UNSET_AT,
+        seq=UNSET_SEQ,
+        classification=UNSET_CLASSIFICATION,
+        route=UNSET_ROUTE,
+        session_id=UNSET_SESSION_ID,
+        updated_count=len(zone_ids),
+        updated_ids=zone_ids,
+    )
+
+
+def _zone_status_event(zone_id: int, *, confirmed: bool = True) -> ZoneStatusUpdated:
+    return ZoneStatusUpdated(
+        kind=ZoneStatusUpdated.KIND,
+        at=UNSET_AT,
+        seq=UNSET_SEQ,
+        classification=UNSET_CLASSIFICATION,
+        route=UNSET_ROUTE,
+        session_id=UNSET_SESSION_ID,
+        zone_id=zone_id,
+        changed_fields=(),
+        status_confirmed=confirmed,
+    )
+
+
 class ThreeZoneClient(FakeClient):
-    def __init__(self, *, snapshot: PanelSnapshot | None = None) -> None:
+    harness: ClientHarness
+
+    def __init__(
+        self,
+        *,
+        snapshot: PanelSnapshot | None = None,
+        harness: ClientHarness | None = None,
+    ) -> None:
         super().__init__(command_result(refresh=True))
         self.snapshot = snapshot or _three_zone_snapshot()
+        if harness is not None:
+            self.harness = harness
+
+    async def _execute(self, command_key: str, **params: Any) -> Any:
+        """Report every zone's status as the library does after a good read."""
+        result = await super()._execute(command_key, **params)
+        if command_key == "zone_get_all_zones_status" and result.ok:
+            self.harness.emit(_status_event(*self.snapshot.zones))
+        return result
 
     async def async_set_zone_bypass(self, zone_id: int, **params: Any) -> Any:
         """Apply the write to the snapshot, as the panel would."""
@@ -377,15 +432,25 @@ def _zone_entities(hass: HomeAssistant) -> dict[int, str]:
     return mapping
 
 
+@pytest.fixture(autouse=True)
+def _panel_reports_status(
+    mock_client: ClientHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ThreeZoneClient, "harness", mock_client, raising=False)
+
+
 async def _call_zone_bypass(
     hass: HomeAssistant, entity_ids: list[str], *, bypass: bool = True
 ) -> None:
-    await hass.services.async_call(
-        DOMAIN,
-        "zone_bypass",
-        {"entity_id": entity_ids, "code": CODE, "bypass": bypass},
-        blocking=True,
-    )
+    try:
+        await hass.services.async_call(
+            DOMAIN,
+            "zone_bypass",
+            {"entity_id": entity_ids, "code": CODE, "bypass": bypass},
+            blocking=True,
+        )
+    finally:
+        await hass.async_block_till_done()
 
 
 def _zone_bypassed_snapshot(
@@ -900,7 +965,7 @@ async def test_two_panels_roll_back_all_prior_zones(
     zone_b1 = _zone_entity_for_serial(hass, PANEL_SERIAL_2, 1)
     zone_b2 = _zone_entity_for_serial(hass, PANEL_SERIAL_2, 2)
     zone_b3 = _zone_entity_for_serial(hass, PANEL_SERIAL_2, 3)
-    client_b = ThreeZoneClient(snapshot=_panel_b_snapshot())
+    client_b = ThreeZoneClient(snapshot=_panel_b_snapshot(), harness=harness_b)
     client_b.install(harness_b.client)
     base_b = client_b.async_set_zone_bypass
     panel_b_attempts: list[tuple[int, bool]] = []
@@ -1013,7 +1078,7 @@ async def test_two_panels_first_panel_send_holds_second(
     zone_a1 = _zone_entity_for_serial(hass, PANEL_MAC, 1)
     zone_a2 = _zone_entity_for_serial(hass, PANEL_MAC, 2)
     zone_b1 = _zone_entity_for_serial(hass, PANEL_SERIAL_2, 1)
-    client_b = ThreeZoneClient(snapshot=_panel_b_snapshot())
+    client_b = ThreeZoneClient(snapshot=_panel_b_snapshot(), harness=harness_b)
     client_b.install(harness_b.client)
     started_a = asyncio.Event()
     hold_a = asyncio.Event()
@@ -1054,7 +1119,7 @@ async def test_two_panels_rollback_stays_on_originating_coordinator(
     harness_b = await _setup_second_panel(hass, mock_client, _panel_b_snapshot())
     zone_a1 = _zone_entity_for_serial(hass, PANEL_MAC, 1)
     zone_b1 = _zone_entity_for_serial(hass, PANEL_SERIAL_2, 1)
-    client_b = ThreeZoneClient(snapshot=_panel_b_snapshot())
+    client_b = ThreeZoneClient(snapshot=_panel_b_snapshot(), harness=harness_b)
     client_b.install(harness_b.client)
     base_b = client_b.async_set_zone_bypass
     panel_b_attempts: list[tuple[int, bool]] = []
@@ -2614,7 +2679,7 @@ async def test_two_panels_are_written_back_and_read_independently(
     zone_a1 = _zone_entity_for_serial(hass, PANEL_MAC, 1)
     zone_b1 = _zone_entity_for_serial(hass, PANEL_SERIAL_2, 1)
     zone_b2 = _zone_entity_for_serial(hass, PANEL_SERIAL_2, 2)
-    client_b = ThreeZoneClient(snapshot=_panel_b_snapshot())
+    client_b = ThreeZoneClient(snapshot=_panel_b_snapshot(), harness=harness_b)
     client_b.install(harness_b.client)
     client_b.read_ok = False
     _script_bypass(
@@ -2876,6 +2941,128 @@ async def test_cancel_during_the_undo_does_not_abandon_it(
     assert _issue_ids(issue_registry, _entry_id(hass), bypass=True) == "1"
 
 
+async def test_a_failing_undo_never_replaces_the_cancellation(
+    hass: HomeAssistant,
+    three_zones: tuple[FakeClient, ClientHarness],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client, mock_client = three_zones
+    zones = _zone_entities(hass)
+    started, release = _gated_bypass(client, mock_client, zone_id=1, bypassed=True)
+    client.read_errors = [ValueError("undo broke")]
+    caplog.set_level(logging.WARNING)
+    task = _start_call(hass, [zones[1]])
+    await started.wait()
+    task.cancel()
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert task.cancelled()
+    assert any(
+        "undo failed" in record.getMessage() and "ValueError" in record.getMessage()
+        for record in caplog.records
+    )
+    assert CODE not in caplog.text
+
+
+async def test_a_failing_undo_never_replaces_a_second_cancellation(
+    hass: HomeAssistant,
+    three_zones: tuple[FakeClient, ClientHarness],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client, mock_client = three_zones
+    zones = _zone_entities(hass)
+    base = client.async_set_zone_bypass
+    started = asyncio.Event()
+    release = asyncio.Event()
+    undo_started = asyncio.Event()
+    undo_release = asyncio.Event()
+
+    async def _bypass(zone_id: int, **params: Any) -> Any:
+        if params["bypassed"]:
+            started.set()
+            await release.wait()
+        else:
+            undo_started.set()
+            await undo_release.wait()
+        return await base(zone_id, **params)
+
+    _patch_bypass(mock_client, _bypass)
+    client.read_errors = [ValueError("undo broke")]
+    caplog.set_level(logging.WARNING)
+    task = _start_call(hass, [zones[1]])
+    await started.wait()
+    task.cancel()
+    release.set()
+    await undo_started.wait()
+    task.cancel()
+    undo_release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert task.cancelled()
+    assert any(
+        "after the call was cancelled" in record.getMessage()
+        and "ValueError" in record.getMessage()
+        for record in caplog.records
+    )
+
+
+async def test_a_failing_undo_after_a_write_failure_never_replaces_a_cancellation(
+    hass: HomeAssistant,
+    three_zones: tuple[FakeClient, ClientHarness],
+) -> None:
+    client, mock_client = three_zones
+    zones = _zone_entities(hass)
+    base = client.async_set_zone_bypass
+    undo_started = asyncio.Event()
+    undo_release = asyncio.Event()
+
+    async def _bypass(zone_id: int, **params: Any) -> Any:
+        if params["bypassed"]:
+            await base(zone_id, **params)
+            raise Elke27TimeoutError
+        undo_started.set()
+        await undo_release.wait()
+        return await base(zone_id, **params)
+
+    _patch_bypass(mock_client, _bypass)
+    client.read_errors = [ValueError("undo broke")]
+    task = _start_call(hass, [zones[1]])
+    await undo_started.wait()
+    task.cancel()
+    undo_release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert task.cancelled()
+
+
+async def test_a_failing_undo_is_raised_when_the_call_was_not_cancelled(
+    hass: HomeAssistant,
+    three_zones: tuple[FakeClient, ClientHarness],
+) -> None:
+    client, mock_client = three_zones
+    zones = _zone_entities(hass)
+    _script_bypass(client, mock_client, {(2, True): TIMEOUT_APPLIED})
+    client.read_errors = [ValueError("undo broke")]
+    with pytest.raises(ValueError, match="undo broke"):
+        await _call_zone_bypass(hass, [zones[1], zones[2]])
+
+
+async def test_the_undo_runs_in_a_task_home_assistant_tracks(
+    hass: HomeAssistant,
+    three_zones: tuple[FakeClient, ClientHarness],
+) -> None:
+    client, mock_client = three_zones
+    zones = _zone_entities(hass)
+    _script_bypass(client, mock_client, {(2, True): TIMEOUT_APPLIED})
+    with (
+        patch.object(hass, "async_create_task", wraps=hass.async_create_task) as spy,
+        pytest.raises(HomeAssistantError),
+    ):
+        await _call_zone_bypass(hass, [zones[1], zones[2]])
+    assert [call.args[1] for call in spy.call_args_list] == ["elke27 zone bypass undo"]
+
+
 async def test_cancel_is_not_converted_into_a_home_assistant_error(
     hass: HomeAssistant,
     three_zones: tuple[FakeClient, ClientHarness],
@@ -3123,66 +3310,239 @@ async def test_a_second_failure_merges_into_the_existing_issue(
 @pytest.mark.parametrize(
     "bypass", [True, False], ids=["still_bypassed", "still_unbypassed"]
 )
-async def test_issue_trims_as_the_panel_shows_zones_restored(
+async def test_issue_trims_as_the_panel_reports_zones_restored(
     hass: HomeAssistant,
     setup: Setup,
+    mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
     bypass: bool,
 ) -> None:
     start = _all_bypassed_snapshot() if bypass else _three_zone_snapshot()
     client = ThreeZoneClient(snapshot=start)
-    coordinator = await setup(client)
+    await setup(client)
     entry_id = _entry_id(hass)
     _seed_issue(hass, entry_id, [2, 3], bypass=bypass)
     assert _issue_ids(issue_registry, entry_id, bypass=bypass) == "2, 3"
     restored = not bypass
     client.snapshot = _zone_bypassed_snapshot(client.snapshot, 2, bypassed=restored)
-    assert await coordinator.async_refresh_zone_status()
+    mock_client.emit(_zone_status_event(2))
+    await hass.async_block_till_done()
     assert _issue_ids(issue_registry, entry_id, bypass=bypass) == "3"
     client.snapshot = _zone_bypassed_snapshot(client.snapshot, 3, bypassed=restored)
-    assert await coordinator.async_refresh_zone_status()
+    mock_client.emit(_status_event(3))
+    await hass.async_block_till_done()
     assert _issue_ids(issue_registry, entry_id, bypass=bypass) is None
 
 
-async def test_issue_stays_while_the_panel_still_shows_the_zone_changed(
+async def test_issue_stays_while_the_panel_still_reports_the_zone_changed(
     hass: HomeAssistant,
     setup: Setup,
+    mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
 ) -> None:
     client = ThreeZoneClient(snapshot=_all_bypassed_snapshot())
-    coordinator = await setup(client)
+    await setup(client)
     entry_id = _entry_id(hass)
     _seed_issue(hass, entry_id, [2], bypass=True)
     client.snapshot = _zone_bypassed_snapshot(client.snapshot, 1, bypassed=False)
-    assert await coordinator.async_refresh_zone_status()
+    mock_client.emit(_status_event(1, 2, 3))
+    await hass.async_block_till_done()
     assert _issue_ids(issue_registry, entry_id, bypass=True) == "2"
 
 
-async def test_a_snapshot_that_proves_nothing_never_clears_an_issue(
+async def test_a_zone_the_panel_did_not_report_never_leaves_an_issue(
     hass: HomeAssistant,
     setup: Setup,
     issue_registry: ir.IssueRegistry,
 ) -> None:
     client = ThreeZoneClient(snapshot=_all_bypassed_snapshot())
-    coordinator = await setup(client)
+    await setup(client)
     entry_id = _entry_id(hass)
     _seed_issue(hass, entry_id, [2], bypass=True)
     unbypassed = _zone_bypassed_snapshot(client.snapshot, 2, bypassed=False)
-    for snapshot in (
-        PanelSnapshot.empty(),
-        dataclasses.replace(
-            unbypassed,
-            zones=MappingProxyType(
-                {k: v for k, v in unbypassed.zones.items() if k != 2}
+    for snapshot, reported in (
+        (unbypassed, ()),
+        (unbypassed, (1, 3)),
+        (PanelSnapshot.empty(), (2,)),
+        (
+            dataclasses.replace(
+                unbypassed,
+                zones=MappingProxyType(
+                    {k: v for k, v in unbypassed.zones.items() if k != 2}
+                ),
             ),
+            (2,),
         ),
-        dataclasses.replace(unbypassed, stale_zone_ids=frozenset({2})),
+        (dataclasses.replace(unbypassed, stale_zone_ids=frozenset({2})), (2,)),
     ):
-        async_reconcile_still_changed_issues(hass, entry_id, snapshot)
+        async_reconcile_still_changed_issues(hass, entry_id, snapshot, reported)
         assert _issue_ids(issue_registry, entry_id, bypass=True) == "2"
-    async_reconcile_still_changed_issues(hass, entry_id, unbypassed)
+    async_reconcile_still_changed_issues(hass, entry_id, unbypassed, (2,))
     assert _issue_ids(issue_registry, entry_id, bypass=True) is None
-    assert coordinator is not None
+
+
+async def _unconfirmed_after_timeout(
+    hass: HomeAssistant,
+    setup: Setup,
+    mock_client: ClientHarness,
+    *,
+    bypass: bool,
+) -> tuple[ThreeZoneClient, Elke27DataUpdateCoordinator]:
+    client = ThreeZoneClient(
+        snapshot=_three_zone_snapshot() if bypass else _all_bypassed_snapshot()
+    )
+    coordinator = await setup(client)
+    zones = _zone_entities(hass)
+    client.read_ok = False
+    _script_bypass(
+        client,
+        mock_client,
+        {(2, bypass): TIMEOUT_NOT_APPLIED, (2, not bypass): TIMEOUT_NOT_APPLIED},
+    )
+    with pytest.raises(HomeAssistantError) as err:
+        await _call_zone_bypass(hass, [zones[2]], bypass=bypass)
+    assert err.value.translation_key == "zone_bypass_failed_unconfirmed"
+    return client, coordinator
+
+
+async def _push_cached_snapshot(
+    kind: str, coordinator: Elke27DataUpdateCoordinator, mock_client: ClientHarness
+) -> None:
+    if kind == "reconnected":
+        coordinator.reconnect.start()
+    elif kind == "link_dropped":
+        mock_client.client.is_ready = False
+        mock_client.emit(connection_event(connected=False))
+    elif kind == "refresh_now":
+        await coordinator.async_refresh_now()
+    elif kind == "csm_snapshot":
+        mock_client.emit(
+            CsmSnapshotUpdated(
+                kind=CsmSnapshotUpdated.KIND,
+                at=UNSET_AT,
+                seq=UNSET_SEQ,
+                classification=UNSET_CLASSIFICATION,
+                route=UNSET_ROUTE,
+                session_id=UNSET_SESSION_ID,
+                snapshot=MagicMock(),
+            )
+        )
+    elif kind == "status_not_confirmed":
+        mock_client.emit(_zone_status_event(2, confirmed=False))
+    elif kind == "other_zone_status":
+        mock_client.emit(_zone_status_event(1))
+        mock_client.emit(_status_event(1, 3))
+    else:
+        pytest.fail(kind)
+
+
+@pytest.mark.parametrize("bypass", [True, False], ids=["bypassing", "unbypassing"])
+@pytest.mark.parametrize(
+    "push",
+    [
+        "reconnected",
+        "link_dropped",
+        "refresh_now",
+        "csm_snapshot",
+        "status_not_confirmed",
+        "other_zone_status",
+    ],
+)
+async def test_cached_push_does_not_clear_unconfirmed_issue(
+    hass: HomeAssistant,
+    setup: Setup,
+    mock_client: ClientHarness,
+    issue_registry: ir.IssueRegistry,
+    push: str,
+    bypass: bool,
+) -> None:
+    _client, coordinator = await _unconfirmed_after_timeout(
+        hass, setup, mock_client, bypass=bypass
+    )
+    entry_id = _entry_id(hass)
+    assert _issue_ids(issue_registry, entry_id, bypass=bypass) == "2"
+    await _push_cached_snapshot(push, coordinator, mock_client)
+    await hass.async_block_till_done()
+    assert _issue_ids(issue_registry, entry_id, bypass=bypass) == "2"
+
+
+@pytest.mark.parametrize("bypass", [True, False], ids=["bypassing", "unbypassing"])
+async def test_a_status_report_after_listing_clears_an_unconfirmed_zone(
+    hass: HomeAssistant,
+    setup: Setup,
+    mock_client: ClientHarness,
+    issue_registry: ir.IssueRegistry,
+    bypass: bool,
+) -> None:
+    _client, _coordinator = await _unconfirmed_after_timeout(
+        hass, setup, mock_client, bypass=bypass
+    )
+    entry_id = _entry_id(hass)
+    mock_client.emit(_zone_status_event(2))
+    await hass.async_block_till_done()
+    assert _issue_ids(issue_registry, entry_id, bypass=bypass) is None
+
+
+@pytest.mark.parametrize("bypass", [True, False], ids=["bypassing", "unbypassing"])
+async def test_a_status_report_from_before_the_listing_does_not_clear_the_zone(
+    hass: HomeAssistant,
+    setup: Setup,
+    mock_client: ClientHarness,
+    issue_registry: ir.IssueRegistry,
+    bypass: bool,
+) -> None:
+    client = ThreeZoneClient(
+        snapshot=_three_zone_snapshot() if bypass else _all_bypassed_snapshot()
+    )
+    coordinator = await setup(client)
+    entry_id = _entry_id(hass)
+    mock_client.emit(_status_event(2))
+    coordinator.async_report_still_changed_zones(
+        [client.snapshot.zones[2]], bypass=bypass
+    )
+    await hass.async_block_till_done()
+    assert _issue_ids(issue_registry, entry_id, bypass=bypass) == "2"
+    mock_client.emit(_status_event(2))
+    await hass.async_block_till_done()
+    assert _issue_ids(issue_registry, entry_id, bypass=bypass) is None
+
+
+async def test_persisted_issue_is_checked_by_the_setup_status_read(
+    hass: HomeAssistant,
+    setup: Setup,
+    mock_client: ClientHarness,
+    mock_config_entry: MockConfigEntry,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    entry_id = mock_config_entry.entry_id
+    _seed_issue(hass, entry_id, [2, 3], bypass=True)
+    snapshot = _zone_bypassed_snapshot(_three_zone_snapshot(), 3, bypassed=True)
+    reads: list[str] = []
+
+    async def _read(command_key: str, **_params: Any) -> Any:
+        reads.append(command_key)
+        mock_client.emit(_status_event(1, 2, 3))
+        return Result.success({"zones": []})
+
+    mock_client.client.async_execute.side_effect = _read
+    await setup(ThreeZoneClient(snapshot=snapshot))
+    assert reads == ["zone_get_all_zones_status"]
+    assert _issue_ids(issue_registry, entry_id, bypass=True) == "3"
+
+
+async def test_setup_reads_zone_status_only_when_an_issue_is_open(
+    setup: Setup,
+    mock_client: ClientHarness,
+) -> None:
+    reads: list[str] = []
+
+    async def _read(command_key: str, **_params: Any) -> Any:
+        reads.append(command_key)
+        return Result.success({"zones": []})
+
+    mock_client.client.async_execute.side_effect = _read
+    await setup(ThreeZoneClient())
+    assert "zone_get_all_zones_status" not in reads
 
 
 async def test_a_later_successful_call_clears_the_zone_from_both_issues(
@@ -3199,19 +3559,6 @@ async def test_a_later_successful_call_clears_the_zone_from_both_issues(
     await _call_zone_bypass(hass, [zones[2]])
     assert _issue_ids(issue_registry, entry_id, bypass=True) == "3"
     assert _issue_ids(issue_registry, entry_id, bypass=False) is None
-
-
-async def test_persisted_issue_is_reconciled_by_the_first_snapshot(
-    hass: HomeAssistant,
-    setup: Setup,
-    mock_config_entry: MockConfigEntry,
-    issue_registry: ir.IssueRegistry,
-) -> None:
-    entry_id = mock_config_entry.entry_id
-    _seed_issue(hass, entry_id, [2, 3], bypass=True)
-    snapshot = _zone_bypassed_snapshot(_three_zone_snapshot(), 3, bypassed=True)
-    await setup(ThreeZoneClient(snapshot=snapshot))
-    assert _issue_ids(issue_registry, entry_id, bypass=True) == "3"
 
 
 async def test_removing_the_entry_deletes_both_issues(
@@ -3299,49 +3646,38 @@ def test_outcome_unknown_classification(
     assert is_outcome_unknown_failure(failure) is unknown
 
 
+@pytest.mark.parametrize("bypass", [True, False], ids=["bypassing", "unbypassing"])
 @pytest.mark.parametrize(
-    ("targets", "key", "placeholders"),
-    [
-        (
-            (1, 2, 3),
-            "zone_bypass_failed_restored_changed_unconfirmed",
-            {
-                "rolled_back_zone_numbers": "2",
-                "still_zone_numbers": "3",
-                "unconfirmed_zone_numbers": "1",
-            },
-        ),
-        (
-            (1, 3),
-            "zone_bypass_failed_changed_unconfirmed",
-            {"still_zone_numbers": "3", "unconfirmed_zone_numbers": "1"},
-        ),
-    ],
+    ("targets", "restored"),
+    [((1, 2, 3), "2"), ((1, 3), None)],
     ids=["restored_changed_unconfirmed", "changed_unconfirmed"],
 )
 async def test_error_lists_restored_changed_and_unconfirmed_zones_separately(
     hass: HomeAssistant,
-    three_zones: tuple[FakeClient, ClientHarness],
+    setup: Setup,
+    mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
     targets: tuple[int, ...],
-    key: str,
-    placeholders: dict[str, str],
+    restored: str | None,
+    bypass: bool,
 ) -> None:
-    client, mock_client = three_zones
+    start = _three_zone_snapshot() if bypass else _all_bypassed_snapshot()
+    client = ThreeZoneClient(snapshot=start)
+    await setup(client)
     zones = _zone_entities(hass)
     _script_bypass(
         client,
         mock_client,
         {
-            (3, True): TIMEOUT_APPLIED,
-            (3, False): ACKED_NOT_APPLIED,
-            (1, False): (Elke27TimeoutError(), True),
+            (3, bypass): TIMEOUT_APPLIED,
+            (3, not bypass): ACKED_NOT_APPLIED,
+            (1, not bypass): (Elke27TimeoutError(), True),
         },
     )
     base = mock_client.client.async_set_zone_bypass.side_effect
 
     async def _mark_stale(zone_id: int, **params: Any) -> Any:
-        if zone_id == 1 and not params["bypassed"]:
+        if zone_id == 1 and params["bypassed"] is not bypass:
             client.snapshot = dataclasses.replace(
                 client.snapshot, stale_zone_ids=frozenset({1})
             )
@@ -3349,12 +3685,48 @@ async def test_error_lists_restored_changed_and_unconfirmed_zones_separately(
 
     mock_client.client.async_set_zone_bypass = AsyncMock(side_effect=_mark_stale)
     with pytest.raises(HomeAssistantError) as err:
-        await _call_zone_bypass(hass, [zones[number] for number in targets])
-    assert err.value.translation_key == key
+        await _call_zone_bypass(
+            hass, [zones[number] for number in targets], bypass=bypass
+        )
+    direction = "still_bypassed" if bypass else "still_unbypassed"
+    prefix = "restored_" if restored else ""
+    assert (
+        err.value.translation_key
+        == f"zone_bypass_failed_{prefix}{direction}_unconfirmed"
+    )
     ph = err.value.translation_placeholders or {}
-    for name, value in placeholders.items():
-        assert ph.get(name) == value
-    assert _issue_ids(issue_registry, _entry_id(hass), bypass=True) == "1, 3"
+    assert ph.get(f"{direction}_zone_numbers") == "3"
+    assert ph.get("unconfirmed_zone_numbers") == "1"
+    assert ph.get("rolled_back_zone_numbers") == restored
+    other = "still_unbypassed" if bypass else "still_bypassed"
+    assert f"{other}_zone_numbers" not in ph
+    assert "still_zone_numbers" not in ph
+    entry_id = _entry_id(hass)
+    assert _issue_ids(issue_registry, entry_id, bypass=bypass) == "1, 3"
+    assert _issue_ids(issue_registry, entry_id, bypass=not bypass) is None
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "zone_bypass_failed_still_bypassed_unconfirmed",
+        "zone_bypass_failed_restored_still_bypassed_unconfirmed",
+        "zone_bypass_failed_still_unbypassed_unconfirmed",
+        "zone_bypass_failed_restored_still_unbypassed_unconfirmed",
+    ],
+)
+def test_unconfirmed_messages_say_what_the_zones_are_and_what_to_do(key: str) -> None:
+    root = Path(__file__).parents[1] / "custom_components" / "elke27"
+    bypassed = "unbypassed" not in key
+    for name in ("strings.json", "translations/en.json"):
+        messages = json.loads((root / name).read_text(encoding="utf-8"))["exceptions"]
+        message = messages[key]["message"]
+        assert ("still bypassed" in message) is bypassed
+        assert ("no longer bypassed" in message) is not bypassed
+        assert ("Clear them" in message) is bypassed
+        assert ("Bypass them again" in message) is not bypassed
+        assert "still changed" not in message
+        assert "zone_bypass_failed_changed_unconfirmed" not in messages
 
 
 async def test_status_read_without_a_client_reports_failure(
