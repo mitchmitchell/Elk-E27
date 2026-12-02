@@ -19,8 +19,9 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   ([#213](https://github.com/mitchmitchell/HACS-Elk-E27/pull/213)).
 - After a refused zone bypass (a rejected or missing code, or a condition such as the zone
   not being ready or not bypassable), Home Assistant raises a Repairs issue for any zone
-  that could not be restored. This replaces the old persistent notification. A timeout,
-  unacknowledged write or other panel error is reported in the error only
+  that could not be restored; the action error does not list those zones, so check
+  Repairs. This replaces the old persistent notification. A timeout, unacknowledged write
+  or other panel error is reported in the error only
   ([#187](https://github.com/mitchmitchell/HACS-Elk-E27/pull/187)).
 
 ### Changed
@@ -32,11 +33,12 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ### Fixed
 - Bypassing several zones at once now checks each target first (entity, zone and code
-  format only). The integration then rolls back the changes it confirmed, and any zone it
-  could not restore is normally listed in the error. A zone whose write timed out after the
-  panel applied it is not rolled back or listed, and a rollback error outside the Home
-  Assistant error set can stop the loop without listing zones; those cases will be fixed in
-  0.5.1
+  format only). If a later command fails, it rolls back the changes it confirmed, and any
+  zone it could not restore is normally listed in the error. After a refused command,
+  unrestored zones are listed on the Repairs issue, not in the error. A zone whose write
+  timed out after the panel applied it is not rolled back or listed, and a rollback error
+  outside the Home Assistant error set can stop the loop without listing zones; those
+  cases will be fixed in 0.5.1
   ([#180](https://github.com/mitchmitchell/HACS-Elk-E27/pull/180),
   [#186](https://github.com/mitchmitchell/HACS-Elk-E27/pull/186),
   [#216](https://github.com/mitchmitchell/HACS-Elk-E27/issues/216),
