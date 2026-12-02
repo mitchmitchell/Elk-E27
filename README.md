@@ -1016,9 +1016,7 @@ stay the same. This release still uses `elke27` 0.6.0. If an arm command may or 
 have reached the panel, the error is now the same for away, stay and night. Bypassing
 several zones at once no longer leaves some zones changed if the command fails. After a
 refused bypass, a Repairs issue lists any zone left bypassed or unbypassed. The
-integration now ships its own icon and logo. On TEST Home Assistant 2026.10.2 at
-`7ea4987`, `/api/brands/integration/elke27/icon.png`, `dark_icon.png` and `logo.png`
-were served byte for byte.
+integration now ships its own icon and logo.
 
 ### To 0.4.0
 

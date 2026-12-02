@@ -16,9 +16,7 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ### Added
 - The integration now ships its own icon and logo
-  ([#213](https://github.com/mitchmitchell/HACS-Elk-E27/pull/213)). On TEST Home
-  Assistant 2026.10.2 at `7ea4987`, `/api/brands/integration/elke27/icon.png`,
-  `dark_icon.png` and `logo.png` were served byte for byte.
+  ([#213](https://github.com/mitchmitchell/HACS-Elk-E27/pull/213)).
 - After a refused zone bypass, Home Assistant raises a Repairs issue for any zone that was
   left bypassed or unbypassed ([#187](https://github.com/mitchmitchell/HACS-Elk-E27/pull/187)).
 
