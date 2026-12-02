@@ -3,13 +3,39 @@
 All notable changes to the Elk E27 Alarm Engine Integration. Full release notes are on the
 [Releases page](https://github.com/ElkProducts/HACS-Elk-E27/releases).
 
-## Unreleased
+## [0.5.0] - 2026-12-01
+
+### Upgrade
+- **Update in HACS and restart Home Assistant.** No re-link, no delete and re-add. Entity
+  IDs, registry IDs, areas, automations, dashboards and history are kept. Minimum Home
+  Assistant is unchanged (2026.10.0).
+- Still uses `elke27` 0.6.0 (unchanged from 0.4.0).
+- **Garage doors:** added in 0.2.1 but not yet tested on hardware; see
+  [Garage doors](README.md#garage-doors). Garage hardware testing remains waived (not a
+  pass).
+
+### Added
+- The integration now ships its own icon and logo, shown in Home Assistant 2026.3 and later
+  ([#213](https://github.com/mitchmitchell/HACS-Elk-E27/pull/213)).
+- After a refused zone bypass, Home Assistant raises a Repairs issue for any zone that was
+  left bypassed or unbypassed ([#187](https://github.com/mitchmitchell/HACS-Elk-E27/pull/187)).
 
 ### Changed
 - When the panel may or may not have received an arm command (away, stay or night), the
   error now reads "Arming may or may not have reached the panel. Check the area on the keypad
   before trying again." Before, away and stay showed a generic panel error, and night had
-  its own message ([#174](https://github.com/mitchmitchell/HACS-Elk-E27/issues/174)).
+  its own message ([#174](https://github.com/mitchmitchell/HACS-Elk-E27/issues/174),
+  [#176](https://github.com/mitchmitchell/HACS-Elk-E27/pull/176)).
+
+### Fixed
+- Bypassing several zones at once now checks every target first. If the command cannot be
+  sent, or only some zones were changed, the integration rolls those changes back
+  ([#180](https://github.com/mitchmitchell/HACS-Elk-E27/pull/180),
+  [#186](https://github.com/mitchmitchell/HACS-Elk-E27/pull/186)).
+- A zone listed on the still-bypassed or still-unbypassed Repairs issue is removed from the
+  opposite issue, so a zone is never listed on both
+  ([#190](https://github.com/mitchmitchell/HACS-Elk-E27/issues/190),
+  [#207](https://github.com/mitchmitchell/HACS-Elk-E27/pull/207)).
 
 ## [0.4.0] - 2026-11-17
 
