@@ -33,6 +33,21 @@ BLAME_MAIN = "https://github.com/mitchmitchell/HACS-Elk-E27/blame/main/README.md
 RAW_CONTENT_MAIN = (
     "https://raw.githubusercontent.com/mitchmitchell/HACS-Elk-E27/main/README.md"
 )
+RAW_GITHUB_MAIN = "https://raw.github.com/mitchmitchell/HACS-Elk-E27/main/README.md"
+TRAILING_DOT_MAIN = "https://github.com./mitchmitchell/HACS-Elk-E27/blob/main/README.md"
+WWW_TRAILING_DOT_MAIN = (
+    "https://www.github.com./mitchmitchell/HACS-Elk-E27/blob/main/README.md"
+)
+UNPINNED_ALIASES = (
+    pytest.param(CASEFOLD_MAIN, id="M7"),
+    pytest.param(WWW_MAIN, id="M8"),
+    pytest.param(RAW_MAIN, id="M9"),
+    pytest.param(BLAME_MAIN, id="M10"),
+    pytest.param(RAW_CONTENT_MAIN, id="M11"),
+    pytest.param(RAW_GITHUB_MAIN, id="M12"),
+    pytest.param(TRAILING_DOT_MAIN, id="M13"),
+    pytest.param(WWW_TRAILING_DOT_MAIN, id="M14"),
+)
 PINNED_ALIASES = (
     "https://github.com/mitchmitchell/hacs-elk-e27/blob/v0.5.1/README.md",
     "https://www.github.com/mitchmitchell/HACS-Elk-E27/blob/v0.5.1/README.md",
@@ -40,6 +55,9 @@ PINNED_ALIASES = (
     "https://github.com/mitchmitchell/HACS-Elk-E27/blame/v0.5.1/README.md",
     "https://raw.githubusercontent.com/mitchmitchell/HACS-Elk-E27/v0.5.1/README.md",
     "https://github.com/mitchmitchell/HACS-Elk-E27/tree/v0.5.1/docs",
+    "https://raw.github.com/mitchmitchell/HACS-Elk-E27/v0.5.1/README.md",
+    "https://github.com./mitchmitchell/HACS-Elk-E27/blob/v0.5.1/README.md",
+    "https://www.github.com./mitchmitchell/HACS-Elk-E27/blob/v0.5.1/README.md",
 )
 
 
@@ -216,59 +234,14 @@ def test_template_uses_an_absolute_tag_pinned_example() -> None:
     assert tool.check_tree(ROOT) == []
 
 
-def test_m7_casefold_repo_blob_main_fails(notes: Path) -> None:
-    """M7: a lower-case repo blob/main URL must fail the pin check."""
-    _write(notes, "v0.5.1.md", f"See [README]({CASEFOLD_MAIN}).\n")
+@pytest.mark.parametrize("url", UNPINNED_ALIASES)
+def test_unpinned_in_repo_file_link_fails(notes: Path, url: str) -> None:
+    """An unpinned file-link alias into this repo must fail the pin check."""
+    _write(notes, "v0.5.1.md", f"See [README]({url}).\n")
     findings = tool.check_tree(notes, allowlist=frozenset())
     assert findings
     assert any(
-        "v0.5.1.md" in item and CASEFOLD_MAIN in item and "not pinned to v0.5.1" in item
-        for item in findings
-    )
-
-
-def test_m8_www_host_blob_main_fails(notes: Path) -> None:
-    """M8: a www.github.com blob/main URL must fail the pin check."""
-    _write(notes, "v0.5.1.md", f"See [README]({WWW_MAIN}).\n")
-    findings = tool.check_tree(notes, allowlist=frozenset())
-    assert findings
-    assert any(
-        "v0.5.1.md" in item and WWW_MAIN in item and "not pinned to v0.5.1" in item
-        for item in findings
-    )
-
-
-def test_m9_raw_main_fails(notes: Path) -> None:
-    """M9: a /raw/main file link into this repo must fail the pin check."""
-    _write(notes, "v0.5.1.md", f"See [README]({RAW_MAIN}).\n")
-    findings = tool.check_tree(notes, allowlist=frozenset())
-    assert findings
-    assert any(
-        "v0.5.1.md" in item and RAW_MAIN in item and "not pinned to v0.5.1" in item
-        for item in findings
-    )
-
-
-def test_m10_blame_main_fails(notes: Path) -> None:
-    """M10: a /blame/main file link into this repo must fail the pin check."""
-    _write(notes, "v0.5.1.md", f"See [README]({BLAME_MAIN}).\n")
-    findings = tool.check_tree(notes, allowlist=frozenset())
-    assert findings
-    assert any(
-        "v0.5.1.md" in item and BLAME_MAIN in item and "not pinned to v0.5.1" in item
-        for item in findings
-    )
-
-
-def test_m11_raw_githubusercontent_main_fails(notes: Path) -> None:
-    """M11: a raw.githubusercontent.com main URL must fail the pin check."""
-    _write(notes, "v0.5.1.md", f"See [README]({RAW_CONTENT_MAIN}).\n")
-    findings = tool.check_tree(notes, allowlist=frozenset())
-    assert findings
-    assert any(
-        "v0.5.1.md" in item
-        and RAW_CONTENT_MAIN in item
-        and "not pinned to v0.5.1" in item
+        "v0.5.1.md" in item and url in item and "not pinned to v0.5.1" in item
         for item in findings
     )
 
@@ -301,5 +274,18 @@ def test_allowlist_entry_with_no_findings_must_be_dropped(notes: Path) -> None:
         (
             "docs/release-notes/v0.2.0.md: drop this path from the legacy allowlist; "
             "it no longer needs the exception"
+        )
+    ]
+
+
+def test_allowlist_entry_whose_file_is_gone_must_be_dropped(notes: Path) -> None:
+    """An allowlist path whose file is missing must fail loudly."""
+    findings = tool.check_tree(
+        notes, allowlist=frozenset({"docs/release-notes/v0.9.9.md"})
+    )
+    assert findings == [
+        (
+            "docs/release-notes/v0.9.9.md: drop this path from the legacy "
+            "allowlist; the file is gone"
         )
     ]

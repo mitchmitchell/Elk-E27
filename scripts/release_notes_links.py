@@ -39,7 +39,7 @@ NOTES_DIR = Path("docs") / "release-notes"
 REPO_OWNER = "mitchmitchell"
 REPO_NAME = "hacs-elk-e27"
 GITHUB_HOSTS = frozenset({"github.com"})
-RAW_HOSTS = frozenset({"raw.githubusercontent.com"})
+RAW_HOSTS = frozenset({"raw.githubusercontent.com", "raw.github.com"})
 GITHUB_FILE_KINDS = frozenset({"blob", "tree", "raw", "blame"})
 VERSION_FILE = re.compile(r"^(v[0-9]+(?:\.[0-9]+)*)\.md$")
 ALLOWLIST: frozenset[str] = frozenset(
@@ -165,8 +165,8 @@ def tag_for_notes(filename: str) -> str | None:
 
 
 def _canonical_host(hostname: str) -> str:
-    """Return a lowercase host with a leading ``www.`` removed."""
-    return hostname.casefold().removeprefix("www.")
+    """Return a lowercase host, without a trailing dot or a leading ``www.``."""
+    return hostname.casefold().rstrip(".").removeprefix("www.")
 
 
 def _is_this_repo(owner: str, repo: str) -> bool:
@@ -177,34 +177,37 @@ def _is_this_repo(owner: str, repo: str) -> bool:
     )
 
 
-def repo_file_target(target: str) -> tuple[str, str] | None:
-    """
-    Return ``(ref, path)`` if ``target`` is a file link into this repository.
+_GITHUB_FILE_PARTS = 4
+_RAW_FILE_PARTS = 3
 
-    One parser covers GitHub host aliases, every file path kind (``blob``,
-    ``tree``, ``raw``, ``blame``), ``raw.githubusercontent.com``, and any
-    case of the owner or repository name. Compare, issue and other non-file
-    URLs return None.
+
+def repo_file_target(target: str) -> str | None:
+    """
+    Return the ref if ``target`` is a file link into this repository.
+
+    One parser covers GitHub host aliases (including ``raw.github.com`` and a
+    trailing dot on the host), every file path kind (``blob``, ``tree``,
+    ``raw``, ``blame``), ``raw.githubusercontent.com``, and any case of the
+    owner or repository name. Compare, issue and other non-file URLs return
+    None.
     """
     parsed = urlparse(target)
     host = _canonical_host(parsed.hostname or "")
     parts = [unquote(part) for part in (parsed.path or "").split("/") if part]
     if host in GITHUB_HOSTS:
-        try:
-            owner, repo, kind, ref, *rest = parts
-        except ValueError:
+        if len(parts) < _GITHUB_FILE_PARTS:
             return None
+        owner, repo, kind, ref, *_rest = parts
         if kind.casefold() not in GITHUB_FILE_KINDS or not _is_this_repo(owner, repo):
             return None
-        return ref, "/".join(rest)
+        return ref
     if host in RAW_HOSTS:
-        try:
-            owner, repo, ref, *rest = parts
-        except ValueError:
+        if len(parts) < _RAW_FILE_PARTS:
             return None
+        owner, repo, ref, *_rest = parts
         if not _is_this_repo(owner, repo):
             return None
-        return ref, "/".join(rest)
+        return ref
     return None
 
 
@@ -234,8 +237,8 @@ def findings_for_file(path: Path, *, root: Path) -> list[str]:
             continue
         if tag is None:
             continue
-        parsed = repo_file_target(link.target)
-        if parsed is not None and parsed[0] != tag:
+        ref = repo_file_target(link.target)
+        if ref is not None and ref != tag:
             findings.append(f"{loc}: {link.target!r} is not pinned to {tag}")
     return findings
 
