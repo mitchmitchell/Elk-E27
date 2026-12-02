@@ -228,8 +228,8 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
-| 0.5.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending release-candidate test | Last hardware proof is the 0.4.0 arm-night test; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
-| 0.4.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending release-candidate test | Arm night (Stay Instant) passed on TEST hardware Nov 14 at earlier tip 91ca8c8; re-proof on 0.6.0 pending; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
+| 0.5.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending release-candidate test | Last hardware proof is the 0.4.0 RC PASS at `79fd081` (Nov 18): Arm night (Stay Instant) and Arm Stay on TEST hardware with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
+| 0.4.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Nov 18 at `79fd081` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Nov 18 at `79fd081` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
 | 0.3.2 | [0.5.1](https://pypi.org/project/elke27/0.5.1/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
 | 0.3.1 | [0.5.0](https://pypi.org/project/elke27/0.5.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
 | 0.3.0 | [0.4.0](https://pypi.org/project/elke27/0.4.0/) | Hardware: TEST HA Core 2026.10.2; CI: 2026.10.4 (minimum 2026.10.0) | Release-candidate test at `48ee195`: TEST E27 panel, disarmed state verified on hardware; arm, vacation, night and triggered states verified in tests and simulator only; garage doors waived (not hardware-tested) |
@@ -1016,7 +1016,9 @@ stay the same. This release still uses `elke27` 0.6.0. If an arm command may or 
 have reached the panel, the error is now the same for away, stay and night. Bypassing
 several zones at once no longer leaves some zones changed if the command fails. After a
 refused bypass, a Repairs issue lists any zone left bypassed or unbypassed. The
-integration now ships its own icon and logo.
+integration now ships its own icon and logo. On TEST Home Assistant 2026.10.2 at
+`7ea4987`, `/api/brands/integration/elke27/icon.png`, `dark_icon.png` and `logo.png`
+were served byte for byte.
 
 ### To 0.4.0
 
