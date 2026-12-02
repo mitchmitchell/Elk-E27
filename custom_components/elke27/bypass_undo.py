@@ -73,9 +73,12 @@ async def async_undo_zone_bypass(
     outcome is unknown. Each entry is written back, then its zone status is
     read once, and every zone is classified from that read. Zones left changed
     or unconfirmed are logged by zone number and raised as a Repairs issue.
-    An unexpected error from one entry's status read leaves that entry's zones
-    unconfirmed and does not skip the remaining entries; the error is raised
-    after every entry has been written back and reported.
+    A failed read that returns False still uses the rollback write's
+    acknowledgement as the fallback. An unexpected exception does not: the
+    coordinator may no longer be consistent, so those zones stay unconfirmed.
+    An unexpected error from one entry does not skip the remaining entries;
+    when several reads raise, the first error is raised after every entry has
+    been written back and reported.
     """
     by_entry: dict[str, list[ZoneState]] = {}
     coordinators: dict[str, Elke27DataUpdateCoordinator] = {}
@@ -85,7 +88,7 @@ async def async_undo_zone_bypass(
     restored: list[ZoneState] = []
     still_changed: list[ZoneState] = []
     unconfirmed: list[ZoneState] = []
-    late_errors: list[BaseException] = []
+    first_error: Exception | None = None
     for entry_id, zones in by_entry.items():
         coordinator = coordinators[entry_id]
         acknowledged, _failed = await coordinator.async_rollback_bypasses(
@@ -100,7 +103,8 @@ async def async_undo_zone_bypass(
                 type(err).__name__,
                 exc_info=True,
             )
-            late_errors.append(err)
+            if first_error is None:
+                first_error = err
             snapshot = None
             acknowledged_ids: set[int] = set()
         else:
@@ -126,8 +130,8 @@ async def async_undo_zone_bypass(
             "Zone bypass failed; zones not confirmed after rollback: %s",
             ", ".join(str(item.zone_id) for item in unconfirmed),
         )
-    if late_errors:
-        raise late_errors[0]
+    if first_error is not None:
+        raise first_error
     return ZoneBypassOutcome(
         restored=tuple(restored),
         still_changed=tuple(still_changed),
