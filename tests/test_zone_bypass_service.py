@@ -907,6 +907,25 @@ async def test_still_changed_after_rollback_logs_warning(
     )
 
 
+async def test_unconfirmed_zones_are_logged_by_number(
+    hass: HomeAssistant,
+    three_zones: tuple[FakeClient, ClientHarness],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client, mock_client = three_zones
+    zones = _zone_entities(hass)
+    client.read_ok = False
+    _script_bypass(
+        client,
+        mock_client,
+        {(2, True): TIMEOUT_APPLIED, (2, False): TIMEOUT_NOT_APPLIED},
+    )
+    caplog.set_level(logging.WARNING)
+    with pytest.raises(HomeAssistantError):
+        await _call_zone_bypass(hass, [zones[2]])
+    assert "zones not confirmed after rollback: 2" in caplog.text
+
+
 async def test_single_zone_unacknowledged_has_no_restore_clause(
     hass: HomeAssistant,
     three_zones: tuple[FakeClient, ClientHarness],
@@ -2712,6 +2731,41 @@ async def test_two_panels_are_written_back_and_read_independently(
     assert _issue_ids(issue_registry, entry_b.entry_id, bypass=True) == "2"
 
 
+async def test_a_status_read_error_on_one_panel_still_rolls_back_the_other(
+    hass: HomeAssistant,
+    setup: Setup,
+    mock_client: ClientHarness,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    client_a = ThreeZoneClient()
+    await setup(client_a)
+    harness_b = await _setup_second_panel(hass, mock_client, _panel_b_snapshot())
+    zone_a1 = _zone_entity_for_serial(hass, PANEL_MAC, 1)
+    zone_b1 = _zone_entity_for_serial(hass, PANEL_SERIAL_2, 1)
+    zone_b2 = _zone_entity_for_serial(hass, PANEL_SERIAL_2, 2)
+    client_b = ThreeZoneClient(snapshot=_panel_b_snapshot(), harness=harness_b)
+    client_b.install(harness_b.client)
+    _script_bypass(client_b, harness_b, {(2, True): TIMEOUT_APPLIED})
+    client_a.read_errors = [ValueError("panel A read broke")]
+    entry_a = next(
+        e
+        for e in hass.config_entries.async_entries(DOMAIN)
+        if e.unique_id != PANEL_SERIAL_2
+    )
+    entry_b = next(
+        e
+        for e in hass.config_entries.async_entries(DOMAIN)
+        if e.unique_id == PANEL_SERIAL_2
+    )
+    with pytest.raises(ValueError, match="panel A read broke"):
+        await _call_zone_bypass(hass, [zone_a1, zone_b1, zone_b2])
+    assert _panel_bypass_calls(mock_client) == [(1, True), (1, False)]
+    assert _status_reads(client_a) == ["zone_get_all_zones_status"]
+    assert _status_reads(client_b) == ["zone_get_all_zones_status"]
+    assert _issue_ids(issue_registry, entry_a.entry_id, bypass=True) == "1"
+    assert _issue_ids(issue_registry, entry_b.entry_id, bypass=True) is None
+
+
 async def test_status_is_read_once_after_the_last_rollback_write(
     hass: HomeAssistant,
     three_zones: tuple[FakeClient, ClientHarness],
@@ -3041,13 +3095,19 @@ async def test_a_failing_undo_after_a_write_failure_never_replaces_a_cancellatio
 async def test_a_failing_undo_is_raised_when_the_call_was_not_cancelled(
     hass: HomeAssistant,
     three_zones: tuple[FakeClient, ClientHarness],
+    issue_registry: ir.IssueRegistry,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     client, mock_client = three_zones
     zones = _zone_entities(hass)
     _script_bypass(client, mock_client, {(2, True): TIMEOUT_APPLIED})
     client.read_errors = [ValueError("undo broke")]
+    caplog.set_level(logging.WARNING)
     with pytest.raises(ValueError, match="undo broke"):
         await _call_zone_bypass(hass, [zones[1], zones[2]])
+    assert _issue_ids(issue_registry, _entry_id(hass), bypass=True) == "1, 2"
+    assert "zones not confirmed after rollback: 2, 1" in caplog.text
+    assert CODE not in caplog.text
 
 
 async def test_the_undo_runs_in_a_task_home_assistant_tracks(

@@ -73,6 +73,9 @@ async def async_undo_zone_bypass(
     outcome is unknown. Each entry is written back, then its zone status is
     read once, and every zone is classified from that read. Zones left changed
     or unconfirmed are logged by zone number and raised as a Repairs issue.
+    An unexpected error from one entry's status read leaves that entry's zones
+    unconfirmed and does not skip the remaining entries; the error is raised
+    after every entry has been written back and reported.
     """
     by_entry: dict[str, list[ZoneState]] = {}
     coordinators: dict[str, Elke27DataUpdateCoordinator] = {}
@@ -82,14 +85,27 @@ async def async_undo_zone_bypass(
     restored: list[ZoneState] = []
     still_changed: list[ZoneState] = []
     unconfirmed: list[ZoneState] = []
+    late_errors: list[BaseException] = []
     for entry_id, zones in by_entry.items():
         coordinator = coordinators[entry_id]
         acknowledged, _failed = await coordinator.async_rollback_bypasses(
             tuple(zones), code, bypassed=not bypass
         )
-        read_ok = await coordinator.async_refresh_zone_status()
-        snapshot = coordinator.get_snapshot() if read_ok else None
-        acknowledged_ids = {zone.zone_id for zone in acknowledged}
+        try:
+            read_ok = await coordinator.async_refresh_zone_status()
+        except Exception as err:
+            _LOGGER.warning(
+                "Zone status read after rollback failed for zones %s: %s",
+                ", ".join(str(zone.zone_id) for zone in zones),
+                type(err).__name__,
+                exc_info=True,
+            )
+            late_errors.append(err)
+            snapshot = None
+            acknowledged_ids: set[int] = set()
+        else:
+            snapshot = coordinator.get_snapshot() if read_ok else None
+            acknowledged_ids = {zone.zone_id for zone in acknowledged}
         left: list[ZoneState] = []
         for zone in reversed(zones):
             verdict = _restored_or_not(zone, snapshot, acknowledged_ids, bypass=bypass)
@@ -110,6 +126,8 @@ async def async_undo_zone_bypass(
             "Zone bypass failed; zones not confirmed after rollback: %s",
             ", ".join(str(item.zone_id) for item in unconfirmed),
         )
+    if late_errors:
+        raise late_errors[0]
     return ZoneBypassOutcome(
         restored=tuple(restored),
         still_changed=tuple(still_changed),
