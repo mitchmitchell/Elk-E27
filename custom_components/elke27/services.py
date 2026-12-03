@@ -11,7 +11,6 @@ from elke27_lib import ArmMode, PanelSnapshot, ZoneState
 from elke27_lib.errors import Elke27PinRequiredError
 import probatio
 
-from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import callback
@@ -27,6 +26,7 @@ from .arm_automatic_errors import (
     arm_automatic_cancelled_error,
     arm_automatic_multi_failed_error,
     arm_automatic_not_armed_error,
+    arm_automatic_pin_required_issue,
     arm_automatic_uncertain_error,
     async_arm_automatic_multi_failed_area_label,
     zone_bypass_failed_pin_required,
@@ -42,6 +42,7 @@ from .arming import (
     is_definitive_refusal,
     validated_pin,
     zone_bypass_label,
+    zone_display_label,
 )
 from .bypass_undo import (
     ZoneBypassOutcome,
@@ -59,7 +60,10 @@ from .errors import (
     pin_required_error,
     service_validation_error,
 )
-from .zone_notifications import async_clear_zones_from_still_changed_issues
+from .zone_notifications import (
+    async_clear_zones_from_still_changed_issues,
+    notify_arm_automatic_failure,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Sequence
@@ -320,6 +324,10 @@ async def _async_arm_automatic_entity(
             bypassed_zones=attempted,
             config_entry_id=_config_entry_id(entity_entry, entity_id),
             arm_sent=bool(arm_sent),
+            entity_name=entity_entry.name or entity_entry.original_name,
+            snapshot=coordinator.get_snapshot(),
+            mode_name=mode_name,
+            coordinator=coordinator,
         )
         raise arm_automatic_cancelled_error(
             area_id,
@@ -365,6 +373,10 @@ async def _async_arm_automatic_locked(
         rolled_back, still_bypassed = await coordinator.async_rollback_bypasses(
             tuple(bypassed), code, gate=_gate
         )
+        pin_required = reason == PIN_REQUIRED_REASON or (
+            isinstance(cause, ZoneBypassFailedError)
+            and zone_bypass_failed_pin_required(cause)
+        )
         _async_report_arm_automatic_failure(
             hass,
             entity_id=entity_id,
@@ -376,6 +388,11 @@ async def _async_arm_automatic_locked(
             rolled_back_zones=rolled_back,
             still_bypassed_zones=still_bypassed,
             config_entry_id=_config_entry_id(entity_entry, entity_id),
+            entity_name=entity_entry.name or entity_entry.original_name,
+            snapshot=coordinator.get_snapshot(),
+            mode_name=mode_name,
+            coordinator=coordinator,
+            pin_required=pin_required,
         )
         rejected = code_rejected_error(cause) if cause is not None else None
         if rejected is not None:
@@ -386,10 +403,6 @@ async def _async_arm_automatic_locked(
                     ", ".join(str(item.zone_id) for item in still_bypassed),
                 )
             raise rejected
-        pin_required = reason == PIN_REQUIRED_REASON or (
-            isinstance(cause, ZoneBypassFailedError)
-            and zone_bypass_failed_pin_required(cause)
-        )
         err = arm_automatic_not_armed_error(
             area_id,
             coordinator.get_snapshot(),
@@ -416,6 +429,10 @@ async def _async_arm_automatic_locked(
             bypassed_zones=bypassed,
             still_bypassed_zones=bypassed,
             config_entry_id=_config_entry_id(entity_entry, entity_id),
+            entity_name=entity_entry.name or entity_entry.original_name,
+            snapshot=coordinator.get_snapshot(),
+            mode_name=mode_name,
+            coordinator=coordinator,
         )
         raise arm_automatic_uncertain_error(
             area_id,
@@ -509,65 +526,6 @@ async def _async_arm_automatic_locked(
         await _fail("arm", ARM_NOT_SENT_REASON, bypassed=bypassed, cause=None)
 
 
-def _cancelled_advice(bypassed: Sequence[ZoneState], *, arm_sent: bool) -> str:
-    """Tell the user what a disarm-cancelled automatic arm left behind."""
-    if not bypassed:
-        return "No zones were bypassed."
-    labels = _zone_labels(bypassed)
-    if arm_sent:
-        return (
-            f"The arm had already been sent; the disarm clears the bypasses if the"
-            f" area armed. If these zones are still bypassed, clear them with the"
-            f" zone bypass service: {labels}."
-        )
-    return (
-        f"These zones were (or may have been) bypassed and were left as they are."
-        f" If they are still bypassed, clear them with the zone bypass service:"
-        f" {labels}."
-    )
-
-
-def _uncertain_advice(bypassed: Sequence[ZoneState]) -> str:
-    """Tell the user what to check after an arm with an unknown result."""
-    advice = "Check the area's state on the panel."
-    if bypassed:
-        advice += (
-            f" These zones were bypassed and were left bypassed:"
-            f" {_zone_labels(bypassed)}. If the area is not armed, clear them with"
-            " the zone bypass service."
-        )
-    return advice
-
-
-def _sentence(text: str) -> str:
-    """Return text ending in exactly one period."""
-    return text.rstrip().rstrip(".") + "."
-
-
-def _zone_labels(zones: Sequence[ZoneState]) -> str:
-    return ", ".join(zone_bypass_label(zone) for zone in zones)
-
-
-def _rollback_summary(
-    rolled_back: Sequence[ZoneState], still_bypassed: Sequence[ZoneState]
-) -> str:
-    """Describe what the rollback of this call's bypasses did."""
-    parts: list[str] = []
-    if rolled_back:
-        parts.append(f"Bypasses were cleared: {_zone_labels(rolled_back)}.")
-    if still_bypassed:
-        parts.append(
-            f"These zones are still bypassed: {_zone_labels(still_bypassed)}."
-            " Clear them with the zone bypass service."
-        )
-    return " ".join(parts)
-
-
-def _arm_automatic_notification_id(config_entry_id: str, area_id: int) -> str:
-    """Return a stable notification ID for automatic arming failures."""
-    return f"elke27_arm_automatic_{config_entry_id}_{area_id}"
-
-
 @callback
 def _async_report_arm_automatic_failure(
     hass: HomeAssistant,
@@ -582,34 +540,60 @@ def _async_report_arm_automatic_failure(
     still_bypassed_zones: Sequence[ZoneState] = (),
     config_entry_id: str,
     arm_sent: bool = False,
+    entity_name: str | None = None,
+    snapshot: PanelSnapshot | None = None,
+    mode_name: str,
+    coordinator: Elke27DataUpdateCoordinator,
+    pin_required: bool = False,
 ) -> None:
-    """Notify the user and fire an event when automatic arming fails for an area."""
+    """Raise a Repairs issue and fire an event when automatic arming fails."""
     uncertain = stage == STAGE_ARM_UNCERTAIN
     if stage == STAGE_CANCELLED:
-        message = (
-            f"Area {area_id} ({entity_id}): automatic arming was cancelled by a"
-            f" disarm. {_cancelled_advice(bypassed_zones, arm_sent=arm_sent)}"
+        err = arm_automatic_cancelled_error(
+            area_id,
+            snapshot,
+            entity_name=entity_name,
+            bypassed_zones=bypassed_zones,
+            arm_sent=arm_sent,
         )
+        leftover = bypassed_zones
     elif uncertain:
-        message = (
-            f"Area {area_id} ({entity_id}): the arm result is unknown."
-            f" {_sentence(reason)} {_uncertain_advice(bypassed_zones)}"
+        err = arm_automatic_uncertain_error(
+            area_id,
+            snapshot,
+            entity_name=entity_name,
+            bypassed_zones=bypassed_zones,
         )
+        leftover = bypassed_zones
     else:
-        if zone is not None:
-            detail = f"{zone_bypass_label(zone)} could not be bypassed: {reason}"
-        else:
-            detail = f"The panel did not arm the area: {reason}"
-        message = f"Area {area_id} ({entity_id}) was not armed. {_sentence(detail)}"
-        summary = _rollback_summary(rolled_back_zones, still_bypassed_zones)
-        if summary:
-            message = f"{message} {summary}"
-    persistent_notification.async_create(
+        err = arm_automatic_not_armed_error(
+            area_id,
+            snapshot,
+            entity_name=entity_name,
+            reason=reason,
+            zone=zone,
+            rolled_back_zones=rolled_back_zones,
+            still_bypassed_zones=still_bypassed_zones,
+            pin_required=pin_required,
+        )
+        leftover = still_bypassed_zones
+    translation_key = err.translation_key or ""
+    placeholders = dict(err.translation_placeholders or {})
+    if translation_key.startswith("pin_required"):
+        translation_key, placeholders = arm_automatic_pin_required_issue(
+            area_id, snapshot, entity_name=entity_name
+        )
+    leftover_ids = [item.zone_id for item in leftover]
+    notify_arm_automatic_failure(
         hass,
-        title="Elk E27 automatic arming failed",
-        message=message,
-        notification_id=_arm_automatic_notification_id(config_entry_id, area_id),
+        config_entry_id=config_entry_id,
+        area_id=area_id,
+        translation_key=translation_key,
+        translation_placeholders=placeholders,
+        leftover_zone_ids=leftover_ids,
+        requested_mode=_service_mode_to_arm_mode(mode_name).value,
     )
+    coordinator.note_arm_automatic_issue(area_id, leftover_ids)
     hass.bus.async_fire(
         EVENT_ARM_AUTOMATIC_FAILED,
         {
@@ -796,7 +780,12 @@ async def _async_handle_zone_bypass(hass: HomeAssistant, call: ServiceCall) -> N
         if zone is None:
             raise service_validation_error(
                 translation_key="zone_not_found",
-                translation_placeholders={"entity_id": entity_id},
+                translation_placeholders={
+                    "zone": zone_display_label(
+                        zone_id=zone_id,
+                        name=entity_entry.name or entity_entry.original_name,
+                    )
+                },
             )
         resolved.append((zone, runtime_data, entry_id, entity_id))
 
@@ -878,7 +867,7 @@ async def _async_bypass_targets(
         if zone is None:
             gone = homeassistant_error(
                 translation_key="zone_not_found",
-                translation_placeholders={"entity_id": entity_id},
+                translation_placeholders={"zone": zone_bypass_label(cached_zone)},
             )
             await _async_raise_zone_bypass_failure(
                 hass,

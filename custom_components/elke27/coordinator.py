@@ -27,6 +27,7 @@ from elke27_lib.errors import (
     Elke27PinRequiredError,
 )
 from elke27_lib.events import (
+    AreaStatusUpdated,
     ConnectionStateChanged,
     CsmSnapshotUpdated,
     DomainCsmChanged,
@@ -84,6 +85,7 @@ from .panel_mac import async_verify_panel_mac
 from .reconnect import ReconnectSupervisor
 from .tasks import create_background_task
 from .zone_notifications import (
+    async_reconcile_arm_automatic_issues,
     async_reconcile_still_changed_issues,
     notify_still_changed_zones_by_panel,
     zones_have_still_changed_issue,
@@ -189,6 +191,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         self._snapshot_seq = 0
         self._status_stamps = itertools.count(1)
         self._listed_stamp: dict[int, int] = {}
+        self._area_listed_stamp: dict[int, int] = {}
         self._fallback_refresh_count = 0
         self._last_fallback_at: datetime | None = None
         # D5 soak counter (Architect default, pending Mitch's OK): automatic
@@ -1483,24 +1486,31 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
     def _handle_event(self, event: Any) -> None:
         """Handle client events on the Home Assistant event loop."""
         zone_ids = _confirmed_zone_ids(event)
-        reported = (zone_ids, next(self._status_stamps)) if zone_ids else None
+        area_ids = _confirmed_area_ids(event)
+        reported = (
+            (zone_ids, area_ids, next(self._status_stamps))
+            if zone_ids or area_ids
+            else None
+        )
         self.hass.loop.call_soon_threadsafe(self._process_event, event, reported)
 
     @callback
     def _process_event(
-        self, event: Any, reported: tuple[tuple[int, ...], int] | None
+        self,
+        event: Any,
+        reported: tuple[tuple[int, ...], tuple[int, ...], int] | None,
     ) -> None:
         """
         Process an event from the client.
 
-        ``reported`` is the zones whose status the panel confirmed, with the
-        stamp taken when the event arrived. A panel status report is what lets
-        a zone leave a Repairs issue; a pushed snapshot alone never does,
-        because after a timeout the cache still holds the state from before
-        the call. The stamp is never taken here.
+        ``reported`` is the zones and areas whose status the panel confirmed,
+        with the stamp taken when the event arrived. A panel status report is
+        what lets a zone or area leave a Repairs issue; a pushed snapshot
+        alone never does, because after a timeout the cache still holds the
+        state from before the call. The stamp is never taken here.
         """
         if reported is not None:
-            self._confirm_zones_from_event(*reported)
+            self._confirm_status_from_event(*reported)
         if isinstance(event, ZoneStatusUpdated):
             _LOGGER.debug(
                 "Zone status event received: zone_id=%s changed_fields=%s",
@@ -1528,19 +1538,46 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         self._set_snapshot(self.get_snapshot())
 
     @callback
-    def _confirm_zones_from_event(self, zone_ids: tuple[int, ...], stamp: int) -> None:
-        """Let zones the panel just reported leave their Repairs issues."""
-        reported = {
+    def _confirm_status_from_event(
+        self,
+        zone_ids: tuple[int, ...],
+        area_ids: tuple[int, ...],
+        stamp: int,
+    ) -> None:
+        """Let zones and areas the panel just reported leave their Repairs issues."""
+        reported_zones = {
             zone_id
             for zone_id in zone_ids
             if self._listed_stamp.get(zone_id, 0) < stamp
         }
+        reported_areas = {
+            area_id
+            for area_id in area_ids
+            if self._area_listed_stamp.get(area_id, 0) < stamp
+        }
+        snapshot = self.get_snapshot() or PanelSnapshot.empty()
         async_reconcile_still_changed_issues(
             self.hass,
             self.config_entry.entry_id,
-            self.get_snapshot() or PanelSnapshot.empty(),
-            reported,
+            snapshot,
+            reported_zones,
         )
+        async_reconcile_arm_automatic_issues(
+            self.hass,
+            self.config_entry.entry_id,
+            snapshot,
+            reported_zones,
+            reported_areas,
+        )
+
+    def note_arm_automatic_issue(
+        self, area_id: int, leftover_zone_ids: Sequence[int]
+    ) -> None:
+        """Stamp leftover zones and the area so later reports can clear the issue."""
+        stamp = next(self._status_stamps)
+        self._area_listed_stamp[area_id] = stamp
+        for zone_id in leftover_zone_ids:
+            self._listed_stamp[zone_id] = stamp
 
     @callback
     def async_report_still_changed_zones(
@@ -1608,6 +1645,13 @@ def _confirmed_zone_ids(event: Any) -> tuple[int, ...]:
         return (event.zone_id,)
     if isinstance(event, ZonesStatusBulkUpdated):
         return event.updated_ids
+    return ()
+
+
+def _confirmed_area_ids(event: Any) -> tuple[int, ...]:
+    """Return the areas whose status the panel reported in this event."""
+    if isinstance(event, AreaStatusUpdated) and event.status_confirmed:
+        return (event.area_id,)
     return ()
 
 

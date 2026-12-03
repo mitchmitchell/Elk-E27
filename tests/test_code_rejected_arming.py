@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from unittest.mock import MagicMock
 
 from elke27_lib import AreaState, ZoneState
 from elke27_lib.errors import Elke27PanelError
@@ -235,7 +236,9 @@ async def test_arm_automatic_rejected_code_still_notifies_and_fires_event(
     still: list[int],
 ) -> None:
     client = ScriptedClient(outcomes, rejected_code)
-    await setup(client)
+    coordinator = await setup(client)
+    stamp = MagicMock(wraps=coordinator.note_arm_automatic_issue)
+    coordinator.note_arm_automatic_issue = stamp
     caplog.set_level(logging.DEBUG, logger="custom_components.elke27")
     events, _ = _arm_automatic_reports(hass)
     with pytest.raises(ServiceValidationError) as err:
@@ -256,13 +259,17 @@ async def test_arm_automatic_rejected_code_still_notifies_and_fires_event(
     assert data["rolled_back_zone_ids"] == rolled_back
     assert data["still_bypassed_zone_ids"] == still
     assert CODE not in str(data)
-    notifications = [
-        n
-        for key, n in hass.data["persistent_notification"].items()
-        if key.startswith("elke27_arm_automatic_")
+    issues = [
+        issue
+        for (_domain, issue_id), issue in ir.async_get(hass).issues.items()
+        if issue_id.startswith("elke27_arm_automatic_")
     ]
-    assert len(notifications) == 1
-    assert CODE not in notifications[0]["message"]
+    assert len(issues) == 1
+    assert CODE not in str(issues[0].translation_placeholders)
+    assert CODE not in (issues[0].translation_key or "")
+    stamp.assert_called_once()
+    assert stamp.call_args.args[0] == 1
+    assert list(stamp.call_args.args[1]) == still
     for record in caplog.records:
         assert CODE not in record.getMessage()
 
@@ -289,9 +296,9 @@ async def test_custom_bypass_failed_rollback_notifies_still_bypassed_zones(
         DOMAIN, zones_still_bypassed_issue_id(entry_id)
     )
     assert issue is not None
-    assert issue.translation_key == ISSUE_ZONES_STILL_BYPASSED
+    assert issue.translation_key == f"{ISSUE_ZONES_STILL_BYPASSED}_one"
     assert issue.is_fixable is False
-    assert (issue.translation_placeholders or {}).get("zone_ids") == "2"
+    assert "2" in ((issue.translation_placeholders or {}).get("zones") or "")
     assert CODE not in str(issue.translation_placeholders)
 
 

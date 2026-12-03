@@ -332,13 +332,14 @@ async def test_arm_automatic_rejected_code_still_notifies_and_fires_event(
     assert data["rolled_back_zone_ids"] == rolled_back
     assert data["still_bypassed_zone_ids"] == still
     assert CODE not in str(data)
-    notifications = [
-        n
-        for key, n in hass.data["persistent_notification"].items()
-        if key.startswith("elke27_arm_automatic_")
+    issues = [
+        issue
+        for (_domain, issue_id), issue in ir.async_get(hass).issues.items()
+        if issue_id.startswith("elke27_arm_automatic_")
     ]
-    assert len(notifications) == 1
-    assert CODE not in notifications[0]["message"]
+    assert len(issues) == 1
+    assert CODE not in str(issues[0].translation_placeholders)
+    assert CODE not in (issues[0].translation_key or "")
     for record in caplog.records:
         assert CODE not in record.getMessage()
 
@@ -366,7 +367,7 @@ async def test_custom_bypass_failed_rollback_notifies_still_bypassed_zones(
         DOMAIN, zones_still_bypassed_issue_id(entry_id)
     )
     assert issue is not None
-    assert (issue.translation_placeholders or {}).get("zone_ids") == "2"
+    assert "2" in ((issue.translation_placeholders or {}).get("zones") or "")
     assert CODE not in str(issue.translation_placeholders)
 
 

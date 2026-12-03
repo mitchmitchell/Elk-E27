@@ -6,6 +6,7 @@ from __future__ import annotations
 import ast
 from collections import defaultdict
 import dataclasses
+from itertools import product
 import json
 from pathlib import Path
 import re
@@ -21,7 +22,11 @@ from custom_components.elke27.arm_automatic_errors import (
     arm_automatic_cancelled_error,
     arm_automatic_multi_failed_error,
     arm_automatic_not_armed_error,
+    arm_automatic_pin_required_issue,
     arm_automatic_uncertain_error,
+    zone_bypass_service_failed_error,
+    zone_bypass_unacknowledged_failed_error,
+    zone_bypass_unconfirmed_error,
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
@@ -278,28 +283,78 @@ def _arm_automatic_bases() -> set[str]:
     return bases
 
 
-def _arm_base_uses_zone_variants(base: str) -> bool:
-    if "bypass_unconfirmed" in base:
-        return True
-    return base.startswith("arm_automatic_not_armed_zone")
+ARM_PLURAL_LISTS = {
+    "arm_automatic_cancelled_arm_sent": 1,
+    "arm_automatic_cancelled_bypasses": 1,
+    "arm_automatic_uncertain_with_bypasses": 1,
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback": 2,
+    "arm_automatic_not_armed_pin_required_still_bypassed": 1,
+    "arm_automatic_not_armed_pin_required_rolled_back": 1,
+    "arm_automatic_not_armed_disconnected_partial_rollback": 2,
+    "arm_automatic_not_armed_disconnected_still_bypassed": 1,
+    "arm_automatic_not_armed_disconnected_rolled_back": 1,
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback": 2,
+    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed": 1,
+    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back": 1,
+    "arm_automatic_not_armed_zone_partial_rollback": 2,
+    "arm_automatic_not_armed_zone_still_bypassed": 1,
+    "arm_automatic_not_armed_zone_rolled_back": 1,
+    "arm_automatic_not_armed_refused_partial_rollback": 2,
+    "arm_automatic_not_armed_refused_still_bypassed": 1,
+    "arm_automatic_not_armed_refused_rolled_back": 1,
+}
+
+ZONE_BYPASS_PLURAL = {
+    "zone_bypass_failed_rolled_back": 1,
+    "zone_bypass_failed_not_acknowledged_rolled_back": 1,
+    "zone_bypass_failed_still_bypassed_no_restore": 1,
+    "zone_bypass_failed_still_unbypassed_no_restore": 1,
+    "zone_bypass_failed_not_acknowledged_still_bypassed_no_restore": 1,
+    "zone_bypass_failed_not_acknowledged_still_unbypassed_no_restore": 1,
+    "zone_bypass_failed_unconfirmed": 1,
+    "zone_bypass_failed_still_bypassed": 2,
+    "zone_bypass_failed_still_unbypassed": 2,
+    "zone_bypass_failed_not_acknowledged_still_bypassed": 2,
+    "zone_bypass_failed_not_acknowledged_still_unbypassed": 2,
+    "zone_bypass_failed_restored_unconfirmed": 2,
+    "zone_bypass_failed_still_bypassed_unconfirmed": 2,
+    "zone_bypass_failed_still_unbypassed_unconfirmed": 2,
+    "zone_bypass_failed_restored_still_bypassed_unconfirmed": 3,
+    "zone_bypass_failed_restored_still_unbypassed_unconfirmed": 3,
+}
+
+
+def _plural_suffixes(count: int) -> list[str]:
+    if count <= 0:
+        return [""]
+    return [
+        "".join(f"_{part}" for part in combo)
+        for combo in product(("one", "other"), repeat=count)
+    ]
 
 
 def _expected_arm_automatic_keys() -> set[str]:
     keys: set[str] = set()
-    for base in _arm_automatic_bases():
+    bases = _arm_automatic_bases()
+    bases.add("arm_automatic_not_armed_pin_required")
+    for base in bases:
         if base in (
             "arm_automatic_multi_failed",
             "arm_automatic_multi_failed_area_unnamed",
         ):
             keys.add(base)
             continue
-        if _arm_base_uses_zone_variants(base):
-            for area in ("named", "unnamed"):
-                for zone in ("named", "unnamed"):
-                    keys.add(f"{base}_{area}_zone_{zone}")
-        else:
-            keys.add(f"{base}_named")
-            keys.add(f"{base}_unnamed")
+        for area in ("named", "unnamed"):
+            for suffix in _plural_suffixes(ARM_PLURAL_LISTS.get(base, 0)):
+                keys.add(f"{base}_{area}{suffix}")
+    return keys
+
+
+def _expected_zone_bypass_failed_keys() -> set[str]:
+    keys: set[str] = set()
+    for base, count in ZONE_BYPASS_PLURAL.items():
+        for suffix in _plural_suffixes(count):
+            keys.add(f"{base}{suffix}")
     return keys
 
 
@@ -314,6 +369,7 @@ def _keys_referenced_in_code() -> set[str]:
     keys.update(ENTITY_INVALID_KEYS)
     keys.update(LEGACY_MIGRATION_EXCEPTION_KEYS)
     keys.update(_expected_arm_automatic_keys())
+    keys.update(_expected_zone_bypass_failed_keys())
     for path in COMPONENT.rglob("*.py"):
         for _line, key, _ph in _collect_translated_exception_sites(path):
             keys.add(key)
@@ -421,6 +477,72 @@ def arm_automatic_translation_samples() -> list[
             )
         )
 
+        two_restored = [z1, z3]
+        two_still = [z2, z3]
+        for case in (
+            (ARM_NOT_SENT_REASON, None, two_restored, two_still, False),
+            (ARM_NOT_SENT_REASON, None, [z1], two_still, False),
+            (ARM_NOT_SENT_REASON, None, two_restored, [z2], False),
+            (ARM_NOT_SENT_REASON, None, [], two_still, False),
+            (ARM_NOT_SENT_REASON, None, two_restored, [], False),
+            ("nope", None, two_restored, two_still, False),
+            ("nope", None, [z1], two_still, False),
+            ("nope", None, two_restored, [z2], False),
+            ("nope", None, [], two_still, False),
+            ("nope", None, two_restored, [], False),
+            ("bypass was not acknowledged.", z3, two_restored, two_still, False),
+            ("bypass was not acknowledged.", z3, [z1], two_still, False),
+            ("bypass was not acknowledged.", z3, two_restored, [z2], False),
+            ("bypass was not acknowledged.", z3, [], two_still, False),
+            ("bypass was not acknowledged.", z3, two_restored, [], False),
+            ("zone", z3, two_restored, two_still, False),
+            ("zone", z3, [z1], two_still, False),
+            ("zone", z3, two_restored, [z2], False),
+            ("zone", z3, [], two_still, False),
+            ("zone", z3, two_restored, [], False),
+            ("pin", None, two_restored, two_still, True),
+            ("pin", None, [z1], two_still, True),
+            ("pin", None, two_restored, [z2], True),
+            ("pin", None, [], two_still, True),
+            ("pin", None, two_restored, [], True),
+        ):
+            reason, zone, rolled_back, still, pin_required = case
+            samples.append(
+                arm_automatic_not_armed_error(
+                    1,
+                    snap,
+                    entity_name=entity_name,
+                    reason=reason,
+                    zone=zone,
+                    rolled_back_zones=rolled_back,
+                    still_bypassed_zones=still,
+                    pin_required=pin_required,
+                )
+            )
+        samples.append(
+            arm_automatic_uncertain_error(
+                1, snap, entity_name=entity_name, bypassed_zones=two_still
+            )
+        )
+        samples.append(
+            arm_automatic_cancelled_error(
+                1,
+                snap,
+                entity_name=entity_name,
+                bypassed_zones=two_still,
+                arm_sent=False,
+            )
+        )
+        samples.append(
+            arm_automatic_cancelled_error(
+                1,
+                snap,
+                entity_name=entity_name,
+                bypassed_zones=two_still,
+                arm_sent=True,
+            )
+        )
+
     samples.append(arm_automatic_multi_failed_error(["House", "Garage"], 2, 3))
     return samples
 
@@ -459,51 +581,70 @@ def _placeholder_observations() -> dict[str, set[frozenset[str]]]:
     record("entity_invalid_zone", {"entity_id"})
     record("entity_not_linked", {"entity_id"})
     record("config_entry_not_loaded", {"entity_id"})
-    record("zone_not_found", {"entity_id"})
-    record(
-        "zone_bypass_failed_rolled_back", {"zone", "reason", "rolled_back_zone_numbers"}
-    )
-    record(
-        "zone_bypass_failed_still_bypassed",
-        {"zone", "reason", "rolled_back_zone_numbers", "still_bypassed_zone_numbers"},
-    )
-    record(
-        "zone_bypass_failed_still_bypassed_no_restore",
-        {"zone", "reason", "still_bypassed_zone_numbers"},
-    )
-    record(
-        "zone_bypass_failed_still_unbypassed",
-        {
-            "zone",
-            "reason",
-            "rolled_back_zone_numbers",
-            "still_unbypassed_zone_numbers",
-        },
-    )
-    record(
-        "zone_bypass_failed_still_unbypassed_no_restore",
-        {"zone", "reason", "still_unbypassed_zone_numbers"},
-    )
-    record(
-        "zone_bypass_failed_not_acknowledged_rolled_back",
-        {"zone", "rolled_back_zone_numbers"},
-    )
-    record(
-        "zone_bypass_failed_not_acknowledged_still_bypassed",
-        {"zone", "rolled_back_zone_numbers", "still_bypassed_zone_numbers"},
-    )
-    record(
-        "zone_bypass_failed_not_acknowledged_still_bypassed_no_restore",
-        {"zone", "still_bypassed_zone_numbers"},
-    )
-    record(
-        "zone_bypass_failed_not_acknowledged_still_unbypassed",
-        {"zone", "rolled_back_zone_numbers", "still_unbypassed_zone_numbers"},
-    )
-    record(
-        "zone_bypass_failed_not_acknowledged_still_unbypassed_no_restore",
-        {"zone", "still_unbypassed_zone_numbers"},
-    )
+    record("zone_not_found", {"zone"})
+    z1 = ZoneState(zone_id=1, name="Front", area_id=1, open=False)
+    z2 = ZoneState(zone_id=2, name="Back", area_id=1, open=False)
+    z3 = ZoneState(zone_id=3, name="Side", area_id=1, open=False)
+    one = [z1]
+    two = [z1, z2]
+    empty: list[ZoneState] = []
+    for rolled, still, unconfirmed, bypass in (
+        (empty, empty, one, True),
+        (empty, empty, two, True),
+        (one, empty, one, True),
+        (two, empty, two, True),
+        (one, empty, two, True),
+        (two, empty, one, True),
+        (empty, one, one, True),
+        (empty, two, two, True),
+        (empty, one, two, True),
+        (empty, two, one, True),
+        (one, one, one, True),
+        (one, two, two, True),
+        (two, one, one, True),
+        (two, two, two, True),
+        (one, one, two, True),
+        (one, two, one, True),
+        (two, one, two, True),
+        (two, two, one, True),
+        (empty, empty, one, False),
+        (empty, empty, two, False),
+        (one, empty, one, False),
+        (two, empty, two, False),
+        (one, empty, two, False),
+        (two, empty, one, False),
+        (empty, one, one, False),
+        (empty, two, two, False),
+        (empty, one, two, False),
+        (empty, two, one, False),
+        (one, one, one, False),
+        (one, two, two, False),
+        (two, one, one, False),
+        (two, two, two, False),
+        (one, one, two, False),
+        (one, two, one, False),
+        (two, one, two, False),
+        (two, two, one, False),
+    ):
+        err = zone_bypass_unconfirmed_error(
+            z3, "reason", rolled, still, unconfirmed, bypass=bypass
+        )
+        record(err.translation_key, set(err.translation_placeholders or {}))
+        if still or rolled:
+            err = zone_bypass_service_failed_error(
+                z3, "reason", rolled, still, bypass=bypass
+            )
+            record(err.translation_key, set(err.translation_placeholders or {}))
+            err = zone_bypass_unacknowledged_failed_error(
+                z3, rolled, still, bypass=bypass
+            )
+            record(err.translation_key, set(err.translation_placeholders or {}))
+    for named in (True, False):
+        snap = _arm_automatic_snap(named_area=named)
+        key, ph = arm_automatic_pin_required_issue(
+            1, snap, entity_name="House" if named else None
+        )
+        record(key, set(ph))
     record("zone_bypass_not_acknowledged", set())
     record("arm_automatic_multi_failed_area_unnamed", {"area_number"})
 

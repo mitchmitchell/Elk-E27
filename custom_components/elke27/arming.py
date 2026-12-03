@@ -210,12 +210,17 @@ def area_faulted_zones(snapshot: PanelSnapshot | None, area_id: int) -> list[Zon
     return [zone for zone in snapshot.faulted_zones if zone.area_id == area_id]
 
 
+def zone_display_label(*, zone_id: int, name: str | None) -> str:
+    """Return a user-facing label: 'Front door (16)' or '16' when unnamed."""
+    stripped = (name or "").strip()
+    if stripped:
+        return f"{stripped} ({zone_id})"
+    return str(zone_id)
+
+
 def zone_bypass_label(zone: ZoneState) -> str:
-    """Return a user-facing label for a zone, such as 'Perimeter (zone 16)'."""
-    name = (zone.name or "").strip()
-    if name:
-        return f"{name} (zone {zone.zone_id})"
-    return f"Zone {zone.zone_id}"
+    """Return a user-facing label: 'Front door (16)' or '16' when unnamed."""
+    return zone_display_label(zone_id=zone.zone_id, name=zone.name)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -265,9 +270,9 @@ def zone_automatic_phrase(zone: ZoneState) -> ZonePhrase:
     return ZonePhrase(named=False, number=number, name="")
 
 
-def zone_number_list(zones: list[ZoneState] | tuple[ZoneState, ...]) -> str:
-    """Return comma-separated zone numbers for translated list placeholders."""
-    return ", ".join(str(zone.zone_id) for zone in zones)
+def zone_display_list(zones: list[ZoneState] | tuple[ZoneState, ...]) -> str:
+    """Return comma-separated display labels for translated list placeholders."""
+    return ", ".join(zone_bypass_label(zone) for zone in zones)
 
 
 def validated_pin(pin: str) -> str:

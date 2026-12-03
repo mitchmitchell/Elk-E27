@@ -130,9 +130,9 @@ class AreaFaultedZonesTest(unittest.TestCase):
     def test_zone_bypass_label(self) -> None:
         """Zones are labeled by name and zone number."""
         zone = ZoneState(zone_id=9, name="  Porch  ", area_id=1, open=True)
-        assert zone_bypass_label(zone) == "Porch (zone 9)"
+        assert zone_bypass_label(zone) == "Porch (9)"
         unnamed = ZoneState(zone_id=9, name="", area_id=1, open=True)
-        assert zone_bypass_label(unnamed) == "Zone 9"
+        assert zone_bypass_label(unnamed) == "9"
 
 
 @unittest.skipUnless(_HAS_DEPS, "homeassistant and elke27 are required")
@@ -167,7 +167,7 @@ class AsyncBypassFaultedZonesTest(unittest.IsolatedAsyncioTestCase):
             await hub.async_bypass_faulted_zones(1, _two_area_snapshot(), "1234")
         assert ctx.exception.zone.zone_id == 1
         assert ctx.exception.reason == "not authorized (error 11008)"
-        assert str(ctx.exception) == "Front Door (zone 1): not authorized (error 11008)"
+        assert str(ctx.exception) == "Front Door (1): not authorized (error 11008)"
         assert ctx.exception.bypassed_zones == ()
 
     async def test_partial_failure_names_zones_already_bypassed(self) -> None:
@@ -186,8 +186,8 @@ class AsyncBypassFaultedZonesTest(unittest.IsolatedAsyncioTestCase):
         assert ctx.exception.zone.zone_id == 2
         assert [zone.zone_id for zone in ctx.exception.bypassed_zones] == [1]
         assert str(ctx.exception) == (
-            "Back Door (zone 2): zone cannot be bypassed (error 11023)"
-            " (already bypassed: Front Door (zone 1))"
+            "Back Door (2): zone cannot be bypassed (error 11023)"
+            " (already bypassed: Front Door (1))"
         )
         # One call per zone: no retry of the refusal (rollback is the caller's job).
         assert hub.async_set_zone_bypass.await_args_list == [

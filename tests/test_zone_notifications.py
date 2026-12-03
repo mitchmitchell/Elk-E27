@@ -39,8 +39,12 @@ def _expect_issue(
     entry_id: str,
     bypass: bool,
     zone_ids: str,
+    zones: str | None = None,
 ) -> None:
-    key = ISSUE_ZONES_STILL_BYPASSED if bypass else ISSUE_ZONES_STILL_UNBYPASSED
+    base = ISSUE_ZONES_STILL_BYPASSED if bypass else ISSUE_ZONES_STILL_UNBYPASSED
+    ids = [part.strip() for part in zone_ids.split(",") if part.strip()]
+    key = f"{base}_one" if len(ids) == 1 else f"{base}_other"
+    display = zones if zones is not None else zone_ids
     issue_id = (
         zones_still_bypassed_issue_id(entry_id)
         if bypass
@@ -50,11 +54,13 @@ def _expect_issue(
     assert issue is not None
     assert issue.is_fixable is False
     assert issue.translation_key == key
-    assert issue.translation_placeholders == {"zone_ids": zone_ids}
+    assert issue.translation_placeholders == {"zones": display}
+    assert issue.data is not None
+    assert issue.data["zone_ids"] == zone_ids
     assert issue.severity == ir.IssueSeverity.WARNING
     strings = _ISSUES[key]
     assert strings["title"]
-    assert zone_ids in strings["description"].format(zone_ids=zone_ids)
+    assert display in strings["description"].format(zones=display)
 
 
 @pytest.mark.parametrize("bypass", [True, False], ids=["bypassed", "unbypassed"])
@@ -168,10 +174,10 @@ def test_still_bypassed_and_still_unbypassed_issues_stay_separate(
     )
     assert bypassed is not None
     assert unbypassed is not None
-    assert bypassed.translation_key == ISSUE_ZONES_STILL_BYPASSED
-    assert bypassed.translation_placeholders == {"zone_ids": "1"}
-    assert unbypassed.translation_key == ISSUE_ZONES_STILL_UNBYPASSED
-    assert unbypassed.translation_placeholders == {"zone_ids": "2"}
+    assert bypassed.translation_key == f"{ISSUE_ZONES_STILL_BYPASSED}_one"
+    assert bypassed.translation_placeholders == {"zones": "1"}
+    assert unbypassed.translation_key == f"{ISSUE_ZONES_STILL_UNBYPASSED}_one"
+    assert unbypassed.translation_placeholders == {"zones": "2"}
 
 
 def test_zone_is_listed_only_in_latest_still_changed_issue(

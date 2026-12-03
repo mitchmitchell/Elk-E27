@@ -228,7 +228,7 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
-| 0.5.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending release-candidate test | Last hardware proof is the 0.4.0 RC PASS at `79fd081` (Nov 18): Arm night (Stay Instant) and Arm Stay on TEST hardware with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
+| 0.5.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 2 at `a16966e` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Dec 2 at `a16966e` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
 | 0.4.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Nov 18 at `79fd081` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Nov 18 at `79fd081` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
 | 0.3.2 | [0.5.1](https://pypi.org/project/elke27/0.5.1/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
 | 0.3.1 | [0.5.0](https://pypi.org/project/elke27/0.5.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
@@ -529,8 +529,7 @@ being ready or not bypassable), unrestored zones are listed on the Repairs issue
 the error; check Repairs rather than relying on the error to identify zones left changed.
 This replaces the old persistent notification. A timeout, unacknowledged write or other
 panel error is reported in the error only. A zone whose write timed out after the panel
-applied it is not rolled back or listed, and a rollback error outside the Home Assistant
-error set can stop the loop without listing zones; those cases will be fixed in 0.5.1.
+applied it is not rolled back or listed, and an unexpected error while rolling back can stop the loop without listing zones; those cases will be fixed in 0.5.1.
 
 Disarming an armed area clears all bypasses (panel behavior); disarming an area that is
 already disarmed does not.
@@ -1028,7 +1027,7 @@ unrestored zones are listed on the Repairs issue, not in the error; check Repair
 rather than relying on the error to identify zones left changed. This replaces the old
 persistent notification. A timeout, unacknowledged write or other panel error is
 reported in the error only. A zone whose write timed out after the panel applied it is
-not rolled back or listed, and a rollback error outside the Home Assistant error set can
+not rolled back or listed, and an unexpected error while rolling back can
 stop the loop without listing zones; those cases will be fixed in 0.5.1. The integration
 now ships its own icon and logo.
 

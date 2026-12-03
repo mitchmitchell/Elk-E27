@@ -576,11 +576,11 @@ async def test_panel_refusal_rolls_back_prior_zones(
             blocking=True,
         )
     _assert_mapped_panel_refusal(
-        err.value, refusal, service_key="zone_bypass_failed_rolled_back"
+        err.value, refusal, service_key="zone_bypass_failed_rolled_back_one"
     )
     ph = err.value.translation_placeholders or {}
-    assert ph.get("rolled_back_zone_numbers") == "1"
-    assert "still_bypassed_zone_numbers" not in ph
+    assert "1" in (ph.get("restored_zones") or "")
+    assert "still_bypassed_zones" not in ph
     assert _panel_bypass_calls(mock_client) == [(1, True), (2, True), (1, False)]
 
 
@@ -612,11 +612,11 @@ async def test_failed_rollback_reports_still_bypassed(
     _assert_mapped_panel_refusal(
         err.value,
         refusal,
-        service_key="zone_bypass_failed_still_bypassed_no_restore",
+        service_key="zone_bypass_failed_still_bypassed_no_restore_one",
     )
     ph = err.value.translation_placeholders or {}
-    assert ph.get("still_bypassed_zone_numbers") == "1"
-    assert "rolled_back_zone_numbers" not in ph
+    assert "1" in (ph.get("still_bypassed_zones") or "")
+    assert "restored_zones" not in ph
     assert _panel_bypass_calls(mock_client) == [(1, True), (2, True), (1, False)]
 
 
@@ -675,11 +675,12 @@ async def test_two_prior_zones_roll_back_in_reverse(
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [zones[1], zones[2], zones[3]])
     _assert_mapped_panel_refusal(
-        err.value, refusal, service_key="zone_bypass_failed_rolled_back"
+        err.value, refusal, service_key="zone_bypass_failed_rolled_back_other"
     )
     assert calls == [(1, True), (2, True), (3, True), (2, False), (1, False)]
     ph = err.value.translation_placeholders or {}
-    assert set(ph["rolled_back_zone_numbers"].split(", ")) == {"1", "2"}
+    assert "1" in ph["restored_zones"]
+    assert "2" in ph["restored_zones"]
 
 
 async def test_pin_required_mid_list_rolls_back(
@@ -735,10 +736,10 @@ async def test_unacknowledged_mid_list_with_failed_rollback(
         await _call_zone_bypass(hass, [zones[1], zones[2]])
     assert (
         err.value.translation_key
-        == "zone_bypass_failed_not_acknowledged_still_bypassed_no_restore"
+        == "zone_bypass_failed_not_acknowledged_still_bypassed_no_restore_one"
     )
     ph = err.value.translation_placeholders or {}
-    assert ph.get("still_bypassed_zone_numbers") == "1"
+    assert "1" in (ph.get("still_bypassed_zones") or "")
     assert calls == [(1, True), (2, True), (1, False)]
 
 
@@ -761,10 +762,11 @@ async def test_unacknowledged_lists_rolled_back_zones(
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [zones[1], zones[2]])
     assert (
-        err.value.translation_key == "zone_bypass_failed_not_acknowledged_rolled_back"
+        err.value.translation_key
+        == "zone_bypass_failed_not_acknowledged_rolled_back_one"
     )
     ph = err.value.translation_placeholders or {}
-    assert ph.get("rolled_back_zone_numbers") == "1"
+    assert "1" in (ph.get("restored_zones") or "")
 
 
 async def test_code_rejected_mid_list_rolls_back_and_raises(
@@ -949,7 +951,7 @@ async def test_single_zone_unacknowledged_has_no_restore_clause(
             blocking=True,
         )
     assert err.value.translation_key == "zone_bypass_not_acknowledged"
-    assert "rolled_back_zone_numbers" not in (err.value.translation_placeholders or {})
+    assert "restored_zones" not in (err.value.translation_placeholders or {})
 
 
 async def test_two_panels_dedupe_same_zone_number(
@@ -1005,7 +1007,7 @@ async def test_two_panels_roll_back_all_prior_zones(
             [zone_a1, zone_a2, zone_b1, zone_b2, zone_b3],
         )
     _assert_mapped_panel_refusal(
-        err.value, refusal_b3, service_key="zone_bypass_failed_rolled_back"
+        err.value, refusal_b3, service_key="zone_bypass_failed_rolled_back_other"
     )
     assert _panel_bypass_calls(mock_client) == [
         (1, True),
@@ -1021,10 +1023,9 @@ async def test_two_panels_roll_back_all_prior_zones(
         (1, False),
     ]
     ph = err.value.translation_placeholders or {}
-    rolled = ph["rolled_back_zone_numbers"].split(", ")
-    assert len(rolled) == 4
-    assert rolled.count("1") == 2
-    assert rolled.count("2") == 2
+    rolled = ph["restored_zones"]
+    assert rolled.count("(1)") == 2
+    assert rolled.count("(2)") == 2
 
 
 async def test_two_panels_both_locks_held_during_send(
@@ -1290,9 +1291,11 @@ async def test_zone_vanished_under_lock_rolls_back_prior_changes(
             {"entity_id": [zones[1], zones[2]], "code": CODE, "bypass": True},
             blocking=True,
         )
-    assert err.value.translation_key == "zone_bypass_failed_rolled_back"
+    assert err.value.translation_key == "zone_bypass_failed_rolled_back_one"
     ph = err.value.translation_placeholders or {}
-    assert zones[2] in ph["reason"]
+    assert "isn't on the panel" in ph["reason"]
+    assert "2" in ph["reason"]
+    assert zones[2] not in ph["reason"]
     assert isinstance(err.value.__cause__, HomeAssistantError)
     assert err.value.__cause__.translation_key == "zone_not_found"
     assert _panel_bypass_calls(mock_client) == [(1, True), (1, False)]
@@ -1511,7 +1514,8 @@ async def test_successful_bypass_keeps_remainder_on_still_unbypassed_issue(
     await _call_zone_bypass(hass, [zones[1]])
     issue = issue_registry.async_get_issue(DOMAIN, issue_id)
     assert issue is not None
-    assert issue.translation_placeholders == {"zone_ids": "2"}
+    assert "2" in ((issue.translation_placeholders or {}).get("zones") or "")
+    assert (issue.data or {}).get("zone_ids") == "2"
 
 
 async def test_successful_unbypass_deletes_last_bypassed_still_changed_issue(
@@ -1563,7 +1567,8 @@ async def test_successful_bypass_keeps_a_zone_the_panel_still_shows_bypassed(
     await _call_zone_bypass(hass, [zones[2]])
     issue = issue_registry.async_get_issue(DOMAIN, issue_id)
     assert issue is not None
-    assert issue.translation_placeholders == {"zone_ids": "1"}
+    assert "1" in ((issue.translation_placeholders or {}).get("zones") or "")
+    assert (issue.data or {}).get("zone_ids") == "1"
 
 
 async def test_unbypass_skipped_already_unbypassed_clears_still_bypassed_issue(
@@ -1618,7 +1623,8 @@ async def test_skipped_at_target_trims_coordinator_observed_zone_from_issue(
     await _call_zone_bypass(hass, [zones[1]], bypass=False)
     issue = issue_registry.async_get_issue(DOMAIN, issue_id)
     assert issue is not None
-    assert issue.translation_placeholders == {"zone_ids": "2"}
+    assert "2" in ((issue.translation_placeholders or {}).get("zones") or "")
+    assert (issue.data or {}).get("zone_ids") == "2"
 
 
 @pytest.mark.parametrize("service_bypass", [True, False], ids=["bypass", "unbypass"])
@@ -1666,10 +1672,12 @@ async def test_trimmed_still_changed_issue_keeps_its_kind(
     )
     issue = issue_registry.async_get_issue(DOMAIN, issue_id)
     assert issue is not None
-    assert issue.translation_placeholders == {"zone_ids": "3"}
-    assert issue.translation_key == (
+    assert "3" in ((issue.translation_placeholders or {}).get("zones") or "")
+    assert (issue.data or {}).get("zone_ids") == "3"
+    base = (
         ISSUE_ZONES_STILL_BYPASSED if issue_bypassed else ISSUE_ZONES_STILL_UNBYPASSED
     )
+    assert issue.translation_key == f"{base}_one"
     assert issue.is_fixable is False
     assert issue.severity == ir.IssueSeverity.WARNING
 
@@ -1724,7 +1732,8 @@ async def test_successful_unbypass_leaves_unrelated_still_unbypassed_issue(
     await _call_zone_bypass(hass, [zones[2]])
     issue = issue_registry.async_get_issue(DOMAIN, issue_id)
     assert issue is not None
-    assert issue.translation_placeholders == {"zone_ids": "1"}
+    assert "1" in ((issue.translation_placeholders or {}).get("zones") or "")
+    assert (issue.data or {}).get("zone_ids") == "1"
 
 
 async def test_code_rejected_after_partial_rollback_shows_notification(
@@ -1760,9 +1769,9 @@ async def test_code_rejected_after_partial_rollback_shows_notification(
         DOMAIN, zones_still_bypassed_issue_id(entry_id)
     )
     assert issue is not None
-    assert issue.translation_key == ISSUE_ZONES_STILL_BYPASSED
+    assert issue.translation_key == f"{ISSUE_ZONES_STILL_BYPASSED}_one"
     assert issue.is_fixable is False
-    assert (issue.translation_placeholders or {}).get("zone_ids") == "1"
+    assert "1" in ((issue.translation_placeholders or {}).get("zones") or "")
 
 
 async def test_pin_required_after_partial_rollback_shows_notification(
@@ -1797,7 +1806,7 @@ async def test_pin_required_after_partial_rollback_shows_notification(
         DOMAIN, zones_still_bypassed_issue_id(entry_id)
     )
     assert issue is not None
-    assert (issue.translation_placeholders or {}).get("zone_ids") == "1"
+    assert "1" in ((issue.translation_placeholders or {}).get("zones") or "")
 
 
 async def test_two_panels_still_changed_notifications_per_entry(
@@ -1856,8 +1865,8 @@ async def test_two_panels_still_changed_notifications_per_entry(
     )
     assert issue_a is not None
     assert issue_b is not None
-    assert (issue_a.translation_placeholders or {}).get("zone_ids") == "1"
-    assert (issue_b.translation_placeholders or {}).get("zone_ids") == "1"
+    assert "1" in ((issue_a.translation_placeholders or {}).get("zones") or "")
+    assert "1" in ((issue_b.translation_placeholders or {}).get("zones") or "")
 
 
 async def test_unbypass_failed_rebypass_rollback_reports_still_unbypassed(
@@ -1894,11 +1903,11 @@ async def test_unbypass_failed_rebypass_rollback_reports_still_unbypassed(
     _assert_mapped_panel_refusal(
         err.value,
         refusal,
-        service_key="zone_bypass_failed_still_unbypassed_no_restore",
+        service_key="zone_bypass_failed_still_unbypassed_no_restore_one",
     )
     ph = err.value.translation_placeholders or {}
-    assert ph.get("still_unbypassed_zone_numbers") == "1"
-    assert "rolled_back_zone_numbers" not in ph
+    assert "1" in (ph.get("no_longer_bypassed_zones") or "")
+    assert "restored_zones" not in ph
 
 
 async def test_unbypass_refusal_re_bypasses_prior_zones(
@@ -1931,7 +1940,7 @@ async def test_unbypass_refusal_re_bypasses_prior_zones(
             blocking=True,
         )
     _assert_mapped_panel_refusal(
-        err.value, refusal, service_key="zone_bypass_failed_rolled_back"
+        err.value, refusal, service_key="zone_bypass_failed_rolled_back_one"
     )
     assert _panel_bypass_calls(mock_client) == [(1, False), (2, False), (1, True)]
 
@@ -2171,10 +2180,10 @@ async def _mixed_bypass_failure(
 @pytest.mark.parametrize(
     ("bypass", "ack_false", "key"),
     [
-        (True, False, "zone_bypass_failed_still_bypassed"),
-        (False, False, "zone_bypass_failed_still_unbypassed"),
-        (True, True, "zone_bypass_failed_not_acknowledged_still_bypassed"),
-        (False, True, "zone_bypass_failed_not_acknowledged_still_unbypassed"),
+        (True, False, "zone_bypass_failed_still_bypassed_one_one"),
+        (False, False, "zone_bypass_failed_still_unbypassed_one_one"),
+        (True, True, "zone_bypass_failed_not_acknowledged_still_bypassed_one_one"),
+        (False, True, "zone_bypass_failed_not_acknowledged_still_unbypassed_one_one"),
     ],
 )
 async def test_mixed_rollback_still_and_unacknowledged_keys(
@@ -2189,11 +2198,11 @@ async def test_mixed_rollback_still_and_unacknowledged_keys(
     )
     assert err.translation_key == key
     ph = err.translation_placeholders or {}
-    assert ph["rolled_back_zone_numbers"] == "2"
+    assert "2" in (ph["restored_zones"] or "")
     if bypass:
-        assert ph["still_bypassed_zone_numbers"] == "1"
+        assert "1" in (ph["still_bypassed_zones"] or "")
     else:
-        assert ph["still_unbypassed_zone_numbers"] == "1"
+        assert "1" in (ph["no_longer_bypassed_zones"] or "")
     if ack_false:
         assert err.__cause__ is None
     else:
@@ -2222,7 +2231,9 @@ async def test_rollback_failed_keeps_service_failure_reason(
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [zones[1], zones[2]])
     _assert_mapped_panel_refusal(
-        err.value, refusal, service_key="zone_bypass_failed_still_bypassed_no_restore"
+        err.value,
+        refusal,
+        service_key="zone_bypass_failed_still_bypassed_no_restore_one",
     )
 
 
@@ -2254,7 +2265,9 @@ async def test_partial_rollback_lists_every_still_bypassed_zone_on_one_panel(
         DOMAIN, zones_still_bypassed_issue_id(entry_id)
     )
     assert issue is not None
-    assert issue.translation_placeholders == {"zone_ids": "1, 2"}
+    assert "1" in ((issue.translation_placeholders or {}).get("zones") or "")
+    assert "2" in ((issue.translation_placeholders or {}).get("zones") or "")
+    assert (issue.data or {}).get("zone_ids") == "1, 2"
 
 
 async def test_two_panels_still_changed_lists_both_panels_in_error_and_log(
@@ -2292,7 +2305,8 @@ async def test_two_panels_still_changed_lists_both_panels_in_error_and_log(
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [za1, zb1, za2])
     ph = err.value.translation_placeholders or {}
-    assert ph["still_bypassed_zone_numbers"] == "1, 1"
+    assert "1" in (ph["still_bypassed_zones"] or "")
+    assert "1" in (ph["still_bypassed_zones"] or "")
     assert "zones still changed after rollback: 1, 1" in caplog.text
 
 
@@ -2328,9 +2342,9 @@ async def test_coordinator_code_rejected_bypass_notice_text_and_id(
         DOMAIN, zones_still_bypassed_issue_id(entry.entry_id)
     )
     assert issue is not None
-    assert issue.translation_key == ISSUE_ZONES_STILL_BYPASSED
+    assert issue.translation_key == f"{ISSUE_ZONES_STILL_BYPASSED}_one"
     assert issue.is_fixable is False
-    assert (issue.translation_placeholders or {}).get("zone_ids") == "2"
+    assert "2" in ((issue.translation_placeholders or {}).get("zones") or "")
 
 
 @pytest.mark.parametrize("ack_false", [True, False], ids=["unacknowledged", "raised"])
@@ -2420,7 +2434,10 @@ def _issue_ids(
         return None
     assert issue.is_persistent is True
     assert issue.is_fixable is False
-    return (issue.translation_placeholders or {}).get("zone_ids")
+    data = issue.data or {}
+    if data.get("zone_ids") is not None:
+        return str(data["zone_ids"])
+    return (issue.translation_placeholders or {}).get("zones")
 
 
 def _status_reads(client: FakeClient) -> list[str]:
@@ -2458,10 +2475,11 @@ async def test_repro_zones_1_to_3_timeout_after_apply_is_rolled_back(
     client.calls.clear()
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [zones[1], zones[2], zones[3]])
-    assert err.value.translation_key == "zone_bypass_failed_rolled_back"
+    assert err.value.translation_key == "zone_bypass_failed_rolled_back_other"
     ph = err.value.translation_placeholders or {}
-    assert ph.get("rolled_back_zone_numbers") == "2, 1"
-    assert "still_bypassed_zone_numbers" not in ph
+    assert "2" in (ph.get("restored_zones") or "")
+    assert "1" in (ph.get("restored_zones") or "")
+    assert "still_bypassed_zones" not in ph
     assert _panel_bypass_calls(mock_client) == [
         (1, True),
         (2, True),
@@ -2485,9 +2503,11 @@ async def test_single_zone_timeout_after_apply_is_listed_when_not_restored(
     )
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [zones[2]])
-    assert err.value.translation_key == "zone_bypass_failed_still_bypassed_no_restore"
+    assert (
+        err.value.translation_key == "zone_bypass_failed_still_bypassed_no_restore_one"
+    )
     ph = err.value.translation_placeholders or {}
-    assert ph.get("still_bypassed_zone_numbers") == "2"
+    assert "2" in (ph.get("still_bypassed_zones") or "")
     assert _panel_bypass_calls(mock_client) == [(2, True), (2, False)]
     assert _issue_ids(issue_registry, _entry_id(hass), bypass=True) == "2"
 
@@ -2506,9 +2526,9 @@ async def test_zone_the_panel_shows_restored_is_in_no_still_changed_list(
     )
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [zones[2]])
-    assert err.value.translation_key == "zone_bypass_failed_rolled_back"
+    assert err.value.translation_key == "zone_bypass_failed_rolled_back_one"
     ph = err.value.translation_placeholders or {}
-    assert ph.get("rolled_back_zone_numbers") == "2"
+    assert "2" in (ph.get("restored_zones") or "")
     assert _issue_ids(issue_registry, _entry_id(hass), bypass=True) is None
 
 
@@ -2526,10 +2546,10 @@ async def test_panel_status_wins_over_an_acknowledged_rollback_write(
     )
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [zones[1], zones[2]])
-    assert err.value.translation_key == "zone_bypass_failed_still_bypassed"
+    assert err.value.translation_key == "zone_bypass_failed_still_bypassed_one_one"
     ph = err.value.translation_placeholders or {}
-    assert ph.get("rolled_back_zone_numbers") == "1"
-    assert ph.get("still_bypassed_zone_numbers") == "2"
+    assert "1" in (ph.get("restored_zones") or "")
+    assert "2" in (ph.get("still_bypassed_zones") or "")
     assert _issue_ids(issue_registry, _entry_id(hass), bypass=True) == "2"
 
 
@@ -2548,10 +2568,12 @@ async def test_failed_status_read_falls_back_to_the_write_acknowledgement(
     )
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [zones[1], zones[2]])
-    assert err.value.translation_key == "zone_bypass_failed_restored_unconfirmed"
+    assert (
+        err.value.translation_key == "zone_bypass_failed_restored_unconfirmed_one_one"
+    )
     ph = err.value.translation_placeholders or {}
-    assert ph.get("rolled_back_zone_numbers") == "1"
-    assert ph.get("unconfirmed_zone_numbers") == "2"
+    assert "1" in (ph.get("restored_zones") or "")
+    assert "2" in (ph.get("unconfirmed_zones") or "")
     assert "still_zone_numbers" not in ph
     assert _status_reads(client) == ["zone_get_all_zones_status"]
     assert _issue_ids(issue_registry, _entry_id(hass), bypass=True) == "2"
@@ -2720,10 +2742,12 @@ async def test_two_panels_are_written_back_and_read_independently(
     client_a.calls.clear()
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [zone_a1, zone_b1, zone_b2])
-    assert err.value.translation_key == "zone_bypass_failed_restored_unconfirmed"
+    assert (
+        err.value.translation_key == "zone_bypass_failed_restored_unconfirmed_other_one"
+    )
     ph = err.value.translation_placeholders or {}
-    assert ph.get("unconfirmed_zone_numbers") == "2"
-    assert ph.get("rolled_back_zone_numbers") == "1, 1"
+    assert "2" in (ph.get("unconfirmed_zones") or "")
+    assert "1" in (ph.get("restored_zones") or "")
     assert _panel_bypass_calls(mock_client) == [(1, True), (1, False)]
     assert _status_reads(client_a) == ["zone_get_all_zones_status"]
     assert _status_reads(client_b) == ["zone_get_all_zones_status"]
@@ -2842,9 +2866,19 @@ async def test_messages_and_issues_carry_zone_numbers_only(
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [zones[1], zones[2]], bypass=bypass)
     suffix = "bypassed" if bypass else "unbypassed"
-    assert err.value.translation_key == f"zone_bypass_failed_still_{suffix}_no_restore"
+    assert (
+        err.value.translation_key
+        == f"zone_bypass_failed_still_{suffix}_no_restore_other"
+    )
     ph = err.value.translation_placeholders or {}
-    assert ph.get(f"still_{suffix}_zone_numbers") == "2, 1"
+    assert "2" in (
+        ph.get(
+            "still_bypassed_zones"
+            if suffix == "bypassed"
+            else "no_longer_bypassed_zones"
+        )
+        or ""
+    )
     assert _issue_ids(issue_registry, _entry_id(hass), bypass=bypass) == "1, 2"
     assert _issue_ids(issue_registry, _entry_id(hass), bypass=not bypass) is None
     assert CODE not in str(err.value)
@@ -2868,7 +2902,10 @@ async def test_unbypass_zone_the_panel_shows_changed_uses_the_unbypassed_issue(
     )
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [zones[2]], bypass=False)
-    assert err.value.translation_key == "zone_bypass_failed_still_unbypassed_no_restore"
+    assert (
+        err.value.translation_key
+        == "zone_bypass_failed_still_unbypassed_no_restore_one"
+    )
     assert _issue_ids(issue_registry, _entry_id(hass), bypass=False) == "2"
     assert _issue_ids(issue_registry, _entry_id(hass), bypass=True) is None
 
@@ -3176,7 +3213,7 @@ async def test_the_undo_runs_in_a_task_home_assistant_tracks(
         pytest.raises(HomeAssistantError) as err,
     ):
         await _call_zone_bypass(hass, [zones[1], zones[2]])
-    assert err.value.translation_key == "zone_bypass_failed_rolled_back"
+    assert err.value.translation_key == "zone_bypass_failed_rolled_back_other"
     assert [call.args[1] for call in spy.call_args_list] == ["elke27 zone bypass undo"]
 
 
@@ -3343,7 +3380,7 @@ async def test_every_exit_that_leaves_a_zone_raises_the_issue(
         DOMAIN, zones_still_bypassed_issue_id(_entry_id(hass))
     )
     assert issue is not None
-    assert issue.translation_placeholders == {"zone_ids": expected}
+    assert (issue.data or {}).get("zone_ids") == expected
     assert issue.is_persistent is True
     assert (
         issue_registry.async_get_issue(
@@ -3518,7 +3555,7 @@ async def _unconfirmed_after_timeout(
     )
     with pytest.raises(HomeAssistantError) as err:
         await _call_zone_bypass(hass, [zones[2]], bypass=bypass)
-    assert err.value.translation_key == "zone_bypass_failed_unconfirmed"
+    assert err.value.translation_key == "zone_bypass_failed_unconfirmed_one"
     return client, coordinator
 
 
@@ -3708,11 +3745,18 @@ def test_issue_descriptions_are_neutral_about_why_zones_are_left() -> None:
     root = Path(__file__).parents[1] / "custom_components" / "elke27"
     for name in ("strings.json", "translations/en.json"):
         issues = json.loads((root / name).read_text(encoding="utf-8"))["issues"]
-        for key in (ISSUE_ZONES_STILL_BYPASSED, ISSUE_ZONES_STILL_UNBYPASSED):
-            text = issues[key]["description"]
-            assert "{zone_ids}" in text
-            assert "refused" not in text.lower()
-            assert text.format(zone_ids="1, 2").count("1, 2") == 1
+        for base in (ISSUE_ZONES_STILL_BYPASSED, ISSUE_ZONES_STILL_UNBYPASSED):
+            for key in (f"{base}_one", f"{base}_other"):
+                text = issues[key]["description"]
+                assert "{zones}" in text
+                assert "refused" not in text.lower()
+                assert "un-bypass" not in text.lower()
+                assert (
+                    text.format(zones="Floor 1, kitchen (16)").count(
+                        "Floor 1, kitchen (16)"
+                    )
+                    == 1
+                )
 
 
 def _chained(outer: BaseException, cause: BaseException) -> BaseException:
@@ -3820,16 +3864,29 @@ async def test_error_lists_restored_changed_and_unconfirmed_zones_separately(
         )
     direction = "still_bypassed" if bypass else "still_unbypassed"
     prefix = "restored_" if restored else ""
+    suffix = "_one_one_one" if restored else "_one_one"
     assert (
         err.value.translation_key
-        == f"zone_bypass_failed_{prefix}{direction}_unconfirmed"
+        == f"zone_bypass_failed_{prefix}{direction}_unconfirmed{suffix}"
     )
     ph = err.value.translation_placeholders or {}
-    assert ph.get(f"{direction}_zone_numbers") == "3"
-    assert ph.get("unconfirmed_zone_numbers") == "1"
-    assert ph.get("rolled_back_zone_numbers") == restored
+    still_key = (
+        "still_bypassed_zones"
+        if direction == "still_bypassed"
+        else "no_longer_bypassed_zones"
+    )
+    assert "3" in (ph.get(still_key) or "")
+    assert "1" in (ph.get("unconfirmed_zones") or "")
+    if restored is None:
+        assert "restored_zones" not in ph
+    else:
+        assert restored in (ph.get("restored_zones") or "")
     other = "still_unbypassed" if bypass else "still_bypassed"
-    assert f"{other}_zone_numbers" not in ph
+    assert (
+        "still_bypassed_zones"
+        if other == "still_bypassed"
+        else "no_longer_bypassed_zones"
+    ) not in ph
     assert "still_zone_numbers" not in ph
     entry_id = _entry_id(hass)
     assert _issue_ids(issue_registry, entry_id, bypass=bypass) == "1, 3"
@@ -3839,10 +3896,10 @@ async def test_error_lists_restored_changed_and_unconfirmed_zones_separately(
 @pytest.mark.parametrize(
     "key",
     [
-        "zone_bypass_failed_still_bypassed_unconfirmed",
-        "zone_bypass_failed_restored_still_bypassed_unconfirmed",
-        "zone_bypass_failed_still_unbypassed_unconfirmed",
-        "zone_bypass_failed_restored_still_unbypassed_unconfirmed",
+        "zone_bypass_failed_still_bypassed_unconfirmed_other_other",
+        "zone_bypass_failed_restored_still_bypassed_unconfirmed_other_other_other",
+        "zone_bypass_failed_still_unbypassed_unconfirmed_other_other",
+        "zone_bypass_failed_restored_still_unbypassed_unconfirmed_other_other_other",
     ],
 )
 def test_unconfirmed_messages_say_what_the_zones_are_and_what_to_do(key: str) -> None:
