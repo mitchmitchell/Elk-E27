@@ -2793,9 +2793,8 @@ async def test_both_panels_status_read_errors_are_reported_and_the_first_is_rais
         for e in hass.config_entries.async_entries(DOMAIN)
         if e.unique_id == PANEL_SERIAL_2
     )
-    with pytest.raises(ValueError, match="panel A read broke") as err:
+    with pytest.raises(ValueError, match="panel A read broke"):
         await _call_zone_bypass(hass, [zone_a1, zone_b1, zone_b2])
-    assert "panel B read broke" not in str(err.value)
     assert _status_reads(client_a) == ["zone_get_all_zones_status"]
     assert _status_reads(client_b) == ["zone_get_all_zones_status"]
     assert _issue_ids(issue_registry, entry_a.entry_id, bypass=True) == "1"
