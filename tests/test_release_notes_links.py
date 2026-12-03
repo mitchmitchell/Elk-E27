@@ -458,6 +458,102 @@ def test_bare_url_in_a_multiline_inline_html_tag_has_its_own_line(
     ]
 
 
+def test_line_numbers_follow_the_source_after_a_multiline_code_span(
+    notes: Path,
+) -> None:
+    """A code span over several lines does not shift later findings."""
+    _write(
+        notes,
+        "v0.5.1.md",
+        "Para `a\nb` and `c\nd`\nline3 http://x.example/y and [z](../z.md)\n",
+    )
+    assert tool.check_tree(notes, allowlist=frozenset()) == [
+        (
+            "docs/release-notes/v0.5.1.md:4: 'http://x.example/y' "
+            "is not an absolute https:// URL"
+        ),
+        "docs/release-notes/v0.5.1.md:4: '../z.md' is not an absolute https:// URL",
+    ]
+
+
+def test_line_numbers_follow_the_source_after_entities_and_escapes(
+    notes: Path,
+) -> None:
+    """Entities, escapes and a hard break do not shift later findings."""
+    _write(
+        notes,
+        "v0.5.1.md",
+        "a &#10; b \\_ c\\\nnext [x](../x.md)\n- item\n  tail [y](../y.md)\n",
+    )
+    findings = tool.check_tree(notes, allowlist=frozenset())
+    assert [item.split(": ", 1)[0] for item in findings] == [
+        "docs/release-notes/v0.5.1.md:2",
+        "docs/release-notes/v0.5.1.md:4",
+    ]
+
+
+def test_links_the_parser_would_call_unsafe_are_still_findings(notes: Path) -> None:
+    """file:, javascript: and data: destinations fail the https check."""
+    _write(
+        notes,
+        "v0.5.1.md",
+        "See [x](file:///etc/passwd) and [y](javascript:alert(1)).\n\n"
+        "![i](data:text/html;base64,AAAA)\n\n"
+        "[r]: vbscript:msgbox(1)\n",
+    )
+    findings = tool.check_tree(notes, allowlist=frozenset())
+    assert findings == [
+        (
+            "docs/release-notes/v0.5.1.md:1: 'file:///etc/passwd' "
+            "is not an absolute https:// URL"
+        ),
+        (
+            "docs/release-notes/v0.5.1.md:1: 'javascript:alert(1)' "
+            "is not an absolute https:// URL"
+        ),
+        (
+            "docs/release-notes/v0.5.1.md:3: 'data:text/html;base64,AAAA' "
+            "is not an absolute https:// URL"
+        ),
+        (
+            "docs/release-notes/v0.5.1.md:5: 'vbscript:msgbox(1)' "
+            "is not an absolute https:// URL"
+        ),
+    ]
+
+
+def test_destinations_are_reported_as_written(notes: Path) -> None:
+    """A non-ASCII destination is shown as written, once, and still checked."""
+    _write(
+        notes,
+        "v0.5.1.md",
+        "See <https://example.com/é> and [x](../é.md) and [y](<../a b.md>).\n",
+    )
+    assert tool.check_tree(notes, allowlist=frozenset()) == [
+        "docs/release-notes/v0.5.1.md:1: '../é.md' is not an absolute https:// URL",
+        "docs/release-notes/v0.5.1.md:1: '../a b.md' is not an absolute https:// URL",
+    ]
+
+
+def test_an_autolink_is_one_destination_as_written() -> None:
+    """The autolink text is not turned into a second, decoded destination."""
+    uses = tool.iter_link_targets("See <https://example.com/%C3%A9>.\n")
+    assert [(use.line, use.target) for use in uses] == [
+        (1, "https://example.com/%C3%A9")
+    ]
+
+
+def test_text_after_a_line_break_is_on_its_own_line(notes: Path) -> None:
+    """Trailing text after a soft break is reported on the later line."""
+    _write(notes, "v0.5.1.md", "first\nlast http://x.example/y\n")
+    assert tool.check_tree(notes, allowlist=frozenset()) == [
+        (
+            "docs/release-notes/v0.5.1.md:2: 'http://x.example/y' "
+            "is not an absolute https:// URL"
+        )
+    ]
+
+
 def test_bare_urls_are_found_in_link_text_and_skipped_in_code(notes: Path) -> None:
     """A bare URL written as link text is checked; one in a code span is not."""
     _write(

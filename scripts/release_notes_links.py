@@ -36,7 +36,7 @@ from linkify_it import LinkifyIt
 from markdown_it import MarkdownIt
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
     from markdown_it.token import Token
 
@@ -67,10 +67,39 @@ class LinkUse:
     target: str
 
 
+def _record_source_span(
+    rule: Callable[[Any, bool], bool],
+) -> Callable[[Any, bool], bool]:
+    """Wrap an inline rule so each token it adds knows where it began and ended."""
+
+    def recorded(state: Any, silent: Any) -> bool:
+        start, before = state.pos, len(state.tokens)
+        matched = rule(state, silent)
+        if matched and not silent:
+            for token in state.tokens[before:]:
+                token.meta.setdefault("start", start)
+                token.meta.setdefault("end", state.pos)
+        return matched
+
+    return recorded
+
+
 @cache
 def _parser() -> MarkdownIt:
-    """Return the CommonMark parser, with the GitHub table and strike rules."""
-    return MarkdownIt("commonmark").enable(["table", "strikethrough"])
+    """
+    Return the CommonMark parser, with the GitHub table and strike rules.
+
+    Every destination is accepted and kept as written, so a ``file:`` or
+    ``javascript:`` link is still a link to check. Each inline token records its
+    offset in the source, because the parser normalizes the text it keeps.
+    """
+    parser = MarkdownIt("commonmark").enable(["table", "strikethrough"])
+    parser.validateLink = lambda _url: True
+    parser.normalizeLink = lambda url: url
+    parser.normalizeLinkText = lambda url: url
+    for rule in list(parser.inline.ruler.__rules__):
+        parser.inline.ruler.at(rule.name, _record_source_span(rule.fn))
+    return parser
 
 
 @cache
@@ -88,8 +117,11 @@ def _bare_urls(text: str) -> Iterator[tuple[int, str]]:
 
 def _inline_uses(token: Token) -> Iterator[LinkUse]:
     """Yield the link destinations and bare URLs of one inline token."""
-    line = (token.map or (0, 0))[0] + 1
+    first = (token.map or (0, 0))[0] + 1
+    position = 0
     for child in token.children or ():
+        position = child.meta.get("start", position)
+        line = first + token.content.count("\n", 0, position)
         if child.type == "link_open":
             yield LinkUse(line, str(child.attrGet("href")))
         elif child.type == "image":
@@ -97,10 +129,7 @@ def _inline_uses(token: Token) -> Iterator[LinkUse]:
         if child.type in {"text", "html_inline", "image"}:
             for offset, url in _bare_urls(child.content):
                 yield LinkUse(line + child.content.count("\n", 0, offset), url)
-        if child.type in {"softbreak", "hardbreak"}:
-            line += 1
-        else:
-            line += child.content.count("\n")
+        position = child.meta.get("end", position)
 
 
 def iter_link_targets(text: str) -> list[LinkUse]:
