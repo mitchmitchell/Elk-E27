@@ -393,7 +393,7 @@ async def test_cancelled_automatic_arming_with_no_leftover_does_not_create_an_is
     release.set()
     with pytest.raises(HomeAssistantError) as err:
         await task
-    assert (err.value.translation_key or "").startswith("arm_automatic_cancelled")
+    assert err.value.translation_key == "arm_automatic_cancelled_named"
     issues = [
         issue
         for (domain, issue_id), issue in issue_registry.issues.items()
