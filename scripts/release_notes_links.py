@@ -224,7 +224,11 @@ def iter_link_targets(text: str) -> list[LinkUse]:
 
 
 def iter_parsed_inline_tokens(text: str) -> Iterator[Token]:
-    """Yield the inline children of ``text`` after the same parse the checker uses."""
+    """
+    Yield the inline children of ``text`` after the same parse the checker uses.
+
+    This exists for the test that every active inline rule records a source span.
+    """
     for token in _parser().parse(text):
         if token.type == "inline":
             yield from token.children or ()
