@@ -29,7 +29,7 @@ from functools import cache
 from pathlib import Path
 import re
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import unquote, urlparse
 
 from linkify_it import LinkifyIt
@@ -38,6 +38,7 @@ from markdown_it import MarkdownIt
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
 
+    from markdown_it.rules_inline import StateInline
     from markdown_it.token import Token
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -68,11 +69,11 @@ class LinkUse:
 
 
 def _record_source_span(
-    rule: Callable[[Any, bool], bool],
-) -> Callable[[Any, bool], bool]:
+    rule: Callable[[StateInline, Literal[True, False]], bool],
+) -> Callable[[StateInline, Literal[True, False]], bool]:
     """Wrap an inline rule so each token it adds knows where it began and ended."""
 
-    def recorded(state: Any, silent: Any) -> bool:
+    def recorded(state: StateInline, silent: Literal[True, False]) -> bool:
         start, before = state.pos, len(state.tokens)
         matched = rule(state, silent)
         if matched and not silent:
@@ -84,7 +85,6 @@ def _record_source_span(
                 token.meta.setdefault("end", state.pos)
         return matched
 
-    recorded.records_source_span = True
     return recorded
 
 
@@ -94,19 +94,13 @@ def _wrap_inline_rules(parser: MarkdownIt) -> None:
     names = ruler.get_active_rules()
     functions = ruler.getRules("")
     known = ruler.get_all_rules()
-    if (
-        len(names) != len(functions)
-        or not names
-        or set(names) != set(known) & set(names)
-    ):
+    if len(names) != len(functions) or not names or not set(names) <= set(known):
         msg = "markdown-it inline rules changed shape"
         raise RuntimeError(msg)
-    for name, fn in zip(names, functions, strict=True):
-        ruler.at(name, _record_source_span(fn))
-    wrapped = ruler.getRules("")
-    if len(wrapped) != len(names) or not all(
-        getattr(fn, "records_source_span", False) for fn in wrapped
-    ):
+    wrappers = [_record_source_span(fn) for fn in functions]
+    for name, wrapper in zip(names, wrappers, strict=True):
+        ruler.at(name, wrapper)
+    if ruler.getRules("") != wrappers:
         msg = "every active inline rule must record its source span"
         raise RuntimeError(msg)
 
@@ -141,18 +135,37 @@ def _bare_urls(text: str) -> Iterator[tuple[int, str]]:
             yield match.index, match.raw
 
 
-def _inline_uses(token: Token) -> Iterator[LinkUse]:
-    """Yield the link destinations and bare URLs of one inline token."""
-    first = (token.map or (0, 0))[0] + 1
+def _source_start_line(token: Token) -> int:
+    """Return the 1-based source line where a block token begins."""
+    span = token.map
+    if span is None:
+        msg = f"{token.type} token is missing its source map"
+        raise RuntimeError(msg)
+    return span[0] + 1
+
+
+def _uses_in_children(
+    children: Sequence[Token], first: int, source: str
+) -> Iterator[LinkUse]:
+    """Yield destinations from one sequence of inline children."""
     position = 0
-    for child in token.children or ():
+    skip_autolink_text = 0
+    for child in children:
         position = child.meta.get("start", position)
-        line = first + token.content.count("\n", 0, position)
+        line = first + source.count("\n", 0, position)
         if child.type == "link_open":
             yield LinkUse(line, str(child.attrGet("href")))
+            if child.markup == "autolink":
+                skip_autolink_text += 1
+        elif child.type == "link_close":
+            if child.markup == "autolink" and skip_autolink_text:
+                skip_autolink_text -= 1
         elif child.type == "image":
             yield LinkUse(line, str(child.attrGet("src")))
-        if child.type in {"text", "html_inline", "image"}:
+            yield from _uses_in_children(child.children or (), line, child.content)
+        elif child.type == "html_inline" or (
+            child.type == "text" and not skip_autolink_text
+        ):
             for offset, url in _bare_urls(child.content):
                 at = line
                 if child.type == "html_inline":
@@ -161,17 +174,25 @@ def _inline_uses(token: Token) -> Iterator[LinkUse]:
         position = child.meta.get("end", position)
 
 
-def iter_link_targets(text: str) -> list[LinkUse]:
-    """
-    Return link destinations and bare URLs from the Markdown in ``text``.
+def _inline_uses(token: Token) -> Iterator[LinkUse]:
+    """Yield the link destinations and bare URLs of one inline token."""
+    yield from _uses_in_children(
+        token.children or (), _source_start_line(token), token.content
+    )
 
-    The text is parsed as CommonMark, so containers and code blocks decide what
-    is a link: inline links, images, autolinks and reference definitions
-    (including unused ones) are destinations, and code spans and code blocks are
-    not. A bare ``http://``, ``https://`` or ``//`` URL in any other text,
-    including raw HTML, is a destination too. Raw HTML ``href`` and ``src``
-    values are not read. A reference link is reported at its use and at its
-    definition.
+
+def collect_link_uses(text: str) -> list[LinkUse]:
+    """
+    Return every link destination and bare URL from the Markdown in ``text``.
+
+    Duplicates are kept, in source order. ``iter_link_targets`` sorts and
+    deduplicates this list. The text is parsed as CommonMark, so containers
+    and code blocks decide what is a link: inline links, images, autolinks and
+    reference definitions (including unused ones) are destinations, and code
+    spans and code blocks are not. A bare ``http://``, ``https://`` or ``//``
+    URL in any other text, including raw HTML, is a destination too. Raw HTML
+    ``href`` and ``src`` values are not read. A reference link is reported at
+    its use and at its definition.
     """
     env: dict[str, Any] = {}
     uses: list[LinkUse] = []
@@ -179,7 +200,7 @@ def iter_link_targets(text: str) -> list[LinkUse]:
         if token.type == "inline":
             uses.extend(_inline_uses(token))
         elif token.type == "html_block":
-            start = (token.map or (0, 0))[0] + 1
+            start = _source_start_line(token)
             uses.extend(
                 LinkUse(start + token.content.count("\n", 0, offset), url)
                 for offset, url in _bare_urls(token.content)
@@ -188,13 +209,25 @@ def iter_link_targets(text: str) -> list[LinkUse]:
         LinkUse(reference["map"][0] + 1, reference["href"])
         for reference in env.get("references", {}).values()
     )
+    return [use for use in uses if use.target]
+
+
+def iter_link_targets(text: str) -> list[LinkUse]:
+    """Return unique destinations from ``text``, earliest line first."""
     found: list[LinkUse] = []
     seen: set[LinkUse] = set()
-    for use in sorted(uses, key=lambda item: item.line):
-        if use.target and use not in seen:
+    for use in sorted(collect_link_uses(text), key=lambda item: item.line):
+        if use not in seen:
             seen.add(use)
             found.append(use)
     return found
+
+
+def iter_parsed_inline_tokens(text: str) -> Iterator[Token]:
+    """Yield the inline children of ``text`` after the same parse the checker uses."""
+    for token in _parser().parse(text):
+        if token.type == "inline":
+            yield from token.children or ()
 
 
 def is_in_page_anchor(target: str) -> bool:

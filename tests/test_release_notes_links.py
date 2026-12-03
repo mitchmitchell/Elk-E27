@@ -606,13 +606,63 @@ def test_a_decoded_entity_newline_does_not_shift_a_bare_url(notes: Path) -> None
     ]
 
 
-def test_inline_rules_are_wrapped_through_the_public_ruler_api() -> None:
-    """The wrap walks public ruler names, not the private __rules__ list."""
-    source = SCRIPT.read_text(encoding="utf-8")
-    assert "__rules__" not in source
-    assert "get_active_rules" in source
-    assert "get_all_rules" in source
-    assert "getRules" in source
+def test_every_active_inline_rule_records_a_source_span() -> None:
+    """Top-level tokens from each active inline rule have a recorded source span."""
+    required = {
+        "text",
+        "softbreak",
+        "code_inline",
+        "s_open",
+        "em_open",
+        "link_open",
+        "image",
+        "html_inline",
+    }
+    body = (
+        "See\n"
+        "`code` ~~strike~~ *em* [t](https://example.com/t) "
+        "![i](https://example.com/i) <https://example.com/a> "
+        "<span>h</span> a\\_b &copy;\n"
+    )
+    recorded: set[str] = set()
+    for token in tool.iter_parsed_inline_tokens(body):
+        if token.meta.get("start") is not None and token.meta.get("end") is not None:
+            recorded.add(token.type)
+    assert required <= recorded
+
+
+def test_a_bare_url_in_a_multiline_image_alt_keeps_its_source_line(
+    notes: Path,
+) -> None:
+    """A bare URL after a newline in image alt text is on its own source line."""
+    _write(
+        notes,
+        "v0.5.1.md",
+        "![a\nhttp://x.example/y](https://example.com/ok)\n",
+    )
+    assert tool.check_tree(notes, allowlist=frozenset()) == [
+        (
+            "docs/release-notes/v0.5.1.md:2: 'http://x.example/y' "
+            "is not an absolute https:// URL"
+        )
+    ]
+
+
+def test_a_code_span_in_an_image_description_is_not_a_link(notes: Path) -> None:
+    """A URL only mentioned in a code span inside image alt is not a destination."""
+    _write(
+        notes,
+        "v0.5.1.md",
+        "![foo `see http://example.invalid/c here` bar]"
+        "(https://example.com/image.png)\n",
+    )
+    assert tool.check_tree(notes, allowlist=frozenset()) == []
+
+
+def test_an_autolink_text_child_is_not_a_second_destination() -> None:
+    """An autolink yields its href once; the inner text is not a second use."""
+    uses = tool.collect_link_uses("See <https://b.com/ä>.\n")
+    assert [(use.line, use.target) for use in uses] == [(1, "https://b.com/ä")]
 
 
 def test_bare_urls_are_found_in_link_text_and_skipped_in_code(notes: Path) -> None:
