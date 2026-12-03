@@ -419,16 +419,17 @@ made depends on whether the failure is definite:
   connected: the area is not armed, and the bypasses made for it are undone.
 - **The arm result is unknown** (a timeout, a dropped connection, or another error where the
   panel may have acted): the bypasses are **left in place**, because the area may be armed
-  and relying on them. The error, the notification and the event say the result is unknown
+  and relying on them. The error, the Repairs issue and the event say the result is unknown
   and list the bypassed zones. Check the area on the panel; if it is not armed, clear the
   bypasses with [`elke27.zone_bypass`](#elke27zone_bypass) and `bypass: false`.
 
 The rollback sends one un-bypass per zone, in reverse order, and never retries it. This
 matters because the panel only clears bypasses when an **armed** area is disarmed;
 disarming an area that never armed leaves them in place. If an un-bypass fails, the error,
-the notification and the event name those zones as still bypassed
+the Repairs issue and the event name those zones as still bypassed
 (`still_bypassed_zone_ids`). Clear them with `elke27.zone_bypass` and `bypass: false`.
-Zones are named with their number, for example *Perimeter (zone 16)*.
+Zones are named with their name and number, for example *Front door (16)*, or just the
+number if the zone has no name.
 
 Calls for the **same area** run one at a time: a second call waits until the first has
 finished bypassing, arming and any rollback. Before acting, each call asks the panel for
@@ -438,7 +439,7 @@ mode), the call does nothing and succeeds: no bypass, no arm, no rollback. Zones
 already bypassed are skipped, and only zones bypassed by this call are ever rolled back. If
 the panel refuses a bypass or the arm because the area is already armed (error 11028), the
 area status is read again: if it is armed, the call succeeds as a no-op (logged, no error,
-notification or event); otherwise the result is reported as unknown. Nothing is rolled back
+Repairs issue or event); otherwise the result is reported as unknown. Nothing is rolled back
 in either case. Arm away, arm home, arm custom bypass and `elke27.zone_bypass` (for zones with a
 known area) share the same per-area lock, so a rollback can't race a manual change.
 
@@ -458,13 +459,16 @@ disarmed. Disarming an **armed** area clears its bypasses on the panel; if the a
 armed, the zones listed may still be bypassed, so clear any that are with
 `elke27.zone_bypass` and `bypass: false`. Nothing is retried.
 
-In each case Home Assistant raises an error, creates a persistent notification for that
-area, and fires an [`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event)
-event, so you can alert yourself. If you want to retry, do it in your automation.
+In each case Home Assistant raises an error, creates a Repairs issue for that area, and
+fires an [`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) event, so you
+can alert yourself. The issue goes away when the panel reports the leftover bypasses as
+no longer bypassed, or when the area is later armed as requested. A cancelled call that
+left no leftover bypasses does not raise an issue. If you want to retry, do it in your
+automation.
 
 **Several targets.** Each area is handled on its own, in entity ID order. A failure in one
 area doesn't stop the others, and areas armed earlier in the same call **stay armed**. Each
-failed area gets its own notification and event. The action reports an error if any area
+failed area gets its own Repairs issue and event. The action reports an error if any area
 failed.
 
 Use the standard `alarm_control_panel.alarm_arm_away` / `alarm_arm_home` actions when you
@@ -757,9 +761,11 @@ example, wait until the area is `ready` and call the action again.
 **Rollback runs once.** When `elke27.alarm_arm_automatic` undoes its bypasses, each un-bypass
 is sent once and never retried.
 
-A failed `elke27.alarm_arm_automatic` also creates a persistent notification and fires the
+A failed `elke27.alarm_arm_automatic` also creates a Repairs issue and fires the
 [`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) event, which you can use
-to retry (see [the example](#retry-automatic-arming-after-a-failure)).
+to retry (see [the example](#retry-automatic-arming-after-a-failure)). The issue clears
+when leftover bypasses are reported as no longer bypassed, or when the area is later
+armed as requested.
 
 ---
 

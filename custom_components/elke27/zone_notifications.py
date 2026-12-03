@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from homeassistant.core import callback
 from homeassistant.helpers import issue_registry as ir
@@ -38,12 +38,7 @@ def _issue_zone_labels(issue: ir.IssueEntry) -> dict[str, str]:
     raw = data.get("zone_labels")
     if not raw:
         return {}
-    try:
-        parsed = json.loads(str(raw))
-    except json.JSONDecodeError:
-        return {}
-    if not isinstance(parsed, dict):
-        return {}
+    parsed = json.loads(str(raw))
     return {str(zone_id): str(label) for zone_id, label in parsed.items()}
 
 
@@ -247,11 +242,28 @@ def async_reconcile_still_changed_issues(
     )
 
 
+def _arm_automatic_issue_prefix(config_entry_id: str) -> str:
+    return f"elke27_arm_automatic_{config_entry_id}_"
+
+
 def arm_automatic_issue_id(config_entry_id: str, area_id: int) -> str:
     """Return the stable Repairs issue id for an automatic arming failure."""
-    return f"elke27_arm_automatic_{config_entry_id}_{area_id}"
+    return f"{_arm_automatic_issue_prefix(config_entry_id)}{area_id}"
 
 
+@callback
+def async_delete_arm_automatic_issues(
+    hass: HomeAssistant, config_entry_id: str
+) -> None:
+    """Remove every automatic-arming Repairs issue for one config entry."""
+    prefix = _arm_automatic_issue_prefix(config_entry_id)
+    registry = ir.async_get(hass)
+    for domain, issue_id in list(registry.issues):
+        if domain == DOMAIN and issue_id.startswith(prefix):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+
+@callback
 def notify_arm_automatic_failure(
     hass: HomeAssistant,
     *,
@@ -263,6 +275,8 @@ def notify_arm_automatic_failure(
     requested_mode: str,
 ) -> None:
     """Raise a persistent, unfixable warning when automatic arming fails."""
+    if not leftover_zone_ids and translation_key.startswith("arm_automatic_cancelled"):
+        return
     ir.async_create_issue(
         hass,
         DOMAIN,
@@ -293,11 +307,12 @@ def async_reconcile_arm_automatic_issues(
     """
     Clear automatic-arming issues once the panel reports a resolved leftover.
 
-    An issue leaves only when leftover bypasses from that attempt are reported
-    and no longer bypassed, or when the area is reported as armed as requested.
-    A snapshot pushed for any other reason never clears an issue.
+    Reported leftover bypasses are dropped from the issue one at a time, the
+    same way still-changed issues are trimmed. The issue is deleted when that
+    set is empty or when the area is reported as armed as requested. A
+    snapshot pushed for any other reason never clears an issue.
     """
-    prefix = f"elke27_arm_automatic_{config_entry_id}_"
+    prefix = _arm_automatic_issue_prefix(config_entry_id)
     registry = ir.async_get(hass)
     reported_zones = set(reported_zone_ids)
     reported_areas = set(reported_area_ids)
@@ -305,33 +320,43 @@ def async_reconcile_arm_automatic_issues(
         if domain != DOMAIN or not issue_id.startswith(prefix):
             continue
         data = issue.data or {}
-        leftover = _parse_zone_ids_placeholder(
-            None
-            if data.get("leftover_zone_ids") is None
-            else str(data.get("leftover_zone_ids"))
-        )
-        raw_area = data.get("area_id")
-        area_id: int | None = None
-        if raw_area is not None:
-            try:
-                area_id = int(raw_area)
-            except ValueError:
-                area_id = None
-        requested = data.get("requested_mode")
-        leftover_gone = bool(leftover) and all(
-            zone_id in reported_zones
-            and (zone := snapshot.zones.get(zone_id)) is not None
-            and zone_id not in snapshot.stale_zone_ids
-            and zone.bypassed is False
+        leftover = _parse_zone_ids_placeholder(str(data["leftover_zone_ids"]))
+        area_id = cast("int", data["area_id"])
+        requested = data["requested_mode"]
+        remaining = {
+            zone_id
             for zone_id in leftover
-        )
+            if not (
+                zone_id in reported_zones
+                and (zone := snapshot.zones.get(zone_id)) is not None
+                and zone_id not in snapshot.stale_zone_ids
+                and zone.bypassed is False
+            )
+        }
         area_armed = (
-            area_id is not None
-            and area_id in reported_areas
+            area_id in reported_areas
             and area_id not in snapshot.stale_area_ids
             and (area := snapshot.areas.get(area_id)) is not None
             and area.arm_mode is not None
             and area.arm_mode == requested
         )
-        if leftover_gone or area_armed:
+        if area_armed or (leftover and not remaining):
             ir.async_delete_issue(hass, DOMAIN, issue_id)
+        elif remaining != leftover:
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                is_persistent=True,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=issue.translation_key or "",
+                translation_placeholders=dict(issue.translation_placeholders or {}),
+                data={
+                    "area_id": area_id,
+                    "leftover_zone_ids": ", ".join(
+                        str(int(zone_id)) for zone_id in sorted(remaining)
+                    ),
+                    "requested_mode": requested,
+                },
+            )

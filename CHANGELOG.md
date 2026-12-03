@@ -23,8 +23,11 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   when the zone has no name. Wording is singular or plural to match the number of zones.
   Confusing "un-bypassed" phrasing is gone. If a zone isn't on the panel, the message names
   the zone instead of the entity ID. Automatic arming failures, including the rollback
-  summary, are now shown as translated Repairs issues instead of persistent notifications
-  ([#215](https://github.com/mitchmitchell/HACS-Elk-E27/issues/215)).
+  summary, are now shown as translated Repairs issues instead of persistent notifications.
+  An issue clears when leftover bypasses are reported as no longer bypassed (including one
+  at a time) or when the area is later armed as requested, and is removed if you delete the
+  integration entry. A cancelled call that left no leftover bypasses does not raise an
+  issue ([#215](https://github.com/mitchmitchell/HACS-Elk-E27/issues/215)).
 
 ## [0.5.0] - 2026-12-03
 

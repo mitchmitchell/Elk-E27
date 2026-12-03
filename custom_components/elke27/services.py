@@ -577,12 +577,18 @@ def _async_report_arm_automatic_failure(
             pin_required=pin_required,
         )
         leftover = still_bypassed_zones
-    translation_key = err.translation_key or ""
-    placeholders = dict(err.translation_placeholders or {})
-    if translation_key.startswith("pin_required"):
+    source_key = err.translation_key
+    if (
+        pin_required
+        and source_key is not None
+        and source_key.startswith("pin_required")
+    ):
         translation_key, placeholders = arm_automatic_pin_required_issue(
             area_id, snapshot, entity_name=entity_name
         )
+    else:
+        translation_key = source_key or ""
+        placeholders = dict(err.translation_placeholders or {})
     leftover_ids = [item.zone_id for item in leftover]
     notify_arm_automatic_failure(
         hass,

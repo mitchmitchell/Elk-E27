@@ -46,11 +46,9 @@ def _count_suffix(*groups: Sequence[ZoneState]) -> str:
 def _arm_key(
     base: str,
     area: AreaPhrase,
-    zone: ZonePhrase | None = None,
     *lists: Sequence[ZoneState],
 ) -> str:
     """Build a catalog key from area name presence and list lengths."""
-    del zone
     key = f"{base}_{'named' if area.named else 'unnamed'}"
     if lists:
         key = f"{key}{_count_suffix(*lists)}"
@@ -108,7 +106,6 @@ def arm_automatic_not_armed_error(
                 key = _arm_key(
                     "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback",
                     area,
-                    None,
                     cleared_zones,
                     still_zones,
                 )
@@ -121,7 +118,6 @@ def arm_automatic_not_armed_error(
                 key = _arm_key(
                     "arm_automatic_not_armed_pin_required_still_bypassed",
                     area,
-                    None,
                     still_zones,
                 )
                 ph = {**placeholders, "still_bypassed_zones": still}
@@ -130,7 +126,6 @@ def arm_automatic_not_armed_error(
             key = _arm_key(
                 "arm_automatic_not_armed_pin_required_rolled_back",
                 area,
-                None,
                 cleared_zones,
             )
             return _translated_validation_error(
@@ -144,7 +139,6 @@ def arm_automatic_not_armed_error(
             key = _arm_key(
                 "arm_automatic_not_armed_disconnected_partial_rollback",
                 area,
-                None,
                 cleared_zones,
                 still_zones,
             )
@@ -157,7 +151,6 @@ def arm_automatic_not_armed_error(
             key = _arm_key(
                 "arm_automatic_not_armed_disconnected_still_bypassed",
                 area,
-                None,
                 still_zones,
             )
             ph = {**placeholders, "still_bypassed_zones": still}
@@ -165,12 +158,11 @@ def arm_automatic_not_armed_error(
             key = _arm_key(
                 "arm_automatic_not_armed_disconnected_rolled_back",
                 area,
-                None,
                 cleared_zones,
             )
             ph = {**placeholders, "restored_zones": cleared}
         else:
-            key = _arm_key("arm_automatic_not_armed_disconnected", area, None)
+            key = _arm_key("arm_automatic_not_armed_disconnected", area)
             ph = placeholders
         return _translated_error(key, ph)
 
@@ -179,7 +171,6 @@ def arm_automatic_not_armed_error(
             key = _arm_key(
                 "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback",
                 area,
-                zone_phrase,
                 cleared_zones,
                 still_zones,
             )
@@ -193,7 +184,6 @@ def arm_automatic_not_armed_error(
             key = _arm_key(
                 "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed",
                 area,
-                zone_phrase,
                 still_zones,
             )
             ph = {
@@ -205,7 +195,6 @@ def arm_automatic_not_armed_error(
             key = _arm_key(
                 "arm_automatic_not_armed_bypass_unconfirmed_rolled_back",
                 area,
-                zone_phrase,
                 cleared_zones,
             )
             ph = {
@@ -214,9 +203,7 @@ def arm_automatic_not_armed_error(
                 "restored_zones": cleared,
             }
         else:
-            key = _arm_key(
-                "arm_automatic_not_armed_bypass_unconfirmed", area, zone_phrase
-            )
+            key = _arm_key("arm_automatic_not_armed_bypass_unconfirmed", area)
             ph = {**placeholders, **_zone_placeholders(zone_phrase)}
         return _translated_error(key, ph)
 
@@ -225,7 +212,6 @@ def arm_automatic_not_armed_error(
             key = _arm_key(
                 "arm_automatic_not_armed_zone_partial_rollback",
                 area,
-                zone_phrase,
                 cleared_zones,
                 still_zones,
             )
@@ -239,7 +225,6 @@ def arm_automatic_not_armed_error(
             key = _arm_key(
                 "arm_automatic_not_armed_zone_still_bypassed",
                 area,
-                zone_phrase,
                 still_zones,
             )
             ph = {
@@ -251,7 +236,6 @@ def arm_automatic_not_armed_error(
             key = _arm_key(
                 "arm_automatic_not_armed_zone_rolled_back",
                 area,
-                zone_phrase,
                 cleared_zones,
             )
             ph = {
@@ -260,7 +244,7 @@ def arm_automatic_not_armed_error(
                 "restored_zones": cleared,
             }
         else:
-            key = _arm_key("arm_automatic_not_armed_zone", area, zone_phrase)
+            key = _arm_key("arm_automatic_not_armed_zone", area)
             ph = {**placeholders, **_zone_placeholders(zone_phrase)}
         return _translated_error(key, ph)
 
@@ -268,7 +252,6 @@ def arm_automatic_not_armed_error(
         key = _arm_key(
             "arm_automatic_not_armed_refused_partial_rollback",
             area,
-            None,
             cleared_zones,
             still_zones,
         )
@@ -280,17 +263,17 @@ def arm_automatic_not_armed_error(
         return _translated_error(key, ph)
     if still:
         key = _arm_key(
-            "arm_automatic_not_armed_refused_still_bypassed", area, None, still_zones
+            "arm_automatic_not_armed_refused_still_bypassed", area, still_zones
         )
         ph = {**placeholders, "still_bypassed_zones": still}
         return _translated_error(key, ph)
     if cleared:
         key = _arm_key(
-            "arm_automatic_not_armed_refused_rolled_back", area, None, cleared_zones
+            "arm_automatic_not_armed_refused_rolled_back", area, cleared_zones
         )
         ph = {**placeholders, "restored_zones": cleared}
         return _translated_error(key, ph)
-    key = _arm_key("arm_automatic_not_armed_refused", area, None)
+    key = _arm_key("arm_automatic_not_armed_refused", area)
     return _translated_error(key, placeholders)
 
 
@@ -305,15 +288,13 @@ def arm_automatic_uncertain_error(
     area = area_automatic_phrase(area_id, snapshot, entity_name=entity_name)
     placeholders = _area_placeholders(area)
     if bypassed_zones:
-        key = _arm_key(
-            "arm_automatic_uncertain_with_bypasses", area, None, bypassed_zones
-        )
+        key = _arm_key("arm_automatic_uncertain_with_bypasses", area, bypassed_zones)
         placeholders = {
             **placeholders,
             "still_bypassed_zones": zone_display_list(list(bypassed_zones)),
         }
         return _translated_error(key, placeholders)
-    key = _arm_key("arm_automatic_uncertain", area, None)
+    key = _arm_key("arm_automatic_uncertain", area)
     return _translated_error(key, placeholders)
 
 
@@ -329,16 +310,16 @@ def arm_automatic_cancelled_error(
     area = area_automatic_phrase(area_id, snapshot, entity_name=entity_name)
     placeholders = _area_placeholders(area)
     if not bypassed_zones:
-        key = _arm_key("arm_automatic_cancelled", area, None)
+        key = _arm_key("arm_automatic_cancelled", area)
         return _translated_error(key, placeholders)
     placeholders = {
         **placeholders,
         "still_bypassed_zones": zone_display_list(list(bypassed_zones)),
     }
     if arm_sent:
-        key = _arm_key("arm_automatic_cancelled_arm_sent", area, None, bypassed_zones)
+        key = _arm_key("arm_automatic_cancelled_arm_sent", area, bypassed_zones)
         return _translated_error(key, placeholders)
-    key = _arm_key("arm_automatic_cancelled_bypasses", area, None, bypassed_zones)
+    key = _arm_key("arm_automatic_cancelled_bypasses", area, bypassed_zones)
     return _translated_error(key, placeholders)
 
 

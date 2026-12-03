@@ -31,6 +31,10 @@ from custom_components.elke27.const import (
     ISSUE_RECONNECT_FAILED,
     RECONNECT_NON_TRANSPORT_ISSUE_THRESHOLD,
 )
+from custom_components.elke27.zone_notifications import (
+    arm_automatic_issue_id,
+    notify_arm_automatic_failure,
+)
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -663,6 +667,40 @@ async def test_remove_entry_clears_reconnect_repair_issue(
     await async_remove_entry(hass, mock_config_entry)
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+async def test_remove_entry_clears_arm_automatic_repair_issues(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """Removing an entry deletes automatic-arming Repairs issues for that entry."""
+    mock_config_entry.add_to_hass(hass)
+    issue_id = arm_automatic_issue_id(mock_config_entry.entry_id, 1)
+    notify_arm_automatic_failure(
+        hass,
+        config_entry_id=mock_config_entry.entry_id,
+        area_id=1,
+        translation_key="arm_automatic_not_armed_disconnected_named",
+        translation_placeholders={"area_name": "House", "area_number": "1"},
+        leftover_zone_ids=[16],
+        requested_mode=ArmMode.ARMED_AWAY.value,
+    )
+    other_id = arm_automatic_issue_id("other-entry", 1)
+    notify_arm_automatic_failure(
+        hass,
+        config_entry_id="other-entry",
+        area_id=1,
+        translation_key="arm_automatic_not_armed_disconnected_named",
+        translation_placeholders={"area_name": "Shop", "area_number": "1"},
+        leftover_zone_ids=[16],
+        requested_mode=ArmMode.ARMED_AWAY.value,
+    )
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
+    assert issue_registry.async_get_issue(DOMAIN, other_id) is not None
+    await async_remove_entry(hass, mock_config_entry)
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+    assert issue_registry.async_get_issue(DOMAIN, other_id) is not None
 
 
 @pytest.mark.parametrize(

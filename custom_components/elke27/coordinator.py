@@ -1570,6 +1570,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             reported_areas,
         )
 
+    @callback
     def note_arm_automatic_issue(
         self, area_id: int, leftover_zone_ids: Sequence[int]
     ) -> None:
