@@ -934,6 +934,14 @@
       "description": "Home Assistant could not reconnect to {name}. Check that the panel is powered and reachable on the network. The integration will keep retrying.",
       "title": "Panel connection keeps failing"
     },
+    "zones_still_bypassed": {
+      "title": "Elk E27 zones are still bypassed",
+      "description": "After a failed Bypass zone action these zones are still bypassed or could not be confirmed as restored: {zone_ids}. Check them in Home Assistant or on the panel, or clear them with the Bypass zone action."
+    },
+    "zones_still_unbypassed": {
+      "title": "Elk E27 zones are no longer bypassed",
+      "description": "After a failed Bypass zone action these zones are no longer bypassed or could not be confirmed as restored: {zone_ids}. Check them in Home Assistant or on the panel, or bypass them again with the Bypass zone action."
+    },
     "zones_still_bypassed_one": {
       "title": "Elk E27 zone is still bypassed",
       "description": "After a failed Bypass zone action this zone is still bypassed or could not be confirmed as restored: {zones}. Check it in Home Assistant or on the panel, or clear it with the Bypass zone action."

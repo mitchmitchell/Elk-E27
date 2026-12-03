@@ -370,3 +370,12 @@ def test_cancelled_automatic_arming_with_no_leftover_does_not_create_an_issue(
     )
     issue_id = arm_automatic_issue_id(entry_id, 1)
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+
+
+def test_legacy_still_changed_catalog_keys_remain_for_open_0_5_0_issues() -> None:
+    """Unsuffixed 0.5.0 still-changed keys stay so an open issue still translates."""
+    for key in ("zones_still_bypassed", "zones_still_unbypassed"):
+        assert key in STRINGS["issues"]
+        assert key in EN["issues"]
+        assert STRINGS["issues"][key] == EN["issues"][key]
+        assert "{zone_ids}" in STRINGS["issues"][key]["description"]
