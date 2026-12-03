@@ -554,6 +554,67 @@ def test_text_after_a_line_break_is_on_its_own_line(notes: Path) -> None:
     ]
 
 
+def test_bare_urls_in_image_alt_are_checked(notes: Path) -> None:
+    """A bare URL written as image alt text is checked."""
+    _write(
+        notes,
+        "v0.5.1.md",
+        "![http://example.invalid/alt](https://example.com/ok)\n",
+    )
+    assert tool.check_tree(notes, allowlist=frozenset()) == [
+        (
+            "docs/release-notes/v0.5.1.md:1: 'http://example.invalid/alt' "
+            "is not an absolute https:// URL"
+        )
+    ]
+
+
+def test_bare_url_inside_strikethrough_is_checked(notes: Path) -> None:
+    """A bare URL inside strikethrough is still a destination, as on GitHub."""
+    _write(notes, "v0.5.1.md", "~~http://example.invalid/s~~\n")
+    assert tool.check_tree(notes, allowlist=frozenset()) == [
+        (
+            "docs/release-notes/v0.5.1.md:1: 'http://example.invalid/s' "
+            "is not an absolute https:// URL"
+        )
+    ]
+
+
+def test_a_bare_url_in_a_link_label_keeps_its_source_line(notes: Path) -> None:
+    """A bare URL after a multi-line code span in a link label is on its own line."""
+    _write(
+        notes,
+        "v0.5.1.md",
+        "[`a\nb` http://y.example/z](https://example.com/ok)\n",
+    )
+    assert tool.check_tree(notes, allowlist=frozenset()) == [
+        (
+            "docs/release-notes/v0.5.1.md:2: 'http://y.example/z' "
+            "is not an absolute https:// URL"
+        )
+    ]
+
+
+def test_a_decoded_entity_newline_does_not_shift_a_bare_url(notes: Path) -> None:
+    """A &#10; entity is not a source line break for a later bare URL."""
+    _write(notes, "v0.5.1.md", "a &#10; http://x.example/y\n")
+    assert tool.check_tree(notes, allowlist=frozenset()) == [
+        (
+            "docs/release-notes/v0.5.1.md:1: 'http://x.example/y' "
+            "is not an absolute https:// URL"
+        )
+    ]
+
+
+def test_inline_rules_are_wrapped_through_the_public_ruler_api() -> None:
+    """The wrap walks public ruler names, not the private __rules__ list."""
+    source = SCRIPT.read_text(encoding="utf-8")
+    assert "__rules__" not in source
+    assert "get_active_rules" in source
+    assert "get_all_rules" in source
+    assert "getRules" in source
+
+
 def test_bare_urls_are_found_in_link_text_and_skipped_in_code(notes: Path) -> None:
     """A bare URL written as link text is checked; one in a code span is not."""
     _write(

@@ -76,12 +76,39 @@ def _record_source_span(
         start, before = state.pos, len(state.tokens)
         matched = rule(state, silent)
         if matched and not silent:
-            for token in state.tokens[before:]:
+            added = state.tokens[before:]
+            if any("start" in token.meta for token in added):
+                added = []
+            for token in added:
                 token.meta.setdefault("start", start)
                 token.meta.setdefault("end", state.pos)
         return matched
 
+    recorded.records_source_span = True
     return recorded
+
+
+def _wrap_inline_rules(parser: MarkdownIt) -> None:
+    """Wrap every active inline rule, using only the public ruler API."""
+    ruler = parser.inline.ruler
+    names = ruler.get_active_rules()
+    functions = ruler.getRules("")
+    known = ruler.get_all_rules()
+    if (
+        len(names) != len(functions)
+        or not names
+        or set(names) != set(known) & set(names)
+    ):
+        msg = "markdown-it inline rules changed shape"
+        raise RuntimeError(msg)
+    for name, fn in zip(names, functions, strict=True):
+        ruler.at(name, _record_source_span(fn))
+    wrapped = ruler.getRules("")
+    if len(wrapped) != len(names) or not all(
+        getattr(fn, "records_source_span", False) for fn in wrapped
+    ):
+        msg = "every active inline rule must record its source span"
+        raise RuntimeError(msg)
 
 
 @cache
@@ -97,8 +124,7 @@ def _parser() -> MarkdownIt:
     parser.validateLink = lambda _url: True
     parser.normalizeLink = lambda url: url
     parser.normalizeLinkText = lambda url: url
-    for rule in list(parser.inline.ruler.__rules__):
-        parser.inline.ruler.at(rule.name, _record_source_span(rule.fn))
+    _wrap_inline_rules(parser)
     return parser
 
 
@@ -128,7 +154,10 @@ def _inline_uses(token: Token) -> Iterator[LinkUse]:
             yield LinkUse(line, str(child.attrGet("src")))
         if child.type in {"text", "html_inline", "image"}:
             for offset, url in _bare_urls(child.content):
-                yield LinkUse(line + child.content.count("\n", 0, offset), url)
+                at = line
+                if child.type == "html_inline":
+                    at += child.content.count("\n", 0, offset)
+                yield LinkUse(at, url)
         position = child.meta.get("end", position)
 
 
