@@ -32,6 +32,7 @@ from .arm_automatic_errors import (
     zone_bypass_failed_pin_required,
     zone_bypass_service_failed_error,
     zone_bypass_unacknowledged_failed_error,
+    zone_bypass_unconfirmed_error,
 )
 from .arming import (
     PIN_REQUIRED_REASON,
@@ -42,19 +43,23 @@ from .arming import (
     validated_pin,
     zone_bypass_label,
 )
+from .bypass_undo import (
+    ZoneBypassOutcome,
+    ZoneBypassTarget,
+    async_complete_despite_cancel,
+    async_undo_zone_bypass,
+)
 from .const import DOMAIN
 from .errors import (
     ZONE_BYPASS_PIN_ACTION,
     arm_mode_not_supported_validation,
     code_rejected_error,
     homeassistant_error,
+    is_outcome_unknown_failure,
     pin_required_error,
     service_validation_error,
 )
-from .zone_notifications import (
-    async_clear_restored_zones_from_still_changed_issue,
-    notify_still_changed_zones_by_panel,
-)
+from .zone_notifications import async_clear_zones_from_still_changed_issues
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Sequence
@@ -665,7 +670,6 @@ def _entity_runtime_data(
     )
 
 
-type _ZoneBypassTarget = tuple[ZoneState, Elke27RuntimeData, str, str]
 type _AreaLockSpec = tuple[str, Elke27DataUpdateCoordinator, int]
 
 
@@ -685,92 +689,79 @@ async def _async_area_arm_locks(
         yield
 
 
-async def _async_rollback_zone_bypass_changed(
-    changed: Sequence[_ZoneBypassTarget],
-    code: str,
-    *,
-    bypass: bool,
-) -> tuple[list[ZoneState], dict[str, list[ZoneState]]]:
-    """Undo bypass changes on each panel that was touched."""
-    rolled_back: list[ZoneState] = []
-    still_by_entry: dict[str, list[ZoneState]] = {}
-    by_entry: dict[str, list[ZoneState]] = {}
-    coordinator_for_entry: dict[str, Elke27DataUpdateCoordinator] = {}
-    for zone, runtime_data, entry_id, _entity_id in changed:
-        by_entry.setdefault(entry_id, []).append(zone)
-        coordinator_for_entry[entry_id] = runtime_data.coordinator
-    for entry_id, zones in by_entry.items():
-        coordinator = coordinator_for_entry[entry_id]
-        rb, st = await coordinator.async_rollback_bypasses(
-            tuple(zones), code, bypassed=not bypass
-        )
-        rolled_back.extend(rb)
-        if st:
-            still_by_entry[entry_id] = list(st)
-    return rolled_back, still_by_entry
-
-
-def _notify_still_changed_after_rollback(
-    hass: HomeAssistant,
-    *,
-    still_by_entry: dict[str, list[ZoneState]],
-    bypass: bool,
-) -> None:
-    notify_still_changed_zones_by_panel(
-        hass,
-        zones_by_config_entry=still_by_entry,
-        bypass=bypass,
-    )
-
-
 async def _async_raise_zone_bypass_failure(
     hass: HomeAssistant,
     zone: ZoneState,
     *,
     reason: str = "",
-    changed: Sequence[_ZoneBypassTarget],
+    pending: list[ZoneBypassTarget],
     code: str,
     bypass: bool,
     cause: HomeAssistantError | Elke27PinRequiredError | None,
 ) -> NoReturn:
-    """Roll back this call's changes, then raise the service failure."""
-    rolled_back: list[ZoneState] = []
-    still_by_entry: dict[str, list[ZoneState]] = {}
-    if changed:
-        rolled_back, still_by_entry = await _async_rollback_zone_bypass_changed(
-            changed, code, bypass=bypass
+    """
+    Undo every pending zone, then raise the service failure.
+
+    ``pending`` holds the zones whose write was acknowledged and those whose
+    outcome is unknown. It is emptied before the undo starts, so a zone is never
+    undone twice. The undo, the panel read and the Repairs issue are the same on
+    every exit; only the error raised differs.
+    """
+    undo = tuple(pending)
+    pending.clear()
+    outcome = ZoneBypassOutcome()
+    if undo:
+        outcome = await async_complete_despite_cancel(
+            hass, async_undo_zone_bypass(undo, code, bypass=bypass)
         )
-    still = [zone for zones in still_by_entry.values() for zone in zones]
     rejected = code_rejected_error(cause) if cause is not None else None
-    if still:
-        _LOGGER.warning(
-            "Zone bypass failed; zones still changed after rollback: %s",
-            ", ".join(str(item.zone_id) for item in still),
-        )
     if rejected is not None:
-        if still_by_entry:
-            _notify_still_changed_after_rollback(
-                hass, still_by_entry=still_by_entry, bypass=bypass
-            )
         raise rejected
     if cause is None:
-        if changed:
-            raise zone_bypass_unacknowledged_failed_error(
-                zone, rolled_back, still, bypass=bypass
+        if undo:
+            raise _zone_bypass_failure_error(
+                zone,
+                str(
+                    homeassistant_error(translation_key="zone_bypass_not_acknowledged")
+                ),
+                outcome,
+                bypass=bypass,
+                acknowledged=False,
             )
         raise homeassistant_error(translation_key="zone_bypass_not_acknowledged")
     if isinstance(cause, Elke27PinRequiredError):
-        if still_by_entry:
-            _notify_still_changed_after_rollback(
-                hass, still_by_entry=still_by_entry, bypass=bypass
-            )
         raise pin_required_error(ZONE_BYPASS_PIN_ACTION) from cause
-    if changed:
-        err = zone_bypass_service_failed_error(
-            zone, reason, rolled_back, still, bypass=bypass
-        )
-        raise err from cause
+    if undo:
+        raise _zone_bypass_failure_error(
+            zone, reason, outcome, bypass=bypass, acknowledged=True
+        ) from cause
     raise cause
+
+
+def _zone_bypass_failure_error(
+    zone: ZoneState,
+    reason: str,
+    outcome: ZoneBypassOutcome,
+    *,
+    bypass: bool,
+    acknowledged: bool,
+) -> HomeAssistantError:
+    if outcome.unconfirmed:
+        return zone_bypass_unconfirmed_error(
+            zone,
+            reason,
+            outcome.restored,
+            outcome.still_changed,
+            outcome.unconfirmed,
+            bypass=bypass,
+        )
+    if acknowledged:
+        return zone_bypass_service_failed_error(
+            zone, reason, outcome.restored, outcome.still_changed, bypass=bypass
+        )
+    return zone_bypass_unacknowledged_failed_error(
+        zone, outcome.restored, outcome.still_changed, bypass=bypass
+    )
 
 
 def _zone_from_coordinator(
@@ -792,7 +783,7 @@ async def _async_handle_zone_bypass(hass: HomeAssistant, call: ServiceCall) -> N
     if not entity_ids:
         raise service_validation_error(translation_key="no_zone_target")
 
-    resolved: list[_ZoneBypassTarget] = []
+    resolved: list[ZoneBypassTarget] = []
     for entity_id in entity_ids:
         entity_entry, runtime_data, entry_id = _entity_runtime_data(
             hass, entity_id, Platform.BINARY_SENSOR
@@ -810,7 +801,7 @@ async def _async_handle_zone_bypass(hass: HomeAssistant, call: ServiceCall) -> N
         resolved.append((zone, runtime_data, entry_id, entity_id))
 
     seen: set[tuple[str, int]] = set()
-    targets: list[_ZoneBypassTarget] = []
+    targets: list[ZoneBypassTarget] = []
     for zone, runtime_data, entry_id, entity_id in resolved:
         key = (entry_id, zone.zone_id)
         if key in seen:
@@ -832,68 +823,113 @@ async def _async_handle_zone_bypass(hass: HomeAssistant, call: ServiceCall) -> N
         seen_locks.add(lock_key)
         lock_specs.append((entry_id, runtime_data.coordinator, zone.area_id))
 
-    changed: list[_ZoneBypassTarget] = []
+    pending: list[ZoneBypassTarget] = []
     restored_by_entry: dict[str, list[int]] = {}
     async with _async_area_arm_locks(lock_specs):
-        for cached_zone, runtime_data, entry_id, entity_id in targets:
-            coordinator = runtime_data.coordinator
-            zone = _zone_from_coordinator(coordinator, cached_zone.zone_id)
-            if zone is None:
-                gone = homeassistant_error(
-                    translation_key="zone_not_found",
-                    translation_placeholders={"entity_id": entity_id},
-                )
-                await _async_raise_zone_bypass_failure(
-                    hass,
-                    cached_zone,
-                    reason=str(gone),
-                    changed=changed,
-                    code=code,
-                    bypass=bypass,
-                    cause=gone,
-                )
-            if zone.bypassed is bypass:
-                restored_by_entry.setdefault(entry_id, []).append(zone.zone_id)
-                continue
-            try:
-                acknowledged = await coordinator.async_set_zone_bypass(
-                    zone.zone_id, bypassed=bypass, pin=code
-                )
-            except HomeAssistantError as err:
-                await _async_raise_zone_bypass_failure(
-                    hass,
-                    zone,
-                    reason=str(err),
-                    changed=changed,
-                    code=code,
-                    bypass=bypass,
-                    cause=err,
-                )
-            except Elke27PinRequiredError as err:
-                await _async_raise_zone_bypass_failure(
-                    hass,
-                    zone,
-                    changed=changed,
-                    code=code,
-                    bypass=bypass,
-                    cause=err,
-                )
-            if not acknowledged:
-                await _async_raise_zone_bypass_failure(
-                    hass,
-                    zone,
-                    changed=changed,
-                    code=code,
-                    bypass=bypass,
-                    cause=None,
-                )
-            changed.append((zone, runtime_data, entry_id, entity_id))
-            restored_by_entry.setdefault(entry_id, []).append(zone.zone_id)
+        try:
+            await _async_bypass_targets(
+                hass,
+                targets,
+                pending=pending,
+                restored_by_entry=restored_by_entry,
+                code=code,
+                bypass=bypass,
+            )
+        except BaseException:
+            undo = tuple(pending)
+            pending.clear()
+            if undo:
+                try:
+                    await async_complete_despite_cancel(
+                        hass, async_undo_zone_bypass(undo, code, bypass=bypass)
+                    )
+                except Exception as err:
+                    _LOGGER.warning(
+                        "Zone bypass undo failed for zones %s: %s",
+                        ", ".join(str(zone.zone_id) for zone, *_rest in undo),
+                        type(err).__name__,
+                        exc_info=True,
+                    )
+            raise
 
     for entry_id, zone_ids in restored_by_entry.items():
-        async_clear_restored_zones_from_still_changed_issue(
-            hass, entry_id, zone_ids, service_bypass=bypass
-        )
+        async_clear_zones_from_still_changed_issues(hass, entry_id, zone_ids)
+
+
+async def _async_bypass_targets(
+    hass: HomeAssistant,
+    targets: Sequence[ZoneBypassTarget],
+    *,
+    pending: list[ZoneBypassTarget],
+    restored_by_entry: dict[str, list[int]],
+    code: str,
+    bypass: bool,
+) -> None:
+    """
+    Write each target in order, recording every zone that may have changed.
+
+    A zone joins ``pending`` before its write is sent and leaves it only when
+    the write is known not to have changed the panel: the panel refused it, no
+    code was supplied, the command failed to authenticate or was never sent.
+    """
+    for cached_zone, runtime_data, entry_id, entity_id in targets:
+        coordinator = runtime_data.coordinator
+        zone = _zone_from_coordinator(coordinator, cached_zone.zone_id)
+        if zone is None:
+            gone = homeassistant_error(
+                translation_key="zone_not_found",
+                translation_placeholders={"entity_id": entity_id},
+            )
+            await _async_raise_zone_bypass_failure(
+                hass,
+                cached_zone,
+                reason=str(gone),
+                pending=pending,
+                code=code,
+                bypass=bypass,
+                cause=gone,
+            )
+        if zone.bypassed is bypass:
+            restored_by_entry.setdefault(entry_id, []).append(zone.zone_id)
+            continue
+        pending.append((zone, runtime_data, entry_id, entity_id))
+        try:
+            acknowledged = await coordinator.async_set_zone_bypass(
+                zone.zone_id, bypassed=bypass, pin=code
+            )
+        except HomeAssistantError as err:
+            if not is_outcome_unknown_failure(err):
+                pending.pop()
+            await _async_raise_zone_bypass_failure(
+                hass,
+                zone,
+                reason=str(err),
+                pending=pending,
+                code=code,
+                bypass=bypass,
+                cause=err,
+            )
+        except Elke27PinRequiredError as err:
+            pending.pop()
+            await _async_raise_zone_bypass_failure(
+                hass,
+                zone,
+                pending=pending,
+                code=code,
+                bypass=bypass,
+                cause=err,
+            )
+        if not acknowledged:
+            pending.pop()
+            await _async_raise_zone_bypass_failure(
+                hass,
+                zone,
+                pending=pending,
+                code=code,
+                bypass=bypass,
+                cause=None,
+            )
+        restored_by_entry.setdefault(entry_id, []).append(zone.zone_id)
 
 
 def _service_mode_to_arm_mode(mode_name: str) -> ArmMode:

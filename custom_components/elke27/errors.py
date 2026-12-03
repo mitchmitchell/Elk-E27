@@ -183,6 +183,23 @@ def is_timeout_error(err: BaseException) -> bool:
     return isinstance(err, (Elke27TimeoutError, E27Timeout, TimeoutError))
 
 
+def is_outcome_unknown_failure(err: BaseException | None) -> bool:
+    """
+    Return True when a failed write may still have reached the panel.
+
+    A timeout or a lost connection says nothing about whether the panel
+    applied the command. The error or any cause in its chain counts; an error
+    that carries a panel error code is a refusal and never does.
+    """
+    if panel_error_code(err) is not None:
+        return False
+    while err is not None:
+        if is_timeout_error(err) or is_connection_error(err):
+            return True
+        err = err.__cause__
+    return False
+
+
 def is_connection_error(err: BaseException) -> bool:
     """Return True for any elke27 transport/session failure."""
     if is_timeout_error(err):

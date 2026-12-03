@@ -326,6 +326,48 @@ def zone_bypass_failed_pin_required(err: ZoneBypassFailedError) -> bool:
     return err.pin_required or err.reason == PIN_REQUIRED_REASON
 
 
+_UNCONFIRMED_KEYS = {
+    (False, False, True): "zone_bypass_failed_unconfirmed",
+    (True, False, True): "zone_bypass_failed_restored_unconfirmed",
+    (False, True, True): "zone_bypass_failed_still_bypassed_unconfirmed",
+    (True, True, True): "zone_bypass_failed_restored_still_bypassed_unconfirmed",
+    (False, False, False): "zone_bypass_failed_unconfirmed",
+    (True, False, False): "zone_bypass_failed_restored_unconfirmed",
+    (False, True, False): "zone_bypass_failed_still_unbypassed_unconfirmed",
+    (True, True, False): "zone_bypass_failed_restored_still_unbypassed_unconfirmed",
+}
+
+
+def zone_bypass_unconfirmed_error(
+    zone: ZoneState,
+    reason: str,
+    rolled_back_zones: Sequence[ZoneState],
+    still_changed_zones: Sequence[ZoneState],
+    unconfirmed_zones: Sequence[ZoneState],
+    *,
+    bypass: bool,
+) -> HomeAssistantError:
+    """Return the translated error when some zones could not be read back."""
+    placeholders = {
+        "zone": zone_bypass_label(zone),
+        "reason": reason,
+        "unconfirmed_zone_numbers": zone_number_list(list(unconfirmed_zones)),
+    }
+    if rolled_back_zones:
+        placeholders["rolled_back_zone_numbers"] = zone_number_list(
+            list(rolled_back_zones)
+        )
+    if still_changed_zones:
+        still_ph_key = (
+            "still_bypassed_zone_numbers" if bypass else "still_unbypassed_zone_numbers"
+        )
+        placeholders[still_ph_key] = zone_number_list(list(still_changed_zones))
+    key = _UNCONFIRMED_KEYS[
+        (bool(rolled_back_zones), bool(still_changed_zones), bypass)
+    ]
+    return _translated_error(key, placeholders)
+
+
 def zone_bypass_service_failed_error(
     zone: ZoneState,
     reason: str,

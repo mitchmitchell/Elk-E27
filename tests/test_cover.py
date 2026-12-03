@@ -169,6 +169,23 @@ async def test_outcome_unknown_not_retried(
     mock_client.client.async_refresh_barrier.assert_awaited_once_with(1)
 
 
+@pytest.mark.parametrize("failure", ["Elke27DisconnectedError", "Elke27TimeoutError"])
+async def test_barrier_failure_that_is_not_an_unknown_outcome_keeps_its_own_error(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    failure: str,
+) -> None:
+    """Only an explicit unknown-outcome error reports barrier_outcome_unknown."""
+    errors: Any = pytest.importorskip("elke27_lib.errors")
+    await _load(hass, mock_config_entry, mock_client, _barrier(1, "OPEN"))
+    mock_client.client.async_set_barrier.side_effect = getattr(errors, failure)()
+    with pytest.raises(HomeAssistantError) as ctx:
+        await _call(hass, SERVICE_CLOSE_COVER)
+    assert ctx.value.translation_key != "barrier_outcome_unknown"
+    mock_client.client.async_refresh_barrier.assert_not_awaited()
+
+
 async def test_barrier_not_connected_raises_translation_key(
     hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
 ) -> None:

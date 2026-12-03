@@ -476,6 +476,24 @@
     "zone_bypass_failed_rolled_back": {
       "message": "{zone}: {reason} Zones {rolled_back_zone_numbers} were restored."
     },
+    "zone_bypass_failed_unconfirmed": {
+      "message": "{zone}: {reason} Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_unconfirmed": {
+      "message": "{zone}: {reason} Zones {rolled_back_zone_numbers} were restored. Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_bypassed_unconfirmed": {
+      "message": "{zone}: {reason} These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service. Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_bypassed_unconfirmed": {
+      "message": "{zone}: {reason} Zones {rolled_back_zone_numbers} were restored. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service. Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_unbypassed_unconfirmed": {
+      "message": "{zone}: {reason} These zones are no longer bypassed: {still_unbypassed_zone_numbers}. Bypass them again with the zone bypass service. Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_unbypassed_unconfirmed": {
+      "message": "{zone}: {reason} Zones {rolled_back_zone_numbers} were restored. These zones are no longer bypassed: {still_unbypassed_zone_numbers}. Bypass them again with the zone bypass service. Could not confirm zones {unconfirmed_zone_numbers}; check their status in Home Assistant or on the panel."
+    },
     "zone_bypass_failed_still_bypassed": {
       "message": "{zone}: {reason} Zones {rolled_back_zone_numbers} were restored. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
     },
@@ -665,11 +683,11 @@
       "title": "Panel connection keeps failing"
     },
     "zones_still_bypassed": {
-      "description": "The panel refused the command and these zones could not be un-bypassed, so they are still bypassed: zones {zone_ids}. Clear them with the zone bypass service.",
+      "description": "After a failed zone bypass call these zones are still bypassed or could not be confirmed as restored: zones {zone_ids}. Check them in Home Assistant or on the panel, or clear them with the zone bypass service.",
       "title": "Elk E27 zones still bypassed"
     },
     "zones_still_unbypassed": {
-      "description": "The panel refused the command and these zones could not be re-bypassed, so they are no longer bypassed: zones {zone_ids}. Bypass them again with the zone bypass service.",
+      "description": "After a failed zone un-bypass call these zones are no longer bypassed or could not be confirmed as restored: zones {zone_ids}. Check them in Home Assistant or on the panel, or bypass them again with the zone bypass service.",
       "title": "Elk E27 zones still un-bypassed"
     }
   },
