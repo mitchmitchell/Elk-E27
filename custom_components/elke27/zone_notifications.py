@@ -275,8 +275,6 @@ def notify_arm_automatic_failure(
     requested_mode: str,
 ) -> None:
     """Raise a persistent, unfixable warning when automatic arming fails."""
-    if not leftover_zone_ids and translation_key.startswith("arm_automatic_cancelled"):
-        return
     ir.async_create_issue(
         hass,
         DOMAIN,
@@ -350,12 +348,14 @@ def async_reconcile_arm_automatic_issues(
                 is_fixable=False,
                 is_persistent=True,
                 severity=ir.IssueSeverity.WARNING,
-                translation_key=issue.translation_key or "",
-                translation_placeholders=dict(issue.translation_placeholders or {}),
+                translation_key=cast("str", issue.translation_key),
+                translation_placeholders=dict(
+                    cast("dict[str, str]", issue.translation_placeholders)
+                ),
                 data={
                     "area_id": area_id,
                     "leftover_zone_ids": ", ".join(
-                        str(int(zone_id)) for zone_id in sorted(remaining)
+                        str(zone_id) for zone_id in sorted(remaining)
                     ),
                     "requested_mode": requested,
                 },

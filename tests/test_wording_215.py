@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from elke27_lib import AreaState, ArmMode, PanelSnapshot, ZoneState
 from elke27_lib.errors import Elke27ConnectionError
@@ -28,7 +29,7 @@ from custom_components.elke27.zone_notifications import (
 from homeassistant.const import ATTR_CODE
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
-from tests.conftest import FakeClient, Setup
+from tests.conftest import FakeClient, Setup, command_result
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -353,29 +354,81 @@ def test_arm_automatic_issue_trims_leftover_zones_reported_one_at_a_time(
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
-def test_cancelled_automatic_arming_with_no_leftover_does_not_create_an_issue(
+async def test_cancelled_automatic_arming_with_no_leftover_does_not_create_an_issue(
     hass: HomeAssistant,
+    setup: Setup,
     issue_registry: IssueRegistry,
 ) -> None:
     """A cancelled call with no leftover bypasses does not raise a Repairs issue."""
-    entry_id = "entry-arm-cancel"
-    notify_arm_automatic_failure(
-        hass,
-        config_entry_id=entry_id,
-        area_id=1,
-        translation_key="arm_automatic_cancelled_named",
-        translation_placeholders={"area_name": "House", "area_number": "1"},
-        leftover_zone_ids=[],
-        requested_mode=ArmMode.ARMED_AWAY.value,
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    class HeldClient(FakeClient):
+        async def async_arm_area(self, area_id: int, **params: Any) -> Any:
+            started.set()
+            await release.wait()
+            return await super().async_arm_area(area_id, **params)
+
+    client = HeldClient(command_result(refresh=True))
+    await setup(client)
+    task = asyncio.create_task(
+        hass.services.async_call(
+            "elke27",
+            "alarm_arm_automatic",
+            {
+                "entity_id": "alarm_control_panel.house",
+                "mode": "away",
+                ATTR_CODE: "1234",
+            },
+            blocking=True,
+        )
     )
-    issue_id = arm_automatic_issue_id(entry_id, 1)
-    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+    await started.wait()
+    await hass.services.async_call(
+        "alarm_control_panel",
+        "alarm_disarm",
+        {"entity_id": "alarm_control_panel.house", ATTR_CODE: "1234"},
+        blocking=True,
+    )
+    release.set()
+    with pytest.raises(HomeAssistantError):
+        await task
+    issues = [
+        issue
+        for (domain, issue_id), issue in issue_registry.issues.items()
+        if domain == DOMAIN and issue_id.startswith("elke27_arm_automatic_")
+    ]
+    assert issues == []
 
 
-def test_legacy_still_changed_catalog_keys_remain_for_open_0_5_0_issues() -> None:
-    """Unsuffixed 0.5.0 still-changed keys stay so an open issue still translates."""
+async def test_legacy_still_changed_issue_still_translates_after_setup(
+    hass: HomeAssistant,
+    setup: Setup,
+    issue_registry: IssueRegistry,
+) -> None:
+    """An already-open 0.5.0 still-changed issue still translates after setup."""
+    issue_id = "zones_still_bypassed_entry-legacy"
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="zones_still_bypassed",
+        translation_placeholders={"zone_ids": "16, 17"},
+    )
+    await setup(FakeClient(command_result(refresh=True)))
+    issue = issue_registry.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_key == "zones_still_bypassed"
+    assert (issue.translation_placeholders or {})["zone_ids"] == "16, 17"
     for key in ("zones_still_bypassed", "zones_still_unbypassed"):
         assert key in STRINGS["issues"]
         assert key in EN["issues"]
         assert STRINGS["issues"][key] == EN["issues"][key]
         assert "{zone_ids}" in STRINGS["issues"][key]["description"]
+    rendered = STRINGS["issues"]["zones_still_bypassed"]["description"].format(
+        **(issue.translation_placeholders or {})
+    )
+    assert "16, 17" in rendered

@@ -590,16 +590,17 @@ def _async_report_arm_automatic_failure(
         translation_key = source_key or ""
         placeholders = dict(err.translation_placeholders or {})
     leftover_ids = [item.zone_id for item in leftover]
-    notify_arm_automatic_failure(
-        hass,
-        config_entry_id=config_entry_id,
-        area_id=area_id,
-        translation_key=translation_key,
-        translation_placeholders=placeholders,
-        leftover_zone_ids=leftover_ids,
-        requested_mode=_service_mode_to_arm_mode(mode_name).value,
-    )
-    coordinator.note_arm_automatic_issue(area_id, leftover_ids)
+    if leftover_ids or stage != STAGE_CANCELLED:
+        notify_arm_automatic_failure(
+            hass,
+            config_entry_id=config_entry_id,
+            area_id=area_id,
+            translation_key=translation_key,
+            translation_placeholders=placeholders,
+            leftover_zone_ids=leftover_ids,
+            requested_mode=_service_mode_to_arm_mode(mode_name).value,
+        )
+        coordinator.note_arm_automatic_issue(area_id, leftover_ids)
     hass.bus.async_fire(
         EVENT_ARM_AUTOMATIC_FAILED,
         {
