@@ -28,6 +28,11 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   at a time) or when the area is later armed as requested, and is removed if you delete the
   integration entry. A cancelled call that left no leftover bypasses does not raise an
   issue ([#215](https://github.com/mitchmitchell/HACS-Elk-E27/issues/215)).
+- README now shows the brand logo and Marketplace install steps (Home Assistant 2026.11),
+  including the comments that leave those steps out of the Marketplace listing page.
+  Marketplace install uses **Add from link** and **Install**, with no restart on a
+  first install; updates and uninstalls still need a restart. Upgrade and removal
+  sections cover both the Marketplace and HACS.
 
 ## [0.5.0] - 2026-12-03
 
