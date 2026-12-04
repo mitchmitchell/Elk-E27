@@ -5,6 +5,9 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+### Documentation
+- Removed references to Home Assistant core from the README and contributing guide.
+
 ## [0.5.1] - 2026-12-04
 
 ### Upgrade

@@ -60,7 +60,6 @@ newer) or from HACS. Details under [Installation](#installation).
 - [Upgrading](#upgrading)
 - [Removal](#removal)
 - [Releases and changelog](#releases-and-changelog)
-- [Relationship to Home Assistant core](#relationship-to-home-assistant-core)
 - [Support and contributing](#support-and-contributing)
 - [License](#license)
 
@@ -244,12 +243,12 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
-| 0.5.1 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 4 at `77a0125` (TEST HA Core 2026.10.2) | Arm Stay, Arm night (Stay Instant), `elke27.alarm_arm_automatic`, `elke27.zone_bypass`, reconnect and re-link passed on TEST hardware Dec 4 at `77a0125` with elke27 0.6.0; unknown arm outcome and partial bypass rollback simulator-only; garage doors waived (not hardware-tested) |
+| 0.5.1 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 4 at `77a0125` (TEST Home Assistant 2026.10.2) | Arm Stay, Arm night (Stay Instant), `elke27.alarm_arm_automatic`, `elke27.zone_bypass`, reconnect and re-link passed on TEST hardware Dec 4 at `77a0125` with elke27 0.6.0; unknown arm outcome and partial bypass rollback simulator-only; garage doors waived (not hardware-tested) |
 | 0.5.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 2 at `a16966e` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Dec 2 at `a16966e` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
 | 0.4.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Nov 18 at `79fd081` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Nov 18 at `79fd081` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
 | 0.3.2 | [0.5.1](https://pypi.org/project/elke27/0.5.1/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
 | 0.3.1 | [0.5.0](https://pypi.org/project/elke27/0.5.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
-| 0.3.0 | [0.4.0](https://pypi.org/project/elke27/0.4.0/) | Hardware: TEST HA Core 2026.10.2; CI: 2026.10.4 (minimum 2026.10.0) | Release-candidate test at `48ee195`: TEST E27 panel, disarmed state verified on hardware; arm, vacation, night and triggered states verified in tests and simulator only; garage doors waived (not hardware-tested) |
+| 0.3.0 | [0.4.0](https://pypi.org/project/elke27/0.4.0/) | Hardware: TEST Home Assistant 2026.10.2; CI: 2026.10.4 (minimum 2026.10.0) | Release-candidate test at `48ee195`: TEST E27 panel, disarmed state verified on hardware; arm, vacation, night and triggered states verified in tests and simulator only; garage doors waived (not hardware-tested) |
 | 0.2.1 | [0.3.15](https://pypi.org/project/elke27/0.3.15/) | Hardware: 2026.10.2; CI: 2026.10.2 (minimum 2026.10.0) | Tested: E27 panel, model 260, firmware 2.6.1; garage doors not hardware-tested |
 | 0.2.0 | [0.3.14](https://pypi.org/project/elke27/0.3.14/) | CI: 2026.1.3 (minimum 2026.1.0); hardware: TBD | TBD |
 | 0.1.9 | [0.3.13](https://pypi.org/project/elke27/0.3.13/) | CI: 2026.1.3 (minimum 2026.1.0); hardware: TBD | TBD |
@@ -922,8 +921,8 @@ entities come back shortly after the panel reconnects.
 
 While entities are unavailable, Home Assistant itself skips them when you call an entity
 action (for example `light.turn_on`, `lock.unlock` or `alarm_control_panel.alarm_disarm`):
-the call returns without an error, but nothing is sent to the panel. This is Home Assistant
-core behavior for every integration, not something this integration can change. In
+the call returns without an error, but nothing is sent to the panel. This is standard Home Assistant
+behavior for every integration, not something this integration can change. In
 automations, check the entity's state first (or use a condition on it) if you need to know
 the action ran. The integration's own actions, `elke27.alarm_arm_automatic` and
 `elke27.zone_bypass`, do report an error when the panel is not connected.
@@ -1041,9 +1040,6 @@ Disarming an armed area clears bypasses.
 
 **Does it support Celsius?** For display, yes: Home Assistant converts. The panel works in
 whole °F, so setpoints you set in °C are rounded.
-
-**Should I use this or the core Elk E27 Alarm Engine integration?** See
-[Relationship to Home Assistant core](#relationship-to-home-assistant-core).
 
 ---
 
@@ -1315,18 +1311,6 @@ these changes:
 Release notes for each version are on the
 [Releases page](https://github.com/ElkProducts/Elk-E27/releases). Library changes
 are tracked in the [`elke27` repository](https://github.com/mitchmitchell/elke27).
-
----
-
-## Relationship to Home Assistant core
-
-A smaller, alarm-only version of this integration, called **Elk E27 Alarm Engine**, has been
-proposed for Home Assistant core in [home-assistant/core#170241](https://github.com/home-assistant/core/pull/170241). It has not
-been merged yet. This HACS integration is the full-featured version, with lights, locks,
-thermostats and outputs, and it will continue to be maintained.
-
-Both use the domain `elke27`. If the core Elk E27 Alarm Engine integration ships, having
-this custom integration installed will override the built-in one.
 
 ---
 
