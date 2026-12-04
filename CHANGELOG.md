@@ -62,12 +62,14 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   format only). If a later command fails, it rolls back the changes it confirmed, and any
   zone it could not restore is normally listed in the error. After a refused command,
   unrestored zones are listed on the Repairs issue, not in the error. A zone whose write
-  timed out after the panel applied it is not rolled back or listed, and an unexpected error while rolling back can stop the loop without listing zones; those
-  cases will be fixed in 0.5.1
-  ([#180](https://github.com/mitchmitchell/HACS-Elk-E27/pull/180),
-  [#186](https://github.com/mitchmitchell/HACS-Elk-E27/pull/186),
+  timed out after the panel applied it is not rolled back or listed, and an unexpected
+  error while rolling back can stop the loop without listing zones; those cases are
+  fixed in [Unreleased]
+  ([#222](https://github.com/mitchmitchell/HACS-Elk-E27/pull/222),
   [#216](https://github.com/mitchmitchell/HACS-Elk-E27/issues/216),
-  [#217](https://github.com/mitchmitchell/HACS-Elk-E27/issues/217)).
+  [#217](https://github.com/mitchmitchell/HACS-Elk-E27/issues/217),
+  [#180](https://github.com/mitchmitchell/HACS-Elk-E27/pull/180),
+  [#186](https://github.com/mitchmitchell/HACS-Elk-E27/pull/186)).
 - A zone listed on the still-bypassed or still-unbypassed Repairs issue is removed from the
   opposite issue, so a zone is never listed on both
   ([#190](https://github.com/mitchmitchell/HACS-Elk-E27/issues/190),

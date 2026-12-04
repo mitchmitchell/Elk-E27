@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.core import callback
@@ -49,9 +50,70 @@ def _zones_placeholder(zone_ids: set[int], labels: dict[str, str]) -> str:
     )
 
 
-def _still_changed_translation_key(base: str, zone_ids: set[int]) -> str:
-    suffix = "_one" if len(zone_ids) == 1 else "_other"
-    return f"{base}{suffix}"
+_ZONE_LIST_ITEM = re.compile(
+    r"(?:^|, )(?:(?P<label>.*?) \((?P<named_id>\d+)\)|(?P<bare_id>\d+))(?=, |$)"
+)
+
+
+def _zone_list_labels(value: str) -> dict[str, str]:
+    labels: dict[str, str] = {}
+    for match in _ZONE_LIST_ITEM.finditer(value):
+        named_id = match.group("named_id")
+        if named_id is not None:
+            labels[named_id] = f"{match.group('label')} ({named_id})"
+        else:
+            bare_id = match.group("bare_id")
+            labels[bare_id] = bare_id
+    return labels
+
+
+def _translation_key_for_remaining(
+    translation_key: str, remaining: Collection[int]
+) -> str:
+    suffix = "_one" if len(remaining) == 1 else "_other"
+    if translation_key.endswith(("_one", "_other")):
+        return f"{translation_key[: translation_key.rfind('_')]}{suffix}"
+    if translation_key in (ISSUE_ZONES_STILL_BYPASSED, ISSUE_ZONES_STILL_UNBYPASSED):
+        return f"{translation_key}{suffix}"
+    return translation_key
+
+
+def _create_remaining_zones_issue(
+    hass: HomeAssistant,
+    issue_id: str,
+    *,
+    translation_key: str,
+    remaining: set[int],
+    labels: Mapping[str, str],
+    placeholders: Mapping[str, str],
+    data: Mapping[str, str | int | float | None],
+    list_placeholder: str,
+    ids_data_key: str,
+) -> None:
+    resolved = {
+        str(zone_id): labels.get(
+            str(zone_id), zone_display_label(zone_id=zone_id, name=None)
+        )
+        for zone_id in sorted(remaining)
+    }
+    payload: dict[str, str | int | float | None] = dict(data)
+    payload[ids_data_key] = ", ".join(str(zone_id) for zone_id in sorted(remaining))
+    if ids_data_key == "zone_ids":
+        payload["zone_labels"] = json.dumps(resolved, separators=(",", ":"))
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=_translation_key_for_remaining(translation_key, remaining),
+        translation_placeholders={
+            **dict(placeholders),
+            list_placeholder: _zones_placeholder(remaining, resolved),
+        },
+        data=payload,
+    )
 
 
 def _create_issue(
@@ -61,27 +123,16 @@ def _create_issue(
     zone_ids: set[int],
     labels: dict[str, str],
 ) -> None:
-    ir.async_create_issue(
+    _create_remaining_zones_issue(
         hass,
-        DOMAIN,
         issue_id,
-        is_fixable=False,
-        is_persistent=True,
-        severity=ir.IssueSeverity.WARNING,
-        translation_key=_still_changed_translation_key(translation_key, zone_ids),
-        translation_placeholders={"zones": _zones_placeholder(zone_ids, labels)},
-        data={
-            "zone_ids": ", ".join(str(zone_id) for zone_id in sorted(zone_ids)),
-            "zone_labels": json.dumps(
-                {
-                    str(zone_id): labels.get(
-                        str(zone_id), zone_display_label(zone_id=zone_id, name=None)
-                    )
-                    for zone_id in sorted(zone_ids)
-                },
-                separators=(",", ":"),
-            ),
-        },
+        translation_key=translation_key,
+        remaining=zone_ids,
+        labels=labels,
+        placeholders={},
+        data={},
+        list_placeholder="zones",
+        ids_data_key="zone_ids",
     )
 
 
@@ -341,22 +392,17 @@ def async_reconcile_arm_automatic_issues(
         if area_armed or (leftover and not remaining):
             ir.async_delete_issue(hass, DOMAIN, issue_id)
         elif remaining != leftover:
-            ir.async_create_issue(
+            placeholders = dict(
+                cast("dict[str, str]", issue.translation_placeholders or {})
+            )
+            _create_remaining_zones_issue(
                 hass,
-                DOMAIN,
                 issue_id,
-                is_fixable=False,
-                is_persistent=True,
-                severity=ir.IssueSeverity.WARNING,
                 translation_key=cast("str", issue.translation_key),
-                translation_placeholders=dict(
-                    cast("dict[str, str]", issue.translation_placeholders)
-                ),
-                data={
-                    "area_id": area_id,
-                    "leftover_zone_ids": ", ".join(
-                        str(zone_id) for zone_id in sorted(remaining)
-                    ),
-                    "requested_mode": requested,
-                },
+                remaining=remaining,
+                labels=_zone_list_labels(placeholders.get("still_bypassed_zones", "")),
+                placeholders=placeholders,
+                data={"area_id": area_id, "requested_mode": requested},
+                list_placeholder="still_bypassed_zones",
+                ids_data_key="leftover_zone_ids",
             )

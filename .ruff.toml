@@ -49,6 +49,9 @@ ignore = [
 "tests/test_release_notes_links.py" = [
     "S101",  # assertions are the contract under test
 ]
+"tests/test_arm_automatic_issue_events.py" = [
+    "S101",  # assertions are the contract under test
+]
 "tests/test_wording_215.py" = [
     "S101",  # assertions are the contract under test
 ]
