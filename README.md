@@ -1,6 +1,13 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="custom_components/elke27/brand/dark_logo.png 1x, custom_components/elke27/brand/dark_logo@2x.png 2x">
+  <img src="custom_components/elke27/brand/logo.png" srcset="custom_components/elke27/brand/logo.png 1x, custom_components/elke27/brand/logo@2x.png 2x" alt="Elk E27 Alarm Engine Integration" width="256">
+</picture>
+
 # Elk E27 Alarm Engine Integration for Home Assistant
 
+<!-- ha-marketplace:exclude-start -->
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+<!-- ha-marketplace:exclude-end -->
 [![GitHub release](https://img.shields.io/github/v/release/ElkProducts/HACS-Elk-E27)](https://github.com/ElkProducts/HACS-Elk-E27/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -13,21 +20,21 @@ through the [`elke27`](https://github.com/mitchmitchell/elke27) Python library
 ([PyPI](https://pypi.org/project/elke27/)).
 
 > **Official repository:** [ElkProducts/HACS-Elk-E27](https://github.com/ElkProducts/HACS-Elk-E27).
-> Add only that repository to HACS, not the development repository
+> Add only that repository in the Marketplace or in HACS, not the development repository
 > ([mitchmitchell/HACS-Elk-E27](https://github.com/mitchmitchell/HACS-Elk-E27)) as well.
 
 ## Quick start
 
-1. Install it as a HACS **custom repository** (it is not in the default HACS store): in HACS,
-   open the **⋮** menu → **Custom repositories**, add
-   `https://github.com/ElkProducts/HACS-Elk-E27` with type **Integration**, click **Add**,
-   then search HACS for **Elk E27 Alarm Engine Integration**, download it and restart Home Assistant.
-   Details under [Installation](#installation).
-2. Get the panel's **access code** and **passphrase** from your installer. These link Home
+<!-- ha-marketplace:exclude-start -->
+Install the integration from the [Marketplace](#installation) (Home Assistant 2026.11 or
+newer) or from HACS. Details under [Installation](#installation).
+<!-- ha-marketplace:exclude-end -->
+
+1. Get the panel's **access code** and **passphrase** from your installer. These link Home
    Assistant to the panel. They are not your alarm code.
-3. Go to **Settings → Devices & services → Add integration → Elk E27 Alarm Engine Integration**, choose
+2. Go to **Settings → Devices & services → Add integration → Elk E27 Alarm Engine Integration**, choose
    **Discover panels** (or **Manual setup**), and enter the access code and passphrase.
-4. Add an **Alarm panel** card for an area and arm or disarm it with your numeric alarm user
+3. Add an **Alarm panel** card for an area and arm or disarm it with your numeric alarm user
    code.
 
 ---
@@ -221,8 +228,12 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
   as the panel. Discovery uses a UDP broadcast on port **2362**. A Home Assistant container
   must use host networking for discovery to work. If discovery can't reach the panel, use
   manual setup.
-- **[HACS](https://hacs.xyz/)**, if you want to install through HACS (recommended). The
-  integration is added to HACS as a custom repository.
+<!-- ha-marketplace:exclude-start -->
+- On **Home Assistant 2026.11 or newer**, install from the built-in **Marketplace**
+  (**Settings → Marketplace**). On 2026.10, use **[HACS](https://hacs.xyz/)**. Until the
+  integration appears in the default catalog, add it as a custom repository. See
+  [Installation](#installation).
+<!-- ha-marketplace:exclude-end -->
 
 ### Compatibility
 
@@ -243,26 +254,33 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 ---
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### HACS (recommended)
+### Marketplace or HACS (recommended)
 
-This integration is **not in the default HACS store**. You add it to HACS as a
-**custom repository**:
+On **Home Assistant 2026.11 or newer**, open **Settings → Marketplace**. Until the
+integration appears in the default catalog, add
+`https://github.com/ElkProducts/HACS-Elk-E27` as a custom repository (type
+**Integration**), download **Elk E27 Alarm Engine Integration**, and restart Home
+Assistant.
 
-1. In Home Assistant, open **HACS**.
+On **Home Assistant 2026.10**, do the same in **HACS**:
+
+1. Open **HACS**.
 2. Open the **⋮** (three-dot) menu in the top right and choose **Custom repositories**.
 3. Enter `https://github.com/ElkProducts/HACS-Elk-E27`, set **Type** to **Integration**,
    and click **Add**.
 4. Search HACS for **Elk E27 Alarm Engine Integration**, open it and click **Download**.
 5. **Restart Home Assistant.**
 
-The button below opens this repository in HACS and offers to add it as a custom repository
-for you:
+The button below opens the official repository in the Marketplace (Home Assistant 2026.11
+or newer) or in HACS (earlier versions) and offers to add it as a custom repository:
 
-[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ElkProducts&repository=HACS-Elk-E27&category=integration)
+[![Open your Home Assistant instance and open this repository in the Marketplace or HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ElkProducts&repository=HACS-Elk-E27&category=integration)
 
-Once added, HACS notifies you when new releases come out.
+The `hacs_repository` link works in both places. Once added, you are notified when new
+releases come out.
 
 ### Manual
 
@@ -274,6 +292,7 @@ Once added, HACS notifies you when new releases come out.
 
 Home Assistant installs the required `elke27` library automatically the first time the
 integration loads.
+<!-- ha-marketplace:exclude-end -->
 
 ---
 

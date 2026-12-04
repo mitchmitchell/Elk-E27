@@ -3,6 +3,12 @@
 All notable changes to the Elk E27 Alarm Engine Integration. Full release notes are on the
 [Releases page](https://github.com/ElkProducts/HACS-Elk-E27/releases).
 
+## [Unreleased]
+
+### Changed
+- README now shows the brand logo and Marketplace install steps (Home Assistant 2026.11),
+  including the comments that leave those steps out of the Marketplace listing page.
+
 ## [0.5.0] - 2026-12-02
 
 ### Upgrade
