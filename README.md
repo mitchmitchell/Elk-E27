@@ -244,6 +244,7 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
+| 0.5.1 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
 | 0.5.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 2 at `a16966e` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Dec 2 at `a16966e` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
 | 0.4.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Nov 18 at `79fd081` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Nov 18 at `79fd081` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
 | 0.3.2 | [0.5.1](https://pypi.org/project/elke27/0.5.1/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
@@ -561,14 +562,16 @@ The zone's `bypassed` attribute shows the result. If the panel refuses, the acti
 the panel's reason, for example *zone cannot be bypassed (error 11023)*.
 
 With several zones, they're bypassed one at a time. Before sending, the action checks each
-target (entity, zone and code format only). If a later command fails, it rolls back the
-changes it confirmed, and any zone it could not restore is normally listed in the error.
-After a refused command (a rejected or missing code, or a condition such as the zone not
-being ready or not bypassable), unrestored zones are listed on the Repairs issue, not in
-the error; check Repairs rather than relying on the error to identify zones left changed.
-This replaces the old persistent notification. A timeout, unacknowledged write or other
-panel error is reported in the error only. A zone whose write timed out after the panel
-applied it is not rolled back or listed, and an unexpected error while rolling back can stop the loop without listing zones; those cases will be fixed in 0.5.1.
+target (entity, zone and code format only). If a later command fails, including a timeout
+after the panel already applied the change, the integration rolls back the acknowledged
+and unknown-outcome zones and reports the result. On every exit, those zones are written
+back, their status is read, a persistent Repairs issue is raised for zones that are still
+changed or unconfirmed, and the error says which zones were restored, still changed, or
+unconfirmed. The panel's current status wins over a write acknowledgement. If you cancel
+the action, rollback still runs. After a refused command (a rejected or missing code, or
+a condition such as the zone not being ready or not bypassable), unrestored zones are
+listed on the Repairs issue, not in the error; check Repairs rather than relying on the
+error to identify zones left changed. This replaces the old persistent notification.
 
 Disarming an armed area clears all bypasses (panel behavior); disarming an area that is
 already disarmed does not.
@@ -1062,6 +1065,16 @@ whole °F, so setpoints you set in °C are rounded.
 
 ## Upgrading
 
+### To 0.5.1
+
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+stay the same. This release still uses `elke27` 0.6.0. Multi-zone bypass now rolls back and
+reports every exit, including a timeout after the panel already applied the change, and the
+same unknown-outcome case is fixed for Arm automatic. Zone messages use the zone's name
+and number, and automatic arming failures (including rollback summaries) are shown as
+Repairs issues. Bugs and feature requests now go to the official ElkProducts issue tracker.
+Development work and pull requests stay on mitchmitchell/HACS-Elk-E27.
+
 ### To 0.5.0
 
 Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
@@ -1076,7 +1089,7 @@ rather than relying on the error to identify zones left changed. This replaces t
 persistent notification. A timeout, unacknowledged write or other panel error is
 reported in the error only. A zone whose write timed out after the panel applied it is
 not rolled back or listed, and an unexpected error while rolling back can
-stop the loop without listing zones; those cases will be fixed in 0.5.1. The integration
+stop the loop without listing zones; those cases are fixed in 0.5.1. The integration
 now ships its own icon and logo.
 
 ### To 0.4.0
@@ -1322,11 +1335,13 @@ this custom integration installed will override the built-in one.
 ## Support and contributing
 
 - **Bugs and feature requests:**
-  [open an issue](https://github.com/mitchmitchell/HACS-Elk-E27/issues). Please include:
+  [open an issue](https://github.com/ElkProducts/HACS-Elk-E27/issues). Please include:
   - Home Assistant version, integration version and `elke27` library version
   - Panel firmware version
   - A diagnostics file and debug logs (check them for codes first)
   - The exact error text, including the error code
+- Development work and pull requests stay on
+  [mitchmitchell/HACS-Elk-E27](https://github.com/mitchmitchell/HACS-Elk-E27).
 - **Library:** [mitchmitchell/elke27](https://github.com/mitchmitchell/elke27).
 - **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md).
   - The repo includes a VS Code dev container.
