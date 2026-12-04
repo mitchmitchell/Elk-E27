@@ -8,7 +8,7 @@
 <!-- ha-marketplace:exclude-start -->
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
 <!-- ha-marketplace:exclude-end -->
-[![GitHub release](https://img.shields.io/github/v/release/ElkProducts/HACS-Elk-E27)](https://github.com/ElkProducts/HACS-Elk-E27/releases)
+[![GitHub release](https://img.shields.io/github/v/release/ElkProducts/Elk-E27)](https://github.com/ElkProducts/Elk-E27/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 The **Elk E27 Alarm Engine Integration** is a Home Assistant custom integration for the **Elk Products E27 Alarm Engine**. It connects
@@ -19,9 +19,9 @@ thermostats and outputs become light, lock, climate and switch entities. All com
 through the [`elke27`](https://github.com/mitchmitchell/elke27) Python library
 ([PyPI](https://pypi.org/project/elke27/)).
 
-> **Official repository:** [ElkProducts/HACS-Elk-E27](https://github.com/ElkProducts/HACS-Elk-E27).
+> **Official repository:** [ElkProducts/Elk-E27](https://github.com/ElkProducts/Elk-E27).
 > Add only that repository in the Marketplace or in HACS, not the development repository
-> ([mitchmitchell/HACS-Elk-E27](https://github.com/mitchmitchell/HACS-Elk-E27)) as well.
+> ([mitchmitchell/Elk-E27](https://github.com/mitchmitchell/Elk-E27)) as well.
 
 ## Quick start
 
@@ -233,7 +233,7 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 <!-- ha-marketplace:exclude-start -->
 - On **Home Assistant 2026.11 or newer**, install from the built-in **Marketplace**
   (**Settings → Marketplace**). Until the integration appears in the default catalog,
-  use **Add from link** with `https://github.com/ElkProducts/HACS-Elk-E27`, select
+  use **Add from link** with `https://github.com/ElkProducts/Elk-E27`, select
   **Add**, then open the repository and select **Install**. A first install opens
   setup without a restart; later updates still need a restart. On 2026.10, use
   **[HACS](https://hacs.xyz/)** and add it as a custom repository. See
@@ -244,7 +244,7 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
-| 0.5.1 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
+| 0.5.1 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 4 at `77a0125` (TEST HA Core 2026.10.2) | Arm Stay, Arm night (Stay Instant), `elke27.alarm_arm_automatic`, `elke27.zone_bypass`, reconnect and re-link passed on TEST hardware Dec 4 at `77a0125` with elke27 0.6.0; unknown arm outcome and partial bypass rollback simulator-only; garage doors waived (not hardware-tested) |
 | 0.5.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 2 at `a16966e` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Dec 2 at `a16966e` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
 | 0.4.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Nov 18 at `79fd081` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Nov 18 at `79fd081` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
 | 0.3.2 | [0.5.1](https://pypi.org/project/elke27/0.5.1/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
@@ -271,7 +271,7 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
    notice and select **I understand the risks and agree**. You can browse before that;
    installing needs the notice accepted.
 2. Until the integration appears in the default catalog, select **Add from link** in
-   the upper-right corner, enter `https://github.com/ElkProducts/HACS-Elk-E27`, and
+   the upper-right corner, enter `https://github.com/ElkProducts/Elk-E27`, and
    select **Add**. Adding from a link needs a GitHub connection; the Marketplace
    walks you through GitHub's device sign-in if you don't have one yet.
 3. Open the repository and select **Install**.
@@ -286,7 +286,7 @@ Repairs** can restart Home Assistant for you.
 
 1. Open **HACS**.
 2. Open the **⋮** (three-dot) menu in the top right and choose **Custom repositories**.
-3. Enter `https://github.com/ElkProducts/HACS-Elk-E27`, set **Type** to **Integration**,
+3. Enter `https://github.com/ElkProducts/Elk-E27`, set **Type** to **Integration**,
    and click **Add**.
 4. Search HACS for **Elk E27 Alarm Engine Integration**, open it and click **Download**.
 5. **Restart Home Assistant.**
@@ -294,7 +294,7 @@ Repairs** can restart Home Assistant for you.
 The button below opens the official repository in the Marketplace (Home Assistant 2026.11
 or newer) or in HACS (2026.10) and offers to add it:
 
-[![Open your Home Assistant instance and open this repository in the Marketplace or HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ElkProducts&repository=HACS-Elk-E27&category=integration)
+[![Open your Home Assistant instance and open this repository in the Marketplace or HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ElkProducts&repository=Elk-E27&category=integration)
 
 The `hacs_repository` link works in both places. Once added, you are notified when new
 releases come out.
@@ -302,7 +302,7 @@ releases come out.
 ### Manual
 
 1. Download the latest release from the
-   [Releases page](https://github.com/ElkProducts/HACS-Elk-E27/releases).
+   [Releases page](https://github.com/ElkProducts/Elk-E27/releases).
 2. Copy the `custom_components/elke27` folder into your Home Assistant configuration
    directory, so that you end up with `<config>/custom_components/elke27/manifest.json`.
 3. **Restart Home Assistant.**
@@ -1022,7 +1022,7 @@ refuses the disarm (for example a wrong code). A refused disarm, or one that's n
 **Why can't I find it in the Marketplace or in HACS?** It isn't in the default
 Marketplace catalog (or the older HACS store) yet. On Home Assistant 2026.11 or
 newer, open **Settings → Marketplace**, select **Add from link**, enter
-`https://github.com/ElkProducts/HACS-Elk-E27`, and select **Add**. Then open the
+`https://github.com/ElkProducts/Elk-E27`, and select **Add**. Then open the
 repository and select **Install**. A first install opens setup without a restart.
 On 2026.10, add that URL as a custom repository (type **Integration**) in HACS,
 then download it and restart. See
@@ -1071,7 +1071,7 @@ reports every exit, including a timeout after the panel already applied the chan
 same unknown-outcome case is fixed for Arm automatic. Zone messages use the zone's name
 and number, and automatic arming failures (including rollback summaries) are shown as
 Repairs issues. Bugs and feature requests now go to the official ElkProducts issue tracker.
-Development work and pull requests stay on mitchmitchell/HACS-Elk-E27.
+Development work and pull requests stay on mitchmitchell/Elk-E27.
 
 ### To 0.5.0
 
@@ -1313,7 +1313,7 @@ these changes:
 ## Releases and changelog
 
 Release notes for each version are on the
-[Releases page](https://github.com/ElkProducts/HACS-Elk-E27/releases). Library changes
+[Releases page](https://github.com/ElkProducts/Elk-E27/releases). Library changes
 are tracked in the [`elke27` repository](https://github.com/mitchmitchell/elke27).
 
 ---
@@ -1333,13 +1333,13 @@ this custom integration installed will override the built-in one.
 ## Support and contributing
 
 - **Bugs and feature requests:**
-  [open an issue](https://github.com/ElkProducts/HACS-Elk-E27/issues). Please include:
+  [open an issue](https://github.com/ElkProducts/Elk-E27/issues). Please include:
   - Home Assistant version, integration version and `elke27` library version
   - Panel firmware version
   - A diagnostics file and debug logs (check them for codes first)
   - The exact error text, including the error code
 - Development work and pull requests stay on
-  [mitchmitchell/HACS-Elk-E27](https://github.com/mitchmitchell/HACS-Elk-E27).
+  [mitchmitchell/Elk-E27](https://github.com/mitchmitchell/Elk-E27).
 - **Library:** [mitchmitchell/elke27](https://github.com/mitchmitchell/elke27).
 - **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md).
   - The repo includes a VS Code dev container.

@@ -15,28 +15,28 @@ if TYPE_CHECKING:
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "release_notes_links.py"
 REPO_BLOB_EXAMPLE = (
-    "https://github.com/mitchmitchell/HACS-Elk-E27/blob/vX.Y.Z/README.md#garage-doors"
+    "https://github.com/mitchmitchell/Elk-E27/blob/vX.Y.Z/README.md#garage-doors"
 )
 V051_GARAGE = (
-    "https://github.com/mitchmitchell/HACS-Elk-E27/blob/v0.5.1/README.md#garage-doors"
+    "https://github.com/mitchmitchell/Elk-E27/blob/v0.5.1/README.md#garage-doors"
 )
 V040_GARAGE = (
-    "https://github.com/mitchmitchell/HACS-Elk-E27/blob/v0.4.0/README.md#garage-doors"
+    "https://github.com/mitchmitchell/Elk-E27/blob/v0.4.0/README.md#garage-doors"
 )
 MAIN_GARAGE = (
-    "https://github.com/mitchmitchell/HACS-Elk-E27/blob/main/README.md#garage-doors"
+    "https://github.com/mitchmitchell/Elk-E27/blob/main/README.md#garage-doors"
 )
-CASEFOLD_MAIN = "https://github.com/mitchmitchell/hacs-elk-e27/blob/main/README.md"
-WWW_MAIN = "https://www.github.com/mitchmitchell/HACS-Elk-E27/blob/main/README.md"
-RAW_MAIN = "https://github.com/mitchmitchell/HACS-Elk-E27/raw/main/README.md"
-BLAME_MAIN = "https://github.com/mitchmitchell/HACS-Elk-E27/blame/main/README.md"
+CASEFOLD_MAIN = "https://github.com/mitchmitchell/elk-e27/blob/main/README.md"
+WWW_MAIN = "https://www.github.com/mitchmitchell/Elk-E27/blob/main/README.md"
+RAW_MAIN = "https://github.com/mitchmitchell/Elk-E27/raw/main/README.md"
+BLAME_MAIN = "https://github.com/mitchmitchell/Elk-E27/blame/main/README.md"
 RAW_CONTENT_MAIN = (
-    "https://raw.githubusercontent.com/mitchmitchell/HACS-Elk-E27/main/README.md"
+    "https://raw.githubusercontent.com/mitchmitchell/Elk-E27/main/README.md"
 )
-RAW_GITHUB_MAIN = "https://raw.github.com/mitchmitchell/HACS-Elk-E27/main/README.md"
-TRAILING_DOT_MAIN = "https://github.com./mitchmitchell/HACS-Elk-E27/blob/main/README.md"
+RAW_GITHUB_MAIN = "https://raw.github.com/mitchmitchell/Elk-E27/main/README.md"
+TRAILING_DOT_MAIN = "https://github.com./mitchmitchell/Elk-E27/blob/main/README.md"
 WWW_TRAILING_DOT_MAIN = (
-    "https://www.github.com./mitchmitchell/HACS-Elk-E27/blob/main/README.md"
+    "https://www.github.com./mitchmitchell/Elk-E27/blob/main/README.md"
 )
 UNPINNED_ALIASES = (
     pytest.param(CASEFOLD_MAIN, id="M7"),
@@ -49,15 +49,15 @@ UNPINNED_ALIASES = (
     pytest.param(WWW_TRAILING_DOT_MAIN, id="M14"),
 )
 PINNED_ALIASES = (
-    "https://github.com/mitchmitchell/hacs-elk-e27/blob/v0.5.1/README.md",
-    "https://www.github.com/mitchmitchell/HACS-Elk-E27/blob/v0.5.1/README.md",
-    "https://github.com/mitchmitchell/HACS-Elk-E27/raw/v0.5.1/README.md",
-    "https://github.com/mitchmitchell/HACS-Elk-E27/blame/v0.5.1/README.md",
-    "https://raw.githubusercontent.com/mitchmitchell/HACS-Elk-E27/v0.5.1/README.md",
-    "https://github.com/mitchmitchell/HACS-Elk-E27/tree/v0.5.1/docs",
-    "https://raw.github.com/mitchmitchell/HACS-Elk-E27/v0.5.1/README.md",
-    "https://github.com./mitchmitchell/HACS-Elk-E27/blob/v0.5.1/README.md",
-    "https://www.github.com./mitchmitchell/HACS-Elk-E27/blob/v0.5.1/README.md",
+    "https://github.com/mitchmitchell/elk-e27/blob/v0.5.1/README.md",
+    "https://www.github.com/mitchmitchell/Elk-E27/blob/v0.5.1/README.md",
+    "https://github.com/mitchmitchell/Elk-E27/raw/v0.5.1/README.md",
+    "https://github.com/mitchmitchell/Elk-E27/blame/v0.5.1/README.md",
+    "https://raw.githubusercontent.com/mitchmitchell/Elk-E27/v0.5.1/README.md",
+    "https://github.com/mitchmitchell/Elk-E27/tree/v0.5.1/docs",
+    "https://raw.github.com/mitchmitchell/Elk-E27/v0.5.1/README.md",
+    "https://github.com./mitchmitchell/Elk-E27/blob/v0.5.1/README.md",
+    "https://www.github.com./mitchmitchell/Elk-E27/blob/v0.5.1/README.md",
 )
 
 
@@ -135,7 +135,7 @@ def test_correctly_pinned_and_compare_links_pass(notes: Path) -> None:
         "v0.5.1.md",
         f"See [Garage doors]({V051_GARAGE}) and [Upgrade](#upgrade).\n"
         "PyPI: [`elke27` 0.6.0](https://pypi.org/project/elke27/0.6.0/).\n"
-        "**Full Changelog**: https://github.com/mitchmitchell/HACS-Elk-E27/"
+        "**Full Changelog**: https://github.com/mitchmitchell/Elk-E27/"
         "compare/v0.5.0...v0.5.1\n",
     )
     assert tool.check_tree(notes, allowlist=frozenset()) == []
@@ -153,11 +153,11 @@ def test_http_and_protocol_relative_urls_fail(notes: Path) -> None:
         notes,
         "v0.5.1.md",
         "See [HA](http://www.home-assistant.io) and "
-        "[repo](//github.com/mitchmitchell/HACS-Elk-E27).\n",
+        "[repo](//github.com/mitchmitchell/Elk-E27).\n",
     )
     findings = tool.check_tree(notes, allowlist=frozenset())
     assert any("http://www.home-assistant.io" in item for item in findings)
-    assert any("//github.com/mitchmitchell/HACS-Elk-E27" in item for item in findings)
+    assert any("//github.com/mitchmitchell/Elk-E27" in item for item in findings)
     assert all("is not an absolute https:// URL" in item for item in findings)
 
 
@@ -693,10 +693,10 @@ def test_other_schemes_and_fuzzy_links_are_not_bare_urls(notes: Path) -> None:
 def test_short_github_and_raw_urls_are_not_file_links(notes: Path) -> None:
     """A short in-repo URL must not crash and is not a tag-pinned file link."""
     urls = (
-        "https://github.com/mitchmitchell/HACS-Elk-E27",
-        "https://github.com/mitchmitchell/HACS-Elk-E27/issues",
-        "https://raw.github.com/mitchmitchell/HACS-Elk-E27",
-        "https://raw.githubusercontent.com/mitchmitchell/HACS-Elk-E27",
+        "https://github.com/mitchmitchell/Elk-E27",
+        "https://github.com/mitchmitchell/Elk-E27/issues",
+        "https://raw.github.com/mitchmitchell/Elk-E27",
+        "https://raw.githubusercontent.com/mitchmitchell/Elk-E27",
     )
     for url in urls:
         _write(notes, "v0.5.1.md", f"See [x]({url}).\n")

@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 REPO_ROOT = Path(__file__).resolve().parents[1]
 NOTES_DIR = Path("docs") / "release-notes"
 REPO_OWNER = "mitchmitchell"
-REPO_NAME = "hacs-elk-e27"
+REPO_NAME = "elk-e27"
 GITHUB_HOSTS = frozenset({"github.com"})
 RAW_HOSTS = frozenset({"raw.githubusercontent.com", "raw.github.com"})
 GITHUB_FILE_KINDS = frozenset({"blob", "tree", "raw", "blame"})
