@@ -565,13 +565,11 @@ With several zones, they're bypassed one at a time. Before sending, the action c
 target (entity, zone and code format only). If a later command fails, including a timeout
 after the panel already applied the change, the integration rolls back the acknowledged
 and unknown-outcome zones and reports the result. On every exit, those zones are written
-back, their status is read, a persistent Repairs issue is raised for zones that are still
-changed or unconfirmed, and the error says which zones were restored, still changed, or
-unconfirmed. The panel's current status wins over a write acknowledgement. If you cancel
-the action, rollback still runs. After a refused command (a rejected or missing code, or
-a condition such as the zone not being ready or not bypassable), unrestored zones are
-listed on the Repairs issue, not in the error; check Repairs rather than relying on the
-error to identify zones left changed. This replaces the old persistent notification.
+back, their status is read, and a persistent Repairs issue is raised for zones that are
+still changed or unconfirmed. The error lists which zones were restored, still changed,
+or unconfirmed, except after a refusal or a missing PIN; those zones are on the Repairs
+issue. The panel's current status wins over a write acknowledgement. If you cancel the
+action, rollback still runs. This replaces the old persistent notification.
 
 Disarming an armed area clears all bypasses (panel behavior); disarming an area that is
 already disarmed does not.

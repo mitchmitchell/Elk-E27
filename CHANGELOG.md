@@ -21,9 +21,10 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   the change, the integration rolls back the acknowledged and unknown-outcome zones and
   reports the result. Previously a timeout after apply left that zone changed, with no
   rollback and no Repairs issue. On every exit, those zones are written back, their status
-  is read, a persistent Repairs issue is raised for zones that are still changed or
-  unconfirmed, and the error says which zones were restored, still changed, or unconfirmed.
-  The panel's current status wins over a write acknowledgement. If you cancel the action,
+  is read, and a persistent Repairs issue is raised for zones that are still changed or
+  unconfirmed. The error lists which zones were restored, still changed, or unconfirmed,
+  except after a refusal or a missing PIN; those zones are on the Repairs issue. The
+  panel's current status wins over a write acknowledgement. If you cancel the action,
   rollback still runs. The same unknown-outcome case is also fixed for Arm automatic
   ([#222](https://github.com/mitchmitchell/HACS-Elk-E27/pull/222),
   [#216](https://github.com/mitchmitchell/HACS-Elk-E27/issues/216),
