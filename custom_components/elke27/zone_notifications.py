@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.core import callback
@@ -50,23 +49,6 @@ def _zones_placeholder(zone_ids: set[int], labels: dict[str, str]) -> str:
     )
 
 
-_ZONE_LIST_ITEM = re.compile(
-    r"(?:^|, )(?:(?P<label>.*?) \((?P<named_id>\d+)\)|(?P<bare_id>\d+))(?=, |$)"
-)
-
-
-def _zone_list_labels(value: str) -> dict[str, str]:
-    labels: dict[str, str] = {}
-    for match in _ZONE_LIST_ITEM.finditer(value):
-        named_id = match.group("named_id")
-        if named_id is not None:
-            labels[named_id] = f"{match.group('label')} ({named_id})"
-        else:
-            bare_id = match.group("bare_id")
-            labels[bare_id] = bare_id
-    return labels
-
-
 def _translation_key_for_remaining(
     translation_key: str, remaining: Collection[int]
 ) -> str:
@@ -98,8 +80,7 @@ def _create_remaining_zones_issue(
     }
     payload: dict[str, str | int | float | None] = dict(data)
     payload[ids_data_key] = ", ".join(str(zone_id) for zone_id in sorted(remaining))
-    if ids_data_key == "zone_ids":
-        payload["zone_labels"] = json.dumps(resolved, separators=(",", ":"))
+    payload["zone_labels"] = json.dumps(resolved, separators=(",", ":"))
     ir.async_create_issue(
         hass,
         DOMAIN,
@@ -314,6 +295,18 @@ def async_delete_arm_automatic_issues(
             ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
+def _labels_for_leftover_zones(
+    leftover_zone_ids: Sequence[int], leftover_zones: Sequence[ZoneState]
+) -> dict[str, str]:
+    labels = {str(zone.zone_id): zone_bypass_label(zone) for zone in leftover_zones}
+    return {
+        str(zone_id): labels.get(
+            str(zone_id), zone_display_label(zone_id=zone_id, name=None)
+        )
+        for zone_id in leftover_zone_ids
+    }
+
+
 @callback
 def notify_arm_automatic_failure(
     hass: HomeAssistant,
@@ -324,6 +317,7 @@ def notify_arm_automatic_failure(
     translation_placeholders: Mapping[str, str],
     leftover_zone_ids: Sequence[int],
     requested_mode: str,
+    leftover_zones: Sequence[ZoneState] = (),
 ) -> None:
     """Raise a persistent, unfixable warning when automatic arming fails."""
     ir.async_create_issue(
@@ -341,6 +335,10 @@ def notify_arm_automatic_failure(
                 str(int(zone_id)) for zone_id in leftover_zone_ids
             ),
             "requested_mode": requested_mode,
+            "zone_labels": json.dumps(
+                _labels_for_leftover_zones(leftover_zone_ids, leftover_zones),
+                separators=(",", ":"),
+            ),
         },
     )
 
@@ -392,15 +390,13 @@ def async_reconcile_arm_automatic_issues(
         if area_armed or (leftover and not remaining):
             ir.async_delete_issue(hass, DOMAIN, issue_id)
         elif remaining != leftover:
-            placeholders = dict(
-                cast("dict[str, str]", issue.translation_placeholders or {})
-            )
+            placeholders = dict(cast("dict[str, str]", issue.translation_placeholders))
             _create_remaining_zones_issue(
                 hass,
                 issue_id,
                 translation_key=cast("str", issue.translation_key),
                 remaining=remaining,
-                labels=_zone_list_labels(placeholders.get("still_bypassed_zones", "")),
+                labels=_issue_zone_labels(issue),
                 placeholders=placeholders,
                 data={"area_id": area_id, "requested_mode": requested},
                 list_placeholder="still_bypassed_zones",

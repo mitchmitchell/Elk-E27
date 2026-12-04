@@ -395,6 +395,12 @@ async def test_trimmed_issue_keeps_area_mode_and_updates_the_zone_list(
             "still_bypassed_zones": "Front door (16), Hall (17)",
         },
         leftover_zone_ids=[16, 17],
+        leftover_zones=[
+            ZoneState(
+                zone_id=16, name="Front door", area_id=1, open=False, bypassed=True
+            ),
+            ZoneState(zone_id=17, name="Hall", area_id=1, open=False, bypassed=True),
+        ],
         requested_mode=ArmMode.ARMED_AWAY.value,
     )
     issue_id = arm_automatic_issue_id(entry_id, 1)
@@ -645,70 +651,153 @@ async def test_uncertain_arm_issue_lists_the_bypassed_leftover_zones(
     )
 
 
-def test_trimmed_issue_description_drops_cleared_zones(
+async def _trim_leftovers_via_status_event(
     hass: HomeAssistant,
+    setup: Setup,
+    mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
-) -> None:
-    """The Repairs text must not keep listing a leftover the panel already cleared."""
-    entry_id = "entry-trim-text"
+    *,
+    zones: dict[int, ZoneState],
+    translation_key: str,
+    translation_placeholders: dict[str, str],
+    leftover_ids: list[int],
+    clear_zone_id: int,
+    area_name: str = "House",
+) -> ir.IssueEntry:
+    snapshot = dataclasses.replace(
+        panel_snapshot(),
+        areas=MappingProxyType(
+            {
+                1: AreaState(
+                    area_id=1, name=area_name, ready=True, arm_mode=ArmMode.DISARMED
+                )
+            }
+        ),
+        zones=MappingProxyType(dict(zones)),
+    )
+    client = ThreeZoneClient(snapshot=snapshot)
+    coordinator = await setup(client)
+    entry_id = _entry_id(hass)
+    leftover_zones = [zones[zone_id] for zone_id in leftover_ids]
     notify_arm_automatic_failure(
         hass,
         config_entry_id=entry_id,
         area_id=1,
+        translation_key=translation_key,
+        translation_placeholders=translation_placeholders,
+        leftover_zone_ids=leftover_ids,
+        leftover_zones=leftover_zones,
+        requested_mode=ArmMode.ARMED_AWAY.value,
+    )
+    coordinator.note_arm_automatic_issue(1, leftover_ids)
+    issue_id = arm_automatic_issue_id(entry_id, 1)
+    client.snapshot = _zone_bypassed_snapshot(
+        client.snapshot, clear_zone_id, bypassed=False
+    )
+    mock_client.emit(_zone_status_event(clear_zone_id))
+    await hass.async_block_till_done()
+    leftover = issue_registry.async_get_issue(DOMAIN, issue_id)
+    assert leftover is not None
+    return leftover
+
+
+async def test_trimmed_issue_description_drops_cleared_zones(
+    hass: HomeAssistant,
+    setup: Setup,
+    mock_client: ClientHarness,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """The Repairs text must not keep listing a leftover the panel already cleared."""
+    leftover = await _trim_leftovers_via_status_event(
+        hass,
+        setup,
+        mock_client,
+        issue_registry,
+        zones={
+            16: ZoneState(
+                zone_id=16, name="Front door", area_id=1, open=False, bypassed=True
+            ),
+            17: ZoneState(
+                zone_id=17, name="Hall", area_id=1, open=False, bypassed=True
+            ),
+        },
         translation_key="arm_automatic_not_armed_disconnected_still_bypassed_named_other",
         translation_placeholders={
             "area_name": "House",
             "area_number": "1",
             "still_bypassed_zones": "Front door (16), Hall (17)",
         },
-        leftover_zone_ids=[16, 17],
-        requested_mode=ArmMode.ARMED_AWAY.value,
+        leftover_ids=[16, 17],
+        clear_zone_id=16,
     )
-    issue_id = arm_automatic_issue_id(entry_id, 1)
-    zones = {
-        16: ZoneState(
-            zone_id=16, name="Front door", area_id=1, open=False, bypassed=False
-        ),
-        17: ZoneState(zone_id=17, name="Hall", area_id=1, open=False, bypassed=True),
-    }
-    area = AreaState(area_id=1, name="House", ready=True, arm_mode=ArmMode.DISARMED)
-    snapshot = dataclasses.replace(PanelSnapshot.empty(), areas={1: area}, zones=zones)
-    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, {16}, set())
-    leftover = issue_registry.async_get_issue(DOMAIN, issue_id)
-    assert leftover is not None
     placeholders = leftover.translation_placeholders or {}
     assert "Front door (16)" not in placeholders.get("still_bypassed_zones", "")
     assert "Hall (17)" in placeholders.get("still_bypassed_zones", "")
 
 
-def test_trimmed_issue_description_drops_unnamed_cleared_zones(
+async def test_trimmed_issue_description_drops_unnamed_cleared_zones(
     hass: HomeAssistant,
+    setup: Setup,
+    mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
 ) -> None:
     """A leftover listed only by number is dropped from the Repairs text too."""
-    entry_id = "entry-trim-unnamed"
-    notify_arm_automatic_failure(
+    leftover = await _trim_leftovers_via_status_event(
         hass,
-        config_entry_id=entry_id,
-        area_id=1,
+        setup,
+        mock_client,
+        issue_registry,
+        zones={
+            16: ZoneState(zone_id=16, name="", area_id=1, open=False, bypassed=True),
+            17: ZoneState(zone_id=17, name="", area_id=1, open=False, bypassed=True),
+        },
         translation_key="arm_automatic_not_armed_disconnected_still_bypassed_unnamed_other",
         translation_placeholders={
             "area_number": "1",
             "still_bypassed_zones": "16, 17",
         },
-        leftover_zone_ids=[16, 17],
-        requested_mode=ArmMode.ARMED_AWAY.value,
+        leftover_ids=[16, 17],
+        clear_zone_id=16,
+        area_name="",
     )
-    issue_id = arm_automatic_issue_id(entry_id, 1)
-    zones = {
-        16: ZoneState(zone_id=16, name="", area_id=1, open=False, bypassed=False),
-        17: ZoneState(zone_id=17, name="", area_id=1, open=False, bypassed=True),
-    }
-    area = AreaState(area_id=1, name="", ready=True, arm_mode=ArmMode.DISARMED)
-    snapshot = dataclasses.replace(PanelSnapshot.empty(), areas={1: area}, zones=zones)
-    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, {16}, set())
-    leftover = issue_registry.async_get_issue(DOMAIN, issue_id)
-    assert leftover is not None
     placeholders = leftover.translation_placeholders or {}
     assert placeholders.get("still_bypassed_zones") == "17"
+    assert leftover.translation_key.endswith("_one")
+
+
+async def test_trimmed_issue_keeps_a_zone_name_with_a_comma_and_digits(
+    hass: HomeAssistant,
+    setup: Setup,
+    mock_client: ClientHarness,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """A remaining leftover keeps its name when that name has a comma and digits."""
+    leftover = await _trim_leftovers_via_status_event(
+        hass,
+        setup,
+        mock_client,
+        issue_registry,
+        zones={
+            16: ZoneState(
+                zone_id=16,
+                name="Floor 1, kitchen",
+                area_id=1,
+                open=False,
+                bypassed=True,
+            ),
+            17: ZoneState(
+                zone_id=17, name="Hall", area_id=1, open=False, bypassed=True
+            ),
+        },
+        translation_key="arm_automatic_not_armed_disconnected_still_bypassed_named_other",
+        translation_placeholders={
+            "area_name": "House",
+            "area_number": "1",
+            "still_bypassed_zones": "Floor 1, kitchen (16), Hall (17)",
+        },
+        leftover_ids=[16, 17],
+        clear_zone_id=17,
+    )
+    placeholders = leftover.translation_placeholders or {}
+    assert placeholders.get("still_bypassed_zones") == "Floor 1, kitchen (16)"
     assert leftover.translation_key.endswith("_one")

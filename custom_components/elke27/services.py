@@ -598,6 +598,7 @@ def _async_report_arm_automatic_failure(
             translation_key=translation_key,
             translation_placeholders=placeholders,
             leftover_zone_ids=leftover_ids,
+            leftover_zones=leftover,
             requested_mode=_service_mode_to_arm_mode(mode_name).value,
         )
         coordinator.note_arm_automatic_issue(area_id, leftover_ids)
