@@ -9,7 +9,7 @@ REPO_ROOT="$(pwd)"
 PY="${PYTHON:-python3}"
 PACKAGE="custom_components/elke27"
 GATE_CACHE="${GATE_CACHE:-$REPO_ROOT/.gate-cache}"
-HASS_CORE_URL="https://github.com/home-assistant/core.git"
+HASS_SOURCE_URL="https://github.com/home-assistant/core.git"
 STRICT_WARNINGS=(
     -W error::RuntimeWarning
     -W error::pytest.PytestUnraisableExceptionWarning
@@ -139,7 +139,7 @@ ensure_hassfest() {
     fi
     rm -rf "$core" "$venv"
     mkdir -p "$(dirname "$core")"
-    git clone --quiet --depth 1 --branch "$ver" --filter=blob:none "$HASS_CORE_URL" "$core" || return 1
+    git clone --quiet --depth 1 --branch "$ver" --filter=blob:none "$HASS_SOURCE_URL" "$core" || return 1
     uv venv --quiet --python "$("$PY" -c 'import sys; print(sys.executable)')" "$venv" || return 1
     local tools
     tools="pipdeptree==$(awk -F'==' '/^pipdeptree==/{print $2}' "$core/requirements_test.txt")"

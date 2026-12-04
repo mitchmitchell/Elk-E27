@@ -622,7 +622,7 @@ commentcheck = _load_script("commentcheck")
 _PY_SAMPLE = """\
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-# https://github.com/home-assistant/core
+# https://github.com/mitchmitchell/Elk-E27
 import os  # noqa: F401 -- kept for the public re-export
 import re  # noqa: F401
 import sys  # noqa

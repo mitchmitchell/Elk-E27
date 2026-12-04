@@ -26,7 +26,6 @@ exclude = [
 ".github/workflows/lint.yml" = 2
 ".github/workflows/tests.yml" = 2
 ".github/workflows/validate.yml" = 3
-".ruff.toml" = 1
 "custom_components/elke27/__init__.py" = 14
 "custom_components/elke27/alarm_control_panel.py" = 17
 "custom_components/elke27/arming.py" = 5
