@@ -26,7 +26,7 @@ through the [`elke27`](https://github.com/mitchmitchell/elke27) Python library
 ## Quick start
 
 <!-- ha-marketplace:exclude-start -->
-Install the integration from the [Marketplace](#installation) (Home Assistant 2026.11 or
+Install the integration from the Marketplace (Home Assistant 2026.11 or
 newer) or from HACS. Details under [Installation](#installation).
 <!-- ha-marketplace:exclude-end -->
 
@@ -44,7 +44,9 @@ newer) or from HACS. Details under [Installation](#installation).
 - [Quick start](#quick-start)
 - [Features](#features)
 - [Requirements](#requirements)
+<!-- ha-marketplace:exclude-start -->
 - [Installation](#installation)
+<!-- ha-marketplace:exclude-end -->
 - [Configuration](#configuration)
 - [Actions](#actions)
 - [Examples](#examples)
@@ -230,9 +232,11 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
   manual setup.
 <!-- ha-marketplace:exclude-start -->
 - On **Home Assistant 2026.11 or newer**, install from the built-in **Marketplace**
-  (**Settings → Marketplace**). On 2026.10, use **[HACS](https://hacs.xyz/)**. Until the
-  integration appears in the default catalog, add it as a custom repository. See
-  [Installation](#installation).
+  (**Settings → Marketplace**). Until the integration appears in the default catalog,
+  use **Add from link** with `https://github.com/ElkProducts/HACS-Elk-E27`, then
+  **Install**. A first install opens setup without a restart; later updates still
+  need a restart. On 2026.10, use **[HACS](https://hacs.xyz/)** and add it as a
+  custom repository. See [Installation](#installation).
 <!-- ha-marketplace:exclude-end -->
 
 ### Compatibility
@@ -259,13 +263,24 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 ### Marketplace or HACS (recommended)
 
-On **Home Assistant 2026.11 or newer**, open **Settings → Marketplace**. Until the
-integration appears in the default catalog, add
-`https://github.com/ElkProducts/HACS-Elk-E27` as a custom repository (type
-**Integration**), download **Elk E27 Alarm Engine Integration**, and restart Home
-Assistant.
+#### Home Assistant 2026.11 or newer (Marketplace)
 
-On **Home Assistant 2026.10**, do the same in **HACS**:
+1. Go to **Settings → Marketplace**. The first time you open it, read the community
+   notice and select **I understand the risks and agree**. You can browse before that;
+   installing needs the notice accepted.
+2. Until the integration appears in the default catalog, select **Add from link** in
+   the upper-right corner, enter `https://github.com/ElkProducts/HACS-Elk-E27`, and
+   select **Add**. Adding from a link needs a GitHub connection; the Marketplace
+   walks you through GitHub's device sign-in if you don't have one yet.
+3. Open the repository and select **Install**.
+4. A first install of this integration loads right away and opens the setup flow.
+   You do not need to restart. If you close setup, add the integration later under
+   **Settings → Devices & services**.
+
+Updates still need a restart. After an update, a repair under **Settings → System →
+Repairs** can restart Home Assistant for you.
+
+#### Home Assistant 2026.10 (HACS)
 
 1. Open **HACS**.
 2. Open the **⋮** (three-dot) menu in the top right and choose **Custom repositories**.
@@ -275,7 +290,7 @@ On **Home Assistant 2026.10**, do the same in **HACS**:
 5. **Restart Home Assistant.**
 
 The button below opens the official repository in the Marketplace (Home Assistant 2026.11
-or newer) or in HACS (earlier versions) and offers to add it as a custom repository:
+or newer) or in HACS (2026.10) and offers to add it:
 
 [![Open your Home Assistant instance and open this repository in the Marketplace or HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ElkProducts&repository=HACS-Elk-E27&category=integration)
 
@@ -996,10 +1011,16 @@ refuses the disarm (for example a wrong code). A refused disarm, or one that's n
 (missing code, panel not connected), lets the automatic arm continue. See
 [`elke27.alarm_arm_automatic`](#elke27alarm_arm_automatic).
 
-**Why can't I find it in HACS?** It isn't in the default HACS store. Add
-`https://github.com/ElkProducts/HACS-Elk-E27` as a custom repository (type
-**Integration**) first; see [Installation](#installation). Add only the official
-Elk Products repository, not the development repository as well.
+<!-- ha-marketplace:exclude-start -->
+**Why can't I find it in the Marketplace or in HACS?** It isn't in the default
+Marketplace catalog (or the older HACS store) yet. On Home Assistant 2026.11 or
+newer, open **Settings → Marketplace**, select **Add from link**, enter
+`https://github.com/ElkProducts/HACS-Elk-E27`, and select **Install**. A first
+install opens setup without a restart. On 2026.10, add that URL as a custom
+repository (type **Integration**) in HACS, then download it and restart. See
+[Installation](#installation). Add only the official Elk Products repository,
+not the development repository as well.
+<!-- ha-marketplace:exclude-end -->
 
 **Does it retry if something fails?** It keeps reconnecting after a dropped connection, but a
 single command or a refused request is not retried. See [Retries and errors](#retries-and-errors).
@@ -1036,7 +1057,7 @@ whole °F, so setpoints you set in °C are rounded.
 
 ### To 0.5.0
 
-Update in HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release still uses `elke27` 0.6.0. If an arm command may or may not
 have reached the panel, the error is now the same for away, stay and night. Bypassing
 several zones at once now checks each target first (entity, zone and code format only).
@@ -1053,7 +1074,7 @@ now ships its own icon and logo.
 
 ### To 0.4.0
 
-Update in HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release installs `elke27` 0.6.0 automatically. An area in Stay Instant
 now shows `armed_night` instead of `armed_home`, so check automations that relied on
 `armed_home` for Stay Instant. Arm night needs panel application firmware 0.0.5.37 or
@@ -1061,12 +1082,12 @@ later.
 
 ### To 0.3.2
 
-Update in HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release installs `elke27` 0.5.1 automatically.
 
 ### To 0.3.1
 
-Update in HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release installs `elke27` 0.5.0 automatically.
 
 If you set debug logging on a library sub-logger by name (for example
@@ -1075,7 +1096,7 @@ on). `elke27_lib: debug` still covers all library loggers.
 
 ### To 0.3.0
 
-Update in HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release installs `elke27` 0.4.0 automatically.
 
 Check automations that test for `disarmed`. An area can now show `unknown` (the panel
@@ -1088,15 +1109,16 @@ not change that path.
 ### To 0.2.1
 
 > [!IMPORTANT]
-> **Upgrade in place, one re-link.** From any 0.1.x, update to 0.2.1 in HACS, restart Home
-> Assistant, then enter your access code and passphrase once on the **Reconfigure panel** card.
+> **Upgrade in place, one re-link.** From any 0.1.x, update to 0.2.1 in the Marketplace
+> or in HACS, restart Home Assistant, then enter your access code and passphrase once on
+> the **Reconfigure panel** card.
 > Do **not** delete the integration. Your entity IDs, registry IDs, names you set, icons,
 > areas, labels, disabled and hidden state, automations, dashboards and history are kept.
 
 1. **Take a full Home Assistant backup first** (Settings → System → Backups, include the
    database) and keep a copy off the machine. **Restoring that backup is the only way to roll
    back to 0.1.x**: there is no downgrade, and 0.1.x refuses to load an upgraded entry.
-2. Update in HACS and restart Home Assistant. Home Assistant shows the re-link in two places:
+2. Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. Home Assistant shows the re-link in two places:
    an attention-required card for the integration under Settings → Devices & services, and a
    "Reauthentication is needed" entry in Repairs. Open either one to get **Reconfigure panel**.
 3. Enter the access code and passphrase. This links Home Assistant to the panel again with a
@@ -1163,7 +1185,7 @@ See the [0.2.0 release notes](docs/release-notes/v0.2.0.md).
 
 ### To 0.1.9
 
-Update in HACS and restart Home Assistant. No delete and re-add is needed from 0.1.8 or
+Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No delete and re-add is needed from 0.1.8 or
 0.1.8.1. Mostly internal cleanup (typed snapshots, strict typing). Config entry, device and
 entity identity and entity names are unchanged compared with 0.1.8.1, and the legacy `pin`
 cleanup on setup is the same as 0.1.8. One change may affect scripts: diagnostics no longer
@@ -1179,7 +1201,7 @@ leaves duplicate `_2` entities). See the
 panel again (the 0.1.8 steps). Installing over 0.1.7 without deleting leaves duplicate
 entities with a `_2` suffix.
 
-Update in HACS and restart Home Assistant. No delete and re-add is needed from 0.1.8: on the
+Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No delete and re-add is needed from 0.1.8: on the
 first connect, the panel MAC from network discovery is stored and becomes the entry's unique
 ID, unless the entry is keyed by a real panel serial, which it keeps (changing the address of
 such an entry means deleting and re-adding it). Entity and device IDs stay on the config entry ID. See the
@@ -1260,8 +1282,12 @@ these changes:
 
 1. Go to **Settings → Devices & services → Elk E27 Alarm Engine Integration**, open the **⋮** menu on the entry and
    choose **Delete**.
-2. If you installed through HACS, open **HACS**, find **Elk E27 Alarm Engine Integration**, and choose **Remove**.
-   Then restart Home Assistant.
+2. If you installed from the Marketplace (Home Assistant 2026.11 or newer), open
+   **Settings → Marketplace**, open the repository, and choose **Uninstall** from the
+   **⋮** menu. If you installed through HACS (2026.10), open **HACS**, find
+   **Elk E27 Alarm Engine Integration**, and choose **Remove**. Then restart Home
+   Assistant. After a Marketplace uninstall, a repair can restart Home Assistant
+   for you if the integration is still running.
 3. If you installed manually, delete `<config>/custom_components/elke27` and restart.
 
 ---
