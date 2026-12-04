@@ -1057,7 +1057,7 @@ whole °F, so setpoints you set in °C are rounded.
 
 ### To 0.5.0
 
-Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release still uses `elke27` 0.6.0. If an arm command may or may not
 have reached the panel, the error is now the same for away, stay and night. Bypassing
 several zones at once now checks each target first (entity, zone and code format only).
@@ -1074,7 +1074,7 @@ now ships its own icon and logo.
 
 ### To 0.4.0
 
-Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release installs `elke27` 0.6.0 automatically. An area in Stay Instant
 now shows `armed_night` instead of `armed_home`, so check automations that relied on
 `armed_home` for Stay Instant. Arm night needs panel application firmware 0.0.5.37 or
@@ -1082,12 +1082,12 @@ later.
 
 ### To 0.3.2
 
-Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release installs `elke27` 0.5.1 automatically.
 
 ### To 0.3.1
 
-Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release installs `elke27` 0.5.0 automatically.
 
 If you set debug logging on a library sub-logger by name (for example
@@ -1096,7 +1096,7 @@ on). `elke27_lib: debug` still covers all library loggers.
 
 ### To 0.3.0
 
-Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release installs `elke27` 0.4.0 automatically.
 
 Check automations that test for `disarmed`. An area can now show `unknown` (the panel
@@ -1118,7 +1118,7 @@ not change that path.
 1. **Take a full Home Assistant backup first** (Settings → System → Backups, include the
    database) and keep a copy off the machine. **Restoring that backup is the only way to roll
    back to 0.1.x**: there is no downgrade, and 0.1.x refuses to load an upgraded entry.
-2. Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. Home Assistant shows the re-link in two places:
+2. Update in the Marketplace or HACS and restart Home Assistant. Home Assistant shows the re-link in two places:
    an attention-required card for the integration under Settings → Devices & services, and a
    "Reauthentication is needed" entry in Repairs. Open either one to get **Reconfigure panel**.
 3. Enter the access code and passphrase. This links Home Assistant to the panel again with a
@@ -1185,7 +1185,7 @@ See the [0.2.0 release notes](docs/release-notes/v0.2.0.md).
 
 ### To 0.1.9
 
-Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No delete and re-add is needed from 0.1.8 or
+Update in the Marketplace or HACS and restart Home Assistant. No delete and re-add is needed from 0.1.8 or
 0.1.8.1. Mostly internal cleanup (typed snapshots, strict typing). Config entry, device and
 entity identity and entity names are unchanged compared with 0.1.8.1, and the legacy `pin`
 cleanup on setup is the same as 0.1.8. One change may affect scripts: diagnostics no longer
@@ -1201,7 +1201,7 @@ leaves duplicate `_2` entities). See the
 panel again (the 0.1.8 steps). Installing over 0.1.7 without deleting leaves duplicate
 entities with a `_2` suffix.
 
-Update in the Marketplace (Home Assistant 2026.11 or newer) or in HACS (2026.10) and restart Home Assistant. No delete and re-add is needed from 0.1.8: on the
+Update in the Marketplace or HACS and restart Home Assistant. No delete and re-add is needed from 0.1.8: on the
 first connect, the panel MAC from network discovery is stored and becomes the entry's unique
 ID, unless the entry is keyed by a real panel serial, which it keeps (changing the address of
 such an entry means deleting and re-adding it). Entity and device IDs stay on the config entry ID. See the
