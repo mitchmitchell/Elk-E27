@@ -276,7 +276,11 @@ def test_arm_automatic_issue_clears_when_leftover_zones_are_reported(
             "area_number": "1",
             "still_bypassed_zones": "Front door (16)",
         },
-        leftover_zone_ids=[16],
+        leftover_zones=[
+            ZoneState(
+                zone_id=16, name="Front door", area_id=1, open=False, bypassed=True
+            )
+        ],
         requested_mode=ArmMode.ARMED_AWAY.value,
     )
     issue_id = arm_automatic_issue_id(entry_id, 1)
@@ -306,7 +310,7 @@ def test_arm_automatic_issue_clears_when_area_is_reported_armed(
         area_id=1,
         translation_key="arm_automatic_not_armed_disconnected_named",
         translation_placeholders={"area_name": "House", "area_number": "1"},
-        leftover_zone_ids=[],
+        leftover_zones=(),
         requested_mode=ArmMode.ARMED_STAY.value,
     )
     issue_id = arm_automatic_issue_id(entry_id, 1)
@@ -334,7 +338,12 @@ def test_arm_automatic_issue_trims_leftover_zones_reported_one_at_a_time(
             "area_number": "1",
             "still_bypassed_zones": "Front door (16), Hall (17)",
         },
-        leftover_zone_ids=[16, 17],
+        leftover_zones=[
+            ZoneState(
+                zone_id=16, name="Front door", area_id=1, open=False, bypassed=True
+            ),
+            ZoneState(zone_id=17, name="Hall", area_id=1, open=False, bypassed=True),
+        ],
         requested_mode=ArmMode.ARMED_AWAY.value,
     )
     issue_id = arm_automatic_issue_id(entry_id, 1)

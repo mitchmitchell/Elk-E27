@@ -295,18 +295,6 @@ def async_delete_arm_automatic_issues(
             ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
-def _labels_for_leftover_zones(
-    leftover_zone_ids: Sequence[int], leftover_zones: Sequence[ZoneState]
-) -> dict[str, str]:
-    labels = {str(zone.zone_id): zone_bypass_label(zone) for zone in leftover_zones}
-    return {
-        str(zone_id): labels.get(
-            str(zone_id), zone_display_label(zone_id=zone_id, name=None)
-        )
-        for zone_id in leftover_zone_ids
-    }
-
-
 @callback
 def notify_arm_automatic_failure(
     hass: HomeAssistant,
@@ -315,11 +303,11 @@ def notify_arm_automatic_failure(
     area_id: int,
     translation_key: str,
     translation_placeholders: Mapping[str, str],
-    leftover_zone_ids: Sequence[int],
+    leftover_zones: Sequence[ZoneState],
     requested_mode: str,
-    leftover_zones: Sequence[ZoneState] = (),
 ) -> None:
     """Raise a persistent, unfixable warning when automatic arming fails."""
+    leftover_zone_ids = [zone.zone_id for zone in leftover_zones]
     ir.async_create_issue(
         hass,
         DOMAIN,
@@ -336,7 +324,7 @@ def notify_arm_automatic_failure(
             ),
             "requested_mode": requested_mode,
             "zone_labels": json.dumps(
-                _labels_for_leftover_zones(leftover_zone_ids, leftover_zones),
+                {str(zone.zone_id): zone_bypass_label(zone) for zone in leftover_zones},
                 separators=(",", ":"),
             ),
         },

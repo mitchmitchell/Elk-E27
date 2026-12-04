@@ -8,7 +8,7 @@ import dataclasses
 import logging
 from unittest.mock import AsyncMock, patch
 
-from elke27_lib import ArmMode
+from elke27_lib import ArmMode, ZoneState
 from elke27_lib.errors import (
     E27Error,
     E27Timeout,
@@ -683,7 +683,9 @@ async def test_remove_entry_clears_arm_automatic_repair_issues(
         area_id=1,
         translation_key="arm_automatic_not_armed_disconnected_named",
         translation_placeholders={"area_name": "House", "area_number": "1"},
-        leftover_zone_ids=[16],
+        leftover_zones=[
+            ZoneState(zone_id=16, name="", area_id=1, open=False, bypassed=True)
+        ],
         requested_mode=ArmMode.ARMED_AWAY.value,
     )
     other_id = arm_automatic_issue_id("other-entry", 1)
@@ -693,7 +695,9 @@ async def test_remove_entry_clears_arm_automatic_repair_issues(
         area_id=1,
         translation_key="arm_automatic_not_armed_disconnected_named",
         translation_placeholders={"area_name": "Shop", "area_number": "1"},
-        leftover_zone_ids=[16],
+        leftover_zones=[
+            ZoneState(zone_id=16, name="", area_id=1, open=False, bypassed=True)
+        ],
         requested_mode=ArmMode.ARMED_AWAY.value,
     )
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None

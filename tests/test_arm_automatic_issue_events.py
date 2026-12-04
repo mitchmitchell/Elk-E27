@@ -158,6 +158,13 @@ def _area_event(area_id: int, *, confirmed: bool = True) -> AreaStatusUpdated:
     )
 
 
+def _leftover_zone_states(*zone_ids: int, name: str = "") -> list[ZoneState]:
+    return [
+        ZoneState(zone_id=zone_id, name=name, area_id=1, open=False, bypassed=True)
+        for zone_id in zone_ids
+    ]
+
+
 def _raise_issue(
     hass: HomeAssistant,
     coordinator: Elke27DataUpdateCoordinator,
@@ -172,7 +179,7 @@ def _raise_issue(
         area_id=1,
         translation_key="arm_automatic_not_armed_disconnected_named",
         translation_placeholders={"area_name": "House", "area_number": "1"},
-        leftover_zone_ids=leftover,
+        leftover_zones=_leftover_zone_states(*leftover),
         requested_mode=mode.value,
     )
     coordinator.note_arm_automatic_issue(1, leftover)
@@ -322,7 +329,7 @@ async def test_two_areas_keep_separate_issues_and_removal_deletes_all(
                 "area_name": f"Area {area_id}",
                 "area_number": str(area_id),
             },
-            leftover_zone_ids=[],
+            leftover_zones=(),
             requested_mode=ArmMode.ARMED_AWAY.value,
         )
     ids = [arm_automatic_issue_id(entry_id, area_id) for area_id in (1, 2)]
@@ -394,7 +401,6 @@ async def test_trimmed_issue_keeps_area_mode_and_updates_the_zone_list(
             "area_number": "1",
             "still_bypassed_zones": "Front door (16), Hall (17)",
         },
-        leftover_zone_ids=[16, 17],
         leftover_zones=[
             ZoneState(
                 zone_id=16, name="Front door", area_id=1, open=False, bypassed=True
@@ -685,7 +691,6 @@ async def _trim_leftovers_via_status_event(
         area_id=1,
         translation_key=translation_key,
         translation_placeholders=translation_placeholders,
-        leftover_zone_ids=leftover_ids,
         leftover_zones=leftover_zones,
         requested_mode=ArmMode.ARMED_AWAY.value,
     )
