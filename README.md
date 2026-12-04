@@ -233,10 +233,11 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 <!-- ha-marketplace:exclude-start -->
 - On **Home Assistant 2026.11 or newer**, install from the built-in **Marketplace**
   (**Settings → Marketplace**). Until the integration appears in the default catalog,
-  use **Add from link** with `https://github.com/ElkProducts/HACS-Elk-E27`, then
-  **Install**. A first install opens setup without a restart; later updates still
-  need a restart. On 2026.10, use **[HACS](https://hacs.xyz/)** and add it as a
-  custom repository. See [Installation](#installation).
+  use **Add from link** with `https://github.com/ElkProducts/HACS-Elk-E27`, select
+  **Add**, then open the repository and select **Install**. A first install opens
+  setup without a restart; later updates still need a restart. On 2026.10, use
+  **[HACS](https://hacs.xyz/)** and add it as a custom repository. See
+  [Installation](#installation).
 <!-- ha-marketplace:exclude-end -->
 
 ### Compatibility
@@ -1015,9 +1016,10 @@ refuses the disarm (for example a wrong code). A refused disarm, or one that's n
 **Why can't I find it in the Marketplace or in HACS?** It isn't in the default
 Marketplace catalog (or the older HACS store) yet. On Home Assistant 2026.11 or
 newer, open **Settings → Marketplace**, select **Add from link**, enter
-`https://github.com/ElkProducts/HACS-Elk-E27`, and select **Install**. A first
-install opens setup without a restart. On 2026.10, add that URL as a custom
-repository (type **Integration**) in HACS, then download it and restart. See
+`https://github.com/ElkProducts/HACS-Elk-E27`, and select **Add**. Then open the
+repository and select **Install**. A first install opens setup without a restart.
+On 2026.10, add that URL as a custom repository (type **Integration**) in HACS,
+then download it and restart. See
 [Installation](#installation). Add only the official Elk Products repository,
 not the development repository as well.
 <!-- ha-marketplace:exclude-end -->
