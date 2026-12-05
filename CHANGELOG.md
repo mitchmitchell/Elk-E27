@@ -5,7 +5,19 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-05
+
+### Upgrade
+- **Update in the Marketplace or HACS and restart Home Assistant.** No re-link, no delete
+  and re-add. Entity IDs, registry IDs, areas, automations, dashboards and history are
+  kept. Minimum Home Assistant is unchanged (2026.10.0).
+- Still uses `elke27` 0.6.0 (unchanged from 0.5.0). Docs only; no behavior change.
+
 ### Docs
+- Links now point at the renamed repositories:
+  [ElkProducts/Elk-E27](https://github.com/ElkProducts/Elk-E27) for issues and
+  documentation, and [mitchmitchell/Elk-E27](https://github.com/mitchmitchell/Elk-E27) for
+  development.
 - Removed references to Home Assistant core from the README and contributing guide.
 
 ## [0.5.1] - 2026-12-04
