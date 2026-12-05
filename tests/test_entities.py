@@ -485,6 +485,15 @@ class ZoneEntityTest(unittest.TestCase):
             entity.registry_entry = self._registry_entry(BinarySensorDeviceClass.DOOR)
             assert entity.icon is None
 
+    def test_every_show_as_device_class_leaves_icon_to_home_assistant(self) -> None:
+        """Any "Show as" choice, not only Door, drops our icon for open and closed."""
+        for device_class in BinarySensorDeviceClass:
+            for open_state in (True, False):
+                with self.subTest(device_class=device_class, open_state=open_state):
+                    entity = self._perimeter_zone(open_state=open_state)
+                    entity.registry_entry = self._registry_entry(device_class)
+                    assert entity.icon is None
+
     def test_without_show_as_keeps_definition_icons(self) -> None:
         """With no "Show as" choice the definition icons still follow state."""
         for registry_entry in (None, self._registry_entry(None)):

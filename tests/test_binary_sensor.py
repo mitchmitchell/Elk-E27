@@ -229,3 +229,23 @@ async def test_show_as_device_class_uses_home_assistant_state_icons(
     assert "icon" not in attributes(door)
     assert attributes(window)["icon"] == "mdi:window-open"
     assert attributes(window)["device_class"] == "opening"
+
+
+async def test_every_show_as_device_class_drops_the_zone_icon(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+) -> None:
+    """Window, garage door and the other choices clear the icon, not only Door."""
+    _apply_zones(mock_client)
+    await _setup(hass, mock_config_entry)
+    ids = _entity_id_by_zone(entity_registry, mock_config_entry)
+    door = ids[1]
+    for device_class in ("window", "garage_door", "opening", "motion", "safety"):
+        entity_registry.async_update_entity(door, device_class=device_class)
+        await hass.async_block_till_done()
+        state = hass.states.get(door)
+        assert state is not None
+        assert "icon" not in state.attributes, device_class
+        assert state.attributes["device_class"] == device_class
