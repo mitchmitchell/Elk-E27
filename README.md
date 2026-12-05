@@ -243,6 +243,7 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
+| 0.5.2 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (docs-only release; garage doors waived, not hardware-tested) |
 | 0.5.1 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 4 at `77a0125` (TEST Home Assistant 2026.10.2) | Arm Stay, Arm night (Stay Instant), `elke27.alarm_arm_automatic`, `elke27.zone_bypass`, reconnect and re-link passed on TEST hardware Dec 4 at `77a0125` with elke27 0.6.0; unknown arm outcome and partial bypass rollback simulator-only; garage doors waived (not hardware-tested) |
 | 0.5.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 2 at `a16966e` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Dec 2 at `a16966e` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
 | 0.4.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Nov 18 at `79fd081` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Nov 18 at `79fd081` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
@@ -1058,6 +1059,13 @@ whole °F, so setpoints you set in °C are rounded.
 ---
 
 ## Upgrading
+
+### To 0.5.2
+
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+stay the same. This release still uses `elke27` 0.6.0. It is a documentation-only update with
+no behavior change: links point at the renamed ElkProducts/Elk-E27 and mitchmitchell/Elk-E27
+repositories, and references to Home Assistant core were removed.
 
 ### To 0.5.1
 
