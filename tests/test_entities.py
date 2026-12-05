@@ -462,7 +462,7 @@ class ZoneEntityTest(unittest.TestCase):
             "trouble": False,
         }
 
-    def _door_zone(self, *, open_state: bool) -> Any:
+    def _perimeter_zone(self, *, open_state: bool) -> Any:
         zone = ZoneState(zone_id=3, name="Patio", open=open_state)
         definition = ZoneDefinition(
             zone_id=3,
@@ -481,7 +481,7 @@ class ZoneEntityTest(unittest.TestCase):
     def test_show_as_device_class_leaves_icon_to_home_assistant(self) -> None:
         """A "Show as" device class drops our icon in favor of HA's state icons."""
         for open_state in (True, False):
-            entity = self._door_zone(open_state=open_state)
+            entity = self._perimeter_zone(open_state=open_state)
             entity.registry_entry = self._registry_entry(BinarySensorDeviceClass.DOOR)
             assert entity.icon is None
 
@@ -492,7 +492,7 @@ class ZoneEntityTest(unittest.TestCase):
                 (True, "mdi:window-open"),
                 (False, "mdi:window-closed"),
             ):
-                entity = self._door_zone(open_state=open_state)
+                entity = self._perimeter_zone(open_state=open_state)
                 entity.registry_entry = registry_entry
                 assert entity.icon == icon
 
