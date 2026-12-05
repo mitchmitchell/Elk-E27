@@ -187,3 +187,45 @@ async def test_user_device_class_override_survives_reload(
     state = hass.states.get(entity_id)
     assert state is not None
     assert state.attributes.get("device_class") == "window"
+
+
+def _set_zone_open(mock_config_entry: MockConfigEntry, zone_id: int) -> None:
+    coordinator = mock_config_entry.runtime_data.coordinator
+    snapshot = coordinator.data
+    zones = dict(snapshot.zones)
+    zones[zone_id] = dataclasses.replace(zones[zone_id], open=True)
+    coordinator.async_set_updated_data(
+        dataclasses.replace(snapshot, zones=MappingProxyType(zones))
+    )
+
+
+async def test_show_as_device_class_uses_home_assistant_state_icons(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+) -> None:
+    """After 'Show as' Door the state carries no icon, so HA's door icons show."""
+    _apply_zones(mock_client)
+    await _setup(hass, mock_config_entry)
+    ids = _entity_id_by_zone(entity_registry, mock_config_entry)
+    door, window = ids[1], ids[2]
+
+    def attributes(entity_id: str) -> dict:
+        state = hass.states.get(entity_id)
+        assert state is not None
+        return dict(state.attributes)
+
+    assert attributes(door)["icon"] == "mdi:door-closed-lock"
+    entity_registry.async_update_entity(door, device_class="door")
+    await hass.async_block_till_done()
+    assert "icon" not in attributes(door)
+    assert attributes(door)["device_class"] == "door"
+
+    _set_zone_open(mock_config_entry, 1)
+    _set_zone_open(mock_config_entry, 2)
+    await hass.async_block_till_done()
+    assert hass.states.get(door).state == "on"
+    assert "icon" not in attributes(door)
+    assert attributes(window)["icon"] == "mdi:window-open"
+    assert attributes(window)["device_class"] == "opening"

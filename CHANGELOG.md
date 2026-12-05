@@ -5,6 +5,12 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+### Fixed
+- Door, window and garage door zones now show Home Assistant's own open and closed icons
+  when you pick a device class under "Show as" in the entity settings. Before, the
+  integration's icon always won, so the icon didn't match your choice. Zones without a
+  "Show as" choice keep their current icons.
+
 ### Docs
 - Removed references to Home Assistant core from the README and contributing guide.
 
