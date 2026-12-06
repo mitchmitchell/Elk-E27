@@ -5,6 +5,14 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+### Fixed
+- `elke27.alarm_arm_automatic` no longer leaves a Repairs issue that never clears after a
+  wrong code or a refusal that changed nothing. A Repairs issue now opens only while zones
+  the call bypassed may still be bypassed; the error and the
+  `elke27_arm_automatic_failed` event are unchanged on every failure. Issues that 0.5.1
+  already left behind with no zones listed clear after the upgrade
+  ([#231](https://github.com/mitchmitchell/Elk-E27/issues/231)).
+
 ### Docs
 - `elke27.zone_bypass` has no per-Home Assistant-user limit; the alarm user code is the
   access control, as with Home Assistant's built-in alarm panels. The `!secret` note now

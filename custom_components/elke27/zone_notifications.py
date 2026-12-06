@@ -375,7 +375,7 @@ def async_reconcile_arm_automatic_issues(
             and area.arm_mode is not None
             and area.arm_mode == requested
         )
-        if area_armed or (leftover and not remaining):
+        if area_armed or not remaining:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
         elif remaining != leftover:
             placeholders = dict(cast("dict[str, str]", issue.translation_placeholders))

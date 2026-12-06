@@ -22,7 +22,6 @@ from custom_components.elke27.arm_automatic_errors import (
     arm_automatic_cancelled_error,
     arm_automatic_multi_failed_error,
     arm_automatic_not_armed_error,
-    arm_automatic_pin_required_issue,
     arm_automatic_uncertain_error,
     zone_bypass_service_failed_error,
     zone_bypass_unacknowledged_failed_error,
@@ -336,7 +335,6 @@ def _plural_suffixes(count: int) -> list[str]:
 def _expected_arm_automatic_keys() -> set[str]:
     keys: set[str] = set()
     bases = _arm_automatic_bases()
-    bases.add("arm_automatic_not_armed_pin_required")
     for base in bases:
         if base in (
             "arm_automatic_multi_failed",
@@ -639,12 +637,6 @@ def _placeholder_observations() -> dict[str, set[frozenset[str]]]:
                 z3, rolled, still, bypass=bypass
             )
             record(err.translation_key, set(err.translation_placeholders or {}))
-    for named in (True, False):
-        snap = _arm_automatic_snap(named_area=named)
-        key, ph = arm_automatic_pin_required_issue(
-            1, snap, entity_name="House" if named else None
-        )
-        record(key, set(ph))
     record("zone_bypass_not_acknowledged", set())
     record("arm_automatic_multi_failed_area_unnamed", {"area_number"})
 

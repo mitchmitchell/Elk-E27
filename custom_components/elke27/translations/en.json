@@ -278,9 +278,6 @@
     "arm_automatic_not_armed_refused_named": {
       "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. Check that the area is ready, then try again."
     },
-    "arm_automatic_not_armed_pin_required_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area."
-    },
     "arm_automatic_not_armed_zone_named": {
       "message": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. Close or bypass open zones, then try again."
     },
@@ -436,9 +433,6 @@
     },
     "arm_automatic_not_armed_refused_unnamed": {
       "message": "Area {area_number} wasn't armed. The panel didn't accept the command. Check that the area is ready, then try again."
-    },
-    "arm_automatic_not_armed_pin_required_unnamed": {
-      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area."
     },
     "arm_automatic_not_armed_zone_unnamed": {
       "message": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. Close or bypass open zones, then try again."
@@ -958,34 +952,6 @@
       "title": "Elk E27 zones are no longer bypassed",
       "description": "After a failed Bypass zone action these zones are no longer bypassed or could not be confirmed as restored: {zones}. Check them in Home Assistant or on the panel, or bypass them again with the Bypass zone action."
     },
-    "arm_automatic_cancelled_named": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it."
-    },
-    "arm_automatic_uncertain_named": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) may or may not be armed. Check the area on the panel."
-    },
-    "arm_automatic_not_armed_disconnected_named": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. Check its network connection, then try again."
-    },
-    "arm_automatic_not_armed_refused_named": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. Check that the area is ready, then try again."
-    },
-    "arm_automatic_not_armed_pin_required_named": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area."
-    },
-    "arm_automatic_not_armed_zone_named": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. Close or bypass open zones, then try again."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_named": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. Check the zone's status, then try again."
-    },
     "arm_automatic_cancelled_arm_sent_named_one": {
       "title": "Elk E27 automatic arming failed",
       "description": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it. The arm had already been sent. If this zone is still bypassed, clear it with the Bypass zone action: {still_bypassed_zones}."
@@ -1018,26 +984,6 @@
       "title": "Elk E27 automatic arming failed",
       "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
     },
-    "arm_automatic_not_armed_disconnected_rolled_back_named_one": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} was restored."
-    },
-    "arm_automatic_not_armed_refused_rolled_back_named_one": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} was restored."
-    },
-    "arm_automatic_not_armed_pin_required_rolled_back_named_one": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} was restored."
-    },
-    "arm_automatic_not_armed_zone_rolled_back_named_one": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_named_one": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored."
-    },
     "arm_automatic_cancelled_arm_sent_named_other": {
       "title": "Elk E27 automatic arming failed",
       "description": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it. The arm had already been sent. If these zones are still bypassed, clear them with the Bypass zone action: {still_bypassed_zones}."
@@ -1069,26 +1015,6 @@
     "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_named_other": {
       "title": "Elk E27 automatic arming failed",
       "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
-    },
-    "arm_automatic_not_armed_disconnected_rolled_back_named_other": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} were restored."
-    },
-    "arm_automatic_not_armed_refused_rolled_back_named_other": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} were restored."
-    },
-    "arm_automatic_not_armed_pin_required_rolled_back_named_other": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} were restored."
-    },
-    "arm_automatic_not_armed_zone_rolled_back_named_other": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_named_other": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored."
     },
     "arm_automatic_not_armed_disconnected_partial_rollback_named_one_one": {
       "title": "Elk E27 automatic arming failed",
@@ -1170,34 +1096,6 @@
       "title": "Elk E27 automatic arming failed",
       "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
     },
-    "arm_automatic_cancelled_unnamed": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Automatic arming for Area {area_number} stopped because someone disarmed it."
-    },
-    "arm_automatic_uncertain_unnamed": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} may or may not be armed. Check the area on the panel."
-    },
-    "arm_automatic_not_armed_disconnected_unnamed": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. The panel isn't connected. Check its network connection, then try again."
-    },
-    "arm_automatic_not_armed_refused_unnamed": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. The panel didn't accept the command. Check that the area is ready, then try again."
-    },
-    "arm_automatic_not_armed_pin_required_unnamed": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. Enter your user code to arm this area."
-    },
-    "arm_automatic_not_armed_zone_unnamed": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. Close or bypass open zones, then try again."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_unnamed": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. Check the zone's status, then try again."
-    },
     "arm_automatic_cancelled_arm_sent_unnamed_one": {
       "title": "Elk E27 automatic arming failed",
       "description": "Automatic arming for Area {area_number} stopped because someone disarmed it. The arm had already been sent. If this zone is still bypassed, clear it with the Bypass zone action: {still_bypassed_zones}."
@@ -1230,26 +1128,6 @@
       "title": "Elk E27 automatic arming failed",
       "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
     },
-    "arm_automatic_not_armed_disconnected_rolled_back_unnamed_one": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} was restored."
-    },
-    "arm_automatic_not_armed_refused_rolled_back_unnamed_one": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} was restored."
-    },
-    "arm_automatic_not_armed_pin_required_rolled_back_unnamed_one": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} was restored."
-    },
-    "arm_automatic_not_armed_zone_rolled_back_unnamed_one": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_unnamed_one": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored."
-    },
     "arm_automatic_cancelled_arm_sent_unnamed_other": {
       "title": "Elk E27 automatic arming failed",
       "description": "Automatic arming for Area {area_number} stopped because someone disarmed it. The arm had already been sent. If these zones are still bypassed, clear them with the Bypass zone action: {still_bypassed_zones}."
@@ -1281,26 +1159,6 @@
     "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_unnamed_other": {
       "title": "Elk E27 automatic arming failed",
       "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
-    },
-    "arm_automatic_not_armed_disconnected_rolled_back_unnamed_other": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} were restored."
-    },
-    "arm_automatic_not_armed_refused_rolled_back_unnamed_other": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} were restored."
-    },
-    "arm_automatic_not_armed_pin_required_rolled_back_unnamed_other": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} were restored."
-    },
-    "arm_automatic_not_armed_zone_rolled_back_unnamed_other": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_unnamed_other": {
-      "title": "Elk E27 automatic arming failed",
-      "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored."
     },
     "arm_automatic_not_armed_disconnected_partial_rollback_unnamed_one_one": {
       "title": "Elk E27 automatic arming failed",

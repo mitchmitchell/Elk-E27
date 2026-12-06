@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from elke27_lib import AreaState, ArmMode, PanelSnapshot, ZoneState
 from elke27_lib.errors import (
     Elke27ConnectionError,
+    Elke27PanelError,
     Elke27PinRequiredError,
     Elke27TimeoutError,
 )
@@ -33,7 +34,6 @@ from custom_components.elke27.arm_automatic_errors import (
     ARM_NOT_SENT_REASON,
     arm_automatic_cancelled_error,
     arm_automatic_not_armed_error,
-    arm_automatic_pin_required_issue,
     arm_automatic_uncertain_error,
 )
 from custom_components.elke27.const import DOMAIN
@@ -277,7 +277,7 @@ async def test_a_report_from_before_the_issue_does_not_clear_it(
     coordinator = await setup(client)
     entry_id = _entry_id(hass)
     mock_client.emit(_zone_status_event(2) if kind == "zone" else _area_event(1))
-    issue_id = _raise_issue(hass, coordinator, entry_id, [2] if kind == "zone" else [])
+    issue_id = _raise_issue(hass, coordinator, entry_id, [2])
     await hass.async_block_till_done()
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
     mock_client.emit(_zone_status_event(2) if kind == "zone" else _area_event(1))
@@ -295,7 +295,7 @@ async def test_issue_clears_only_when_the_area_is_reported_armed_as_requested(
     client = ThreeZoneClient()
     coordinator = await setup(client)
     issue_id = _raise_issue(
-        hass, coordinator, _entry_id(hass), [], mode=ArmMode.ARMED_STAY
+        hass, coordinator, _entry_id(hass), [2], mode=ArmMode.ARMED_STAY
     )
     client.snapshot = _armed(client.snapshot, ArmMode.ARMED_AWAY)
     mock_client.emit(_area_event(1))
@@ -368,11 +368,11 @@ async def test_stale_area_or_wrong_mode_does_not_clear_the_issue(
     mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
 ) -> None:
-    """An empty leftover stays until a fresh report shows the requested mode."""
+    """A leftover stays until a fresh report shows the requested mode."""
     client = ThreeZoneClient()
     coordinator = await setup(client)
     issue_id = _raise_issue(
-        hass, coordinator, _entry_id(hass), [], mode=ArmMode.ARMED_STAY
+        hass, coordinator, _entry_id(hass), [2], mode=ArmMode.ARMED_STAY
     )
     armed = _armed(client.snapshot, ArmMode.ARMED_STAY)
     client.snapshot = dataclasses.replace(armed, stale_area_ids=frozenset({1}))
@@ -462,8 +462,8 @@ async def test_reconcile_does_not_touch_a_still_changed_issue(
     assert after.translation_key == before.translation_key
 
 
-def _arming_errors() -> list[HomeAssistantError]:
-    """Every automatic-arming error shape the code can raise, named and not."""
+def _issue_arming_errors() -> list[HomeAssistantError]:
+    """Every automatic-arming error that can reach a Repairs issue, named and not."""
     errors: list[HomeAssistantError] = []
     for area_name in ("House", ""):
         snapshot = dataclasses.replace(
@@ -482,6 +482,8 @@ def _arming_errors() -> list[HomeAssistantError]:
             lists,
             lists,
         ):
+            if not still:
+                continue
             errors.append(
                 arm_automatic_not_armed_error(
                     1,
@@ -494,7 +496,7 @@ def _arming_errors() -> list[HomeAssistantError]:
                     pin_required=pin,
                 )
             )
-        for bypassed in lists:
+        for bypassed in lists[1:]:
             errors.append(
                 arm_automatic_uncertain_error(
                     1, snapshot, entity_name=entity, bypassed_zones=bypassed
@@ -510,16 +512,6 @@ def _arming_errors() -> list[HomeAssistantError]:
                 )
                 for sent in (True, False)
             )
-        key, placeholders = arm_automatic_pin_required_issue(
-            1, snapshot, entity_name=entity
-        )
-        errors.append(
-            HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key=key,
-                translation_placeholders=placeholders,
-            )
-        )
     return errors
 
 
@@ -529,14 +521,12 @@ def test_every_automatic_arming_issue_key_has_text_with_matching_slots() -> None
     strings = json.loads((root / "strings.json").read_text(encoding="utf-8"))
     en = json.loads((root / "translations" / "en.json").read_text(encoding="utf-8"))
     assert strings == en
-    keys = {err.translation_key for err in _arming_errors()}
-    assert "arm_automatic_not_armed_pin_required_named" in keys
-    assert "arm_automatic_not_armed_pin_required_unnamed" in keys
+    keys = {err.translation_key for err in _issue_arming_errors()}
+    assert "arm_automatic_not_armed_pin_required_still_bypassed_named_one" in keys
+    assert "arm_automatic_not_armed_pin_required_still_bypassed_unnamed_one" in keys
     problems = []
-    for err in _arming_errors():
+    for err in _issue_arming_errors():
         key = err.translation_key or ""
-        if key == "pin_required_arm":
-            continue
         entry = strings["issues"].get(key)
         if entry is None or not entry.get("title") or not entry.get("description"):
             problems.append(f"{key}: missing issue text")
@@ -548,61 +538,180 @@ def test_every_automatic_arming_issue_key_has_text_with_matching_slots() -> None
     assert sorted(set(problems)) == []
 
 
+class _StuckBypassClient(FakeClient):
+    """One open zone: its bypass is accepted, then every other write fails."""
+
+    def __init__(self, error: BaseException) -> None:
+        """Fail every write after the bypass with ``error``."""
+        super().__init__(command_result(refresh=True))
+        self.error = error
+        self.snapshot = snapshot_with(
+            self.snapshot,
+            areas={1: AreaState(area_id=1, name="House", ready=False)},
+            zones={1: ZoneState(zone_id=1, name="Front Door", area_id=1, open=True)},
+        )
+
+    async def _write(self, kind: str, **params: Any) -> Any:
+        self.calls.append((kind, params))
+        if kind == "bypass" and params.get("bypassed") is True:
+            return self.write_result
+        raise self.error
+
+
+def _arm_automatic_issues(issue_registry: ir.IssueRegistry) -> list[ir.IssueEntry]:
+    return [
+        issue
+        for (domain, issue_id), issue in issue_registry.issues.items()
+        if domain == DOMAIN and issue_id.startswith("elke27_arm_automatic_")
+    ]
+
+
+def _failure_events(hass: HomeAssistant) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = []
+    hass.bus.async_listen(
+        "elke27_arm_automatic_failed", lambda event: events.append(dict(event.data))
+    )
+    return events
+
+
+async def _call_arm_automatic(hass: HomeAssistant, mode: str = "away") -> None:
+    try:
+        await hass.services.async_call(
+            "elke27",
+            "alarm_arm_automatic",
+            {"entity_id": "alarm_control_panel.house", "mode": mode, ATTR_CODE: "1234"},
+            blocking=True,
+        )
+    finally:
+        await hass.async_block_till_done()
+
+
 async def test_home_mode_failure_records_requested_mode_stay(
     hass: HomeAssistant,
     setup: Setup,
     issue_registry: ir.IssueRegistry,
 ) -> None:
     """A failed Arm automatic in home mode records Stay as the requested mode."""
-    await setup(FakeClient(Elke27ConnectionError("the panel isn't connected")))
+    await setup(_StuckBypassClient(Elke27ConnectionError("the panel isn't connected")))
     with pytest.raises(HomeAssistantError):
-        await hass.services.async_call(
-            "elke27",
-            "alarm_arm_automatic",
-            {
-                "entity_id": "alarm_control_panel.house",
-                "mode": "home",
-                ATTR_CODE: "1234",
-            },
-            blocking=True,
-        )
-    await hass.async_block_till_done()
-    issues = [
-        issue
-        for (domain, issue_id), issue in issue_registry.issues.items()
-        if domain == DOMAIN and issue_id.startswith("elke27_arm_automatic_")
-    ]
+        await _call_arm_automatic(hass, "home")
+    issues = _arm_automatic_issues(issue_registry)
     assert len(issues) == 1
     assert (issues[0].data or {}).get("requested_mode") == ArmMode.ARMED_STAY.value
+    assert (issues[0].data or {}).get("leftover_zone_ids") == "1"
 
 
-async def test_pin_required_failure_uses_the_arm_automatic_issue_key(
+async def test_pin_required_with_nothing_changed_leaves_no_issue(
     hass: HomeAssistant,
     setup: Setup,
     issue_registry: ir.IssueRegistry,
 ) -> None:
-    """A missing user code raises the pin-required issue, not the service key."""
+    """A missing user code with nothing bypassed raises the error and the event."""
     await setup(FakeClient(Elke27PinRequiredError("PIN required to arm areas.")))
+    events = _failure_events(hass)
     with pytest.raises(ServiceValidationError) as err:
-        await hass.services.async_call(
-            "elke27",
-            "alarm_arm_automatic",
-            {
-                "entity_id": "alarm_control_panel.house",
-                "mode": "away",
-                ATTR_CODE: "1234",
-            },
-            blocking=True,
-        )
-    await hass.async_block_till_done()
-    issues = [
-        issue
-        for (domain, issue_id), issue in issue_registry.issues.items()
-        if domain == DOMAIN and issue_id.startswith("elke27_arm_automatic_")
-    ]
-    assert len(issues) == 1
-    assert issues[0].translation_key == "arm_automatic_not_armed_pin_required_named"
+        await _call_arm_automatic(hass)
     assert (err.value.translation_key or "").startswith("pin_required")
+    assert _arm_automatic_issues(issue_registry) == []
+    assert len(events) == 1
+    assert events[0]["still_bypassed_zone_ids"] == []
+
+
+async def test_pin_required_with_a_still_bypassed_zone_uses_the_still_bypassed_key(
+    hass: HomeAssistant,
+    setup: Setup,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """A missing user code that leaves a zone bypassed raises the issue for it."""
+    await setup(_StuckBypassClient(Elke27PinRequiredError("PIN required.")))
+    with pytest.raises(ServiceValidationError):
+        await _call_arm_automatic(hass)
+    issues = _arm_automatic_issues(issue_registry)
+    assert len(issues) == 1
+    assert (
+        issues[0].translation_key
+        == "arm_automatic_not_armed_pin_required_still_bypassed_named_one"
+    )
+
+
+async def test_refusal_with_nothing_changed_fires_the_event_and_leaves_no_issue(
+    hass: HomeAssistant,
+    setup: Setup,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """A pre-arm refusal that changed nothing raises and fires, with no issue."""
+    await setup(FakeClient(Elke27PanelError(11015, "area not ready")))
+    events = _failure_events(hass)
+    with pytest.raises(ServiceValidationError):
+        await _call_arm_automatic(hass)
+    assert _arm_automatic_issues(issue_registry) == []
+    assert len(events) == 1
+    assert events[0]["outcome"] == "not_armed"
+    assert events[0]["bypassed_zone_ids"] == []
+
+
+async def test_uncertain_arm_with_nothing_bypassed_leaves_no_issue(
+    hass: HomeAssistant,
+    setup: Setup,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """An unknown arm result with no bypasses still raises and fires, with no issue."""
+    await setup(FakeClient(Elke27TimeoutError()))
+    events = _failure_events(hass)
+    with pytest.raises(HomeAssistantError):
+        await _call_arm_automatic(hass)
+    assert _arm_automatic_issues(issue_registry) == []
+    assert len(events) == 1
+    assert events[0]["outcome"] == "unknown"
+
+
+async def test_a_later_failure_with_no_leftover_keeps_the_existing_issue(
+    hass: HomeAssistant,
+    setup: Setup,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """A failure that changed nothing neither deletes nor rewrites an open issue."""
+    client = _StuckBypassClient(Elke27ConnectionError("the panel isn't connected"))
+    await setup(client)
+    with pytest.raises(HomeAssistantError):
+        await _call_arm_automatic(hass)
+    before = _arm_automatic_issues(issue_registry)
+    assert len(before) == 1
+    client.snapshot = snapshot_with(
+        client.snapshot,
+        areas={1: AreaState(area_id=1, name="House", ready=True)},
+        zones={1: ZoneState(zone_id=1, name="Front Door", area_id=1, open=False)},
+    )
+    with pytest.raises(HomeAssistantError):
+        await _call_arm_automatic(hass)
+    after = _arm_automatic_issues(issue_registry)
+    assert len(after) == 1
+    assert after[0].data == before[0].data
+    assert after[0].translation_key == before[0].translation_key
+
+
+async def test_an_issue_with_no_leftover_zones_clears_on_the_next_snapshot_push(
+    hass: HomeAssistant,
+    setup: Setup,
+    mock_client: ClientHarness,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """An issue 0.5.1 left with no zones listed is deleted on the next push."""
+    coordinator = await setup(ThreeZoneClient())
+    issue_id = _raise_issue(hass, coordinator, _entry_id(hass), [])
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
+    mock_client.emit(_area_event(1))
+    await hass.async_block_till_done()
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+
+
+def test_every_automatic_arming_issue_text_can_be_reached() -> None:
+    """Each arm_automatic issue text is the key of an error that can open an issue."""
+    root = Path(__file__).resolve().parents[1] / "custom_components" / "elke27"
+    strings = json.loads((root / "strings.json").read_text(encoding="utf-8"))
+    texts = {key for key in strings["issues"] if key.startswith("arm_automatic_")}
+    reachable = {err.translation_key for err in _issue_arming_errors()}
+    assert texts == reachable
 
 
 class _UncertainArmClient(FakeClient):
