@@ -577,12 +577,25 @@ action, rollback still runs. This replaces the old persistent notification.
 Disarming an armed area clears all bypasses (panel behavior); disarming an area that is
 already disarmed does not.
 
+**Who can call it.** The action has no per-user limit in Home Assistant: any user or
+automation that can call actions can call it. The alarm user code is the access control.
+The panel refuses a wrong code or a user that may not bypass zones. This is the same model
+as Home Assistant's built-in alarm panel integrations. To keep the code out of reach, store
+it in `secrets.yaml` (see the `!secret` note under [Examples](#examples)) and limit who can
+edit automations, scripts and dashboards.
+
 ---
 
 ## Examples
 
-`!secret` only works in YAML files (such as `automations.yaml` or a package), not in the UI
-automation editor. Store the code in `secrets.yaml`, for example `elk_alarm_code: "1234"`.
+`!secret` only works in YAML files that the UI does not manage: a
+[package](https://www.home-assistant.io/docs/configuration/packages/) or a separately
+included automation file, for example `automation secret: !include automations-secret.yaml`
+in `configuration.yaml` (see
+[Automation YAML](https://www.home-assistant.io/docs/automation/yaml/)). Don't use it in
+`automations.yaml`: the UI automation editor manages that file and can't edit an
+automation that uses `!secret`. Store the code in `secrets.yaml`, for example
+`elk_alarm_code: "1234"` (see [Secrets](https://www.home-assistant.io/docs/configuration/secrets/)).
 
 ### Arm away when everyone leaves
 
