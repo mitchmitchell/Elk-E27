@@ -760,7 +760,17 @@ def _zone_from_coordinator(
 
 
 async def _async_handle_zone_bypass(hass: HomeAssistant, call: ServiceCall) -> None:
-    """Bypass or un-bypass the targeted Elke27 zones."""
+    """
+    Bypass or un-bypass the targeted Elke27 zones.
+
+    When a write fails, every zone that may have changed is written back before
+    the original error is raised, because that error is what the caller must
+    see. A failure of the write-back itself is only logged, never raised, so it
+    cannot replace the original error. Zones left changed are raised as a
+    Repairs issue only when the write-back reaches
+    ``async_report_still_changed_zones``; a write-back that fails before that
+    point leaves a log entry and no issue.
+    """
     code = call.data[ATTR_CODE]
     bypass = call.data[ATTR_BYPASS]
     validated_pin(code)
