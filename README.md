@@ -581,7 +581,9 @@ already disarmed does not.
 automation that can call actions can call it. The alarm user code is the access control.
 The panel refuses a wrong code or a user that may not bypass zones. This is the same model
 as the Home Assistant alarm panels in core. To keep the code out of reach, store it in
-`secrets.yaml` and limit who can edit automations, scripts and dashboards.
+`secrets.yaml` and limit who can edit automations, scripts and dashboards. `!secret` works
+only in YAML files (such as `automations.yaml` or a package), not in the UI automation
+editor.
 
 ---
 
