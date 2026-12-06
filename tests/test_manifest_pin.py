@@ -12,6 +12,7 @@ from packaging.requirements import Requirement
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _MANIFEST = _REPO_ROOT / "custom_components" / "elke27" / "manifest.json"
+_INTEGRATION_VERSION = json.loads(_MANIFEST.read_text(encoding="utf-8"))["version"]
 _REQUIREMENTS_TEST = _REPO_ROOT / "requirements_test.txt"
 _PIN = re.compile(r"^elke27==(?P<version>\d+(?:\.\d+)*)$")
 
@@ -54,3 +55,14 @@ def test_manifest_pin_matches_installed_elke27() -> None:
     match = _PIN.fullmatch(_manifest_pin())
     assert match is not None
     assert package_version("elke27") == match["version"]
+
+
+def test_manifest_version_has_changelog_section_and_release_notes() -> None:
+    """The manifest version tops the CHANGELOG and has a release-notes file."""
+    changelog = (_REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    heading = r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}$"
+    sections = re.findall(heading, changelog, re.MULTILINE)
+    assert sections, "CHANGELOG has no released sections"
+    assert sections[0] == _INTEGRATION_VERSION, (sections[0], _INTEGRATION_VERSION)
+    notes = _REPO_ROOT / "docs" / "release-notes" / f"v{_INTEGRATION_VERSION}.md"
+    assert notes.is_file(), notes

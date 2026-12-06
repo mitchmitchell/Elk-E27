@@ -1064,7 +1064,7 @@ whole °F, so setpoints you set in °C are rounded.
 ### To 0.5.3
 
 Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
-stay the same. This release still uses `elke27` 0.6.0. If you set a zone's "Show as" type,
+stay the same, and nothing breaks. This release still uses `elke27` 0.6.0. If you set a zone's "Show as" type,
 the zone now shows Home Assistant's own icon for that type, and the icon changes when the
 zone opens or closes. Zones without a "Show as" type keep their own icons.
 
@@ -1073,7 +1073,7 @@ zone opens or closes. Zones without a "Show as" type keep their own icons.
 Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release still uses `elke27` 0.6.0. It is a documentation-only update with
 no behavior change: links point at the renamed ElkProducts/Elk-E27 and mitchmitchell/Elk-E27
-repositories, and references to Home Assistant core were removed.
+repositories, and the README section about a possible built-in version was removed.
 
 ### To 0.5.1
 

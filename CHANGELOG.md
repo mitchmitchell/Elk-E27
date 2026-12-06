@@ -12,7 +12,7 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   and re-add. Entity IDs, registry IDs, areas, automations, dashboards and history are
   kept. Minimum Home Assistant is unchanged (2026.10.0).
 - Still uses `elke27` 0.6.0 (unchanged from 0.5.0).
-- **Garage doors:** Garage doors still haven't been tested on real hardware. See
+- **Garage doors:** still not tested on real hardware. See
   [Garage doors](README.md#garage-doors).
 
 ### Fixed
@@ -21,8 +21,7 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   changes when the zone opens or closes. Before, the integration's icon always won, so the
   icon didn't match your choice. Zones without a "Show as" type, including Fire, Water and
   Panic zones, keep their own icons
-  ([#235](https://github.com/mitchmitchell/Elk-E27/pull/235),
-  [#237](https://github.com/mitchmitchell/Elk-E27/pull/237)).
+  ([#235](https://github.com/mitchmitchell/Elk-E27/pull/235)).
 
 ## [0.5.2] - 2026-12-05
 
@@ -31,7 +30,7 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   and re-add. Entity IDs, registry IDs, areas, automations, dashboards and history are
   kept. Minimum Home Assistant is unchanged (2026.10.0).
 - Still uses `elke27` 0.6.0 (unchanged from 0.5.0). Docs only; no behavior change.
-- **Garage doors:** Garage doors still haven't been tested on real hardware. See
+- **Garage doors:** still not tested on real hardware. See
   [Garage doors](README.md#garage-doors).
 
 ### Docs
@@ -39,8 +38,9 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   [ElkProducts/Elk-E27](https://github.com/ElkProducts/Elk-E27) for issues and
   documentation, and [mitchmitchell/Elk-E27](https://github.com/mitchmitchell/Elk-E27) for
   development ([#232](https://github.com/mitchmitchell/Elk-E27/pull/232)).
-- The README and contributing guide now say "Home Assistant" instead of "Home Assistant
-  core" ([#233](https://github.com/mitchmitchell/Elk-E27/pull/233)).
+- Removed the README section and FAQ entry about a possible built-in version of this
+  integration, and reworded the related lines in the README and contributing guide
+  ([#233](https://github.com/mitchmitchell/Elk-E27/pull/233)).
 
 ## [0.5.1] - 2026-12-04
 

@@ -7,7 +7,6 @@ import dataclasses
 from importlib.metadata import PackageNotFoundError, version as package_version
 import json
 from pathlib import Path
-import re
 from unittest.mock import patch
 
 from elke27_lib import ArmMode, CommandResult
@@ -208,14 +207,3 @@ async def test_diagnostics_elke27_version_none_when_not_installed(
 
     lookup.assert_called_once_with("elke27")
     assert result["elke27_version"] is None
-
-
-def test_manifest_version_has_changelog_section_and_release_notes() -> None:
-    """The manifest version tops the CHANGELOG and has a release-notes file."""
-    changelog = (_REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    heading = r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}$"
-    sections = re.findall(heading, changelog, re.MULTILINE)
-    assert sections, "CHANGELOG has no released sections"
-    assert sections[0] == _INTEGRATION_VERSION, (sections[0], _INTEGRATION_VERSION)
-    notes = _REPO_ROOT / "docs" / "release-notes" / f"v{_INTEGRATION_VERSION}.md"
-    assert notes.is_file(), notes
