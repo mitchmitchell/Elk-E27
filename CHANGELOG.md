@@ -5,11 +5,24 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-06
+
+### Upgrade
+- **Update in the Marketplace or HACS and restart Home Assistant.** No re-link, no delete
+  and re-add. Entity IDs, registry IDs, areas, automations, dashboards and history are
+  kept. Minimum Home Assistant is unchanged (2026.10.0).
+- Still uses `elke27` 0.6.0 (unchanged from 0.5.0).
+- **Garage doors:** Garage doors still haven't been tested on real hardware. See
+  [Garage doors](README.md#garage-doors).
+
 ### Fixed
-- When you pick a device class under "Show as" in a zone's entity settings, such as Door,
-  Window or Garage door, the zone now shows Home Assistant's own icons for that choice.
-  Before, the integration's icon always won, so the icon didn't match your choice. Zones
-  without a "Show as" choice keep their current icons.
+- If you set a zone's "Show as" type in its entity settings, such as Door, Window or
+  Garage door, the zone now shows Home Assistant's own icon for that type, and the icon
+  changes when the zone opens or closes. Before, the integration's icon always won, so the
+  icon didn't match your choice. Zones without a "Show as" type, including Fire, Water and
+  Panic zones, keep their own icons
+  ([#235](https://github.com/mitchmitchell/Elk-E27/pull/235),
+  [#237](https://github.com/mitchmitchell/Elk-E27/pull/237)).
 
 ## [0.5.2] - 2026-12-05
 
@@ -18,13 +31,16 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   and re-add. Entity IDs, registry IDs, areas, automations, dashboards and history are
   kept. Minimum Home Assistant is unchanged (2026.10.0).
 - Still uses `elke27` 0.6.0 (unchanged from 0.5.0). Docs only; no behavior change.
+- **Garage doors:** Garage doors still haven't been tested on real hardware. See
+  [Garage doors](README.md#garage-doors).
 
 ### Docs
 - Links now point at the renamed repositories:
   [ElkProducts/Elk-E27](https://github.com/ElkProducts/Elk-E27) for issues and
   documentation, and [mitchmitchell/Elk-E27](https://github.com/mitchmitchell/Elk-E27) for
-  development.
-- Removed references to Home Assistant core from the README and contributing guide.
+  development ([#232](https://github.com/mitchmitchell/Elk-E27/pull/232)).
+- The README and contributing guide now say "Home Assistant" instead of "Home Assistant
+  core" ([#233](https://github.com/mitchmitchell/Elk-E27/pull/233)).
 
 ## [0.5.1] - 2026-12-04
 
