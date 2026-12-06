@@ -459,8 +459,10 @@ made depends on whether the failure is definite:
 - **The arm result is unknown** (a timeout, a dropped connection, or another error where the
   panel may have acted): the bypasses are **left in place**, because the area may be armed
   and relying on them. The error, the Repairs issue and the event say the result is unknown
-  and list the bypassed zones. Check the area on the panel; if it is not armed, clear the
-  bypasses with [`elke27.zone_bypass`](#elke27zone_bypass) and `bypass: false`.
+  and list the bypassed zones. If the call had bypassed nothing, there is no Repairs issue;
+  the error and the event still report the unknown result. Check the area on the panel; if
+  it is not armed, clear the bypasses with [`elke27.zone_bypass`](#elke27zone_bypass) and
+  `bypass: false`.
 
 The rollback sends one un-bypass per zone, in reverse order, and never retries it. This
 matters because the panel only clears bypasses when an **armed** area is disarmed;
@@ -498,17 +500,18 @@ disarmed. Disarming an **armed** area clears its bypasses on the panel; if the a
 armed, the zones listed may still be bypassed, so clear any that are with
 `elke27.zone_bypass` and `bypass: false`. Nothing is retried.
 
-In each case Home Assistant raises an error, creates a Repairs issue for that area, and
-fires an [`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) event, so you
-can alert yourself. The issue goes away when the panel reports the leftover bypasses as
-no longer bypassed, or when the area is later armed as requested. A cancelled call that
-left no leftover bypasses does not raise an issue. If you want to retry, do it in your
-automation.
+In each case Home Assistant raises an error and fires an
+[`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) event, so you can alert
+yourself. It also creates a Repairs issue for that area, but only while zones this call
+bypassed may still be bypassed. A failure that changed nothing (a wrong code, or a refusal
+before any bypass) or whose rollback restored every zone leaves no issue. The issue goes
+away when the panel reports the leftover bypasses as no longer bypassed, or when the area
+is later armed as requested. If you want to retry, do it in your automation.
 
 **Several targets.** Each area is handled on its own, in entity ID order. A failure in one
 area doesn't stop the others, and areas armed earlier in the same call **stay armed**. Each
-failed area gets its own Repairs issue and event. The action reports an error if any area
-failed.
+failed area gets its own event, and its own Repairs issue only if it left zones bypassed.
+The action reports an error if any area failed.
 
 Use the standard `alarm_control_panel.alarm_arm_away` / `alarm_arm_home` actions when you
 want the panel's normal exit delay and auto-stay behavior without automatic bypasses.
@@ -800,10 +803,11 @@ example, wait until the area is `ready` and call the action again.
 **Rollback runs once.** When `elke27.alarm_arm_automatic` undoes its bypasses, each un-bypass
 is sent once and never retried.
 
-A failed `elke27.alarm_arm_automatic` also creates a Repairs issue and fires the
-[`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) event, which you can use
-to retry (see [the example](#retry-automatic-arming-after-a-failure)). The issue clears
-when leftover bypasses are reported as no longer bypassed, or when the area is later
+A failed `elke27.alarm_arm_automatic` fires the
+[`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) event on every failure,
+which you can use to retry (see [the example](#retry-automatic-arming-after-a-failure)).
+It creates a Repairs issue only when zones it bypassed may still be bypassed. The issue
+clears when leftover bypasses are reported as no longer bypassed, or when the area is later
 armed as requested.
 
 ---
@@ -953,7 +957,8 @@ state before retrying.
 - **Uncertain arm result** (`stage: arm_uncertain`, `outcome: unknown`): after a timeout or
   dropped connection, the bypasses are deliberately left in place, because the area may be
   armed. Check the panel. If the area is armed, there's nothing to do. If it isn't, un-bypass
-  the listed zones.
+  the listed zones. With nothing bypassed there is no Repairs issue, only the error and the
+  event.
 - **Cancelled by a disarm** (`stage: cancelled`): if the area never armed, the listed zones may
   still be bypassed. Clear any that are.
 

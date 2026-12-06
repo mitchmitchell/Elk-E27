@@ -26,7 +26,6 @@ from .arm_automatic_errors import (
     arm_automatic_cancelled_error,
     arm_automatic_multi_failed_error,
     arm_automatic_not_armed_error,
-    arm_automatic_pin_required_issue,
     arm_automatic_uncertain_error,
     async_arm_automatic_multi_failed_area_label,
     zone_bypass_failed_pin_required,
@@ -546,7 +545,13 @@ def _async_report_arm_automatic_failure(
     coordinator: Elke27DataUpdateCoordinator,
     pin_required: bool = False,
 ) -> None:
-    """Raise a Repairs issue and fire an event when automatic arming fails."""
+    """
+    Fire an event on every automatic arming failure; raise a Repairs issue if needed.
+
+    The Repairs issue opens only while zones this call bypassed may still be
+    bypassed. A failure that changed nothing, or whose rollback restored every
+    zone, raises its error and fires the event but leaves no issue.
+    """
     uncertain = stage == STAGE_ARM_UNCERTAIN
     if stage == STAGE_CANCELLED:
         err = arm_automatic_cancelled_error(
@@ -577,20 +582,10 @@ def _async_report_arm_automatic_failure(
             pin_required=pin_required,
         )
         leftover = still_bypassed_zones
-    source_key = err.translation_key
-    if (
-        pin_required
-        and source_key is not None
-        and source_key.startswith("pin_required")
-    ):
-        translation_key, placeholders = arm_automatic_pin_required_issue(
-            area_id, snapshot, entity_name=entity_name
-        )
-    else:
-        translation_key = source_key or ""
-        placeholders = dict(err.translation_placeholders or {})
+    translation_key = err.translation_key or ""
+    placeholders = dict(err.translation_placeholders or {})
     leftover_ids = [item.zone_id for item in leftover]
-    if leftover_ids or stage != STAGE_CANCELLED:
+    if leftover_ids:
         notify_arm_automatic_failure(
             hass,
             config_entry_id=config_entry_id,

@@ -62,6 +62,20 @@ _ENTITIES: contextvars.ContextVar[dict[str, tuple[Any, Any]]] = contextvars.Cont
 )
 
 
+def _render_error_message(err: HomeAssistantError) -> str:
+    """Return the catalog text of a translated service error, placeholders filled."""
+    catalog = json.loads(
+        (
+            Path(__file__).resolve().parents[1]
+            / "custom_components/elke27/strings.json"
+        ).read_text(encoding="utf-8")
+    )
+    key = err.translation_key or ""
+    return catalog["exceptions"][key]["message"].format(
+        **(err.translation_placeholders or {})
+    )
+
+
 def _render_arm_issue(notify_mock: Any) -> tuple[str, dict[str, Any], str]:
     """Return issue id parts and the rendered Repairs description."""
     kwargs = notify_mock.call_args.kwargs
@@ -511,17 +525,14 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             unittest.mock.call(1, bypassed=False, pin="1234"),
         ]
         runtime.coordinator.async_arm_area.assert_not_called()
-        create_notification.assert_called_once()
-        _key, kwargs, message = _render_arm_issue(create_notification)
-        assert kwargs["config_entry_id"] == "entry-abc"
-        assert kwargs["area_id"] == 1
+        create_notification.assert_not_called()
+        message = _render_error_message(ctx.exception)
         assert "House (area 1) wasn't armed" in message
         assert "Back Door (2) couldn't be bypassed" in message
         assert "Front Door (1) was restored" in message
         assert ".." not in message
         assert "until the area is disarmed" not in message
         assert "1234" not in message
-        assert "1234" not in str(kwargs["translation_placeholders"])
         hass.bus.async_fire.assert_called_once_with(
             integration.EVENT_ARM_AUTOMATIC_FAILED,
             {
@@ -650,10 +661,8 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         house.coordinator.async_arm_area.assert_awaited_once()
         # Tried once, not retried.
         garage.coordinator.async_arm_area.assert_awaited_once()
-        create_notification.assert_called_once()
-        _key, kwargs, message = _render_arm_issue(create_notification)
-        assert kwargs["config_entry_id"] == "entry-abc"
-        assert kwargs["area_id"] == 2
+        create_notification.assert_not_called()
+        message = _render_error_message(ctx.exception)
         assert "Garage (area 2)" in message or "Area 2" in message
         assert "1234" not in message
         hass.bus.async_fire.assert_called_once_with(
@@ -712,7 +721,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         for key in catalog_keys:
             assert key not in names
         assert "alarm_control_panel" not in names
-        assert notes.call_count == 2
+        notes.assert_not_called()
         assert hass.bus.async_fire.call_count == 2
 
     def _rejected(self) -> Any:
@@ -770,7 +779,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         assert "House" in names
         assert "Garage" in names
         assert "code_rejected" not in names
-        assert notes.call_count == 2
+        notes.assert_not_called()
 
     async def test_multi_failure_unnamed_areas_use_translated_labels(self) -> None:
         """Unnamed areas in the multi-failure summary use the catalog, not Python."""
@@ -1034,7 +1043,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             unittest.mock.call(1, bypassed=False, pin="1234"),
         ]
         runtime.coordinator.async_arm_area.assert_awaited_once()
-        note.assert_called_once()
+        note.assert_not_called()
         data = hass.bus.async_fire.call_args.args[1]
         assert data["stage"] == "arm"
         assert data["outcome"] == "not_armed"
@@ -2039,7 +2048,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         assert ctx.exception.translation_key == "pin_required_arm"
         runtime.coordinator.async_arm_area.assert_not_called()
-        create_notification.assert_called_once()
+        create_notification.assert_not_called()
         data = hass.bus.async_fire.call_args.args[1]
         assert data["stage"] == "bypass"
         assert data["zone_id"] == 1
@@ -2067,7 +2076,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         assert ctx.exception.translation_key == "pin_required_arm"
-        create_notification.assert_called_once()
+        create_notification.assert_not_called()
         hass.bus.async_fire.assert_called_once_with(
             integration.EVENT_ARM_AUTOMATIC_FAILED,
             {

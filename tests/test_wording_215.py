@@ -148,9 +148,9 @@ def test_m5_and_m8_strings_and_en_stay_in_sync_and_hold_issue_keys() -> None:
         "zones_still_bypassed_other",
         "zones_still_unbypassed_one",
         "zones_still_unbypassed_other",
-        "arm_automatic_not_armed_disconnected_rolled_back_named_one",
-        "arm_automatic_cancelled_named",
-        "arm_automatic_uncertain_named",
+        "arm_automatic_not_armed_disconnected_still_bypassed_named_one",
+        "arm_automatic_cancelled_bypasses_named_one",
+        "arm_automatic_uncertain_with_bypasses_named_one",
     ):
         assert key in STRINGS["issues"]
         assert key in EN["issues"]
@@ -235,7 +235,7 @@ async def test_m5_automatic_arming_does_not_create_a_persistent_notification(
     setup: Setup,
     issue_registry: IssueRegistry,
 ) -> None:
-    """M5: automatic arming failures raise a Repairs issue, not a notification."""
+    """M5: a failed automatic arm creates no notification, and no issue if nothing changed."""
     client = FakeClient(Elke27ConnectionError("the panel isn't connected"))
     await setup(client)
     with pytest.raises(HomeAssistantError):
@@ -255,8 +255,7 @@ async def test_m5_automatic_arming_does_not_create_a_persistent_notification(
         for (domain, issue_id), issue in issue_registry.issues.items()
         if domain == DOMAIN and issue_id.startswith("elke27_arm_automatic_")
     ]
-    assert len(issues) == 1
-    assert issues[0].translation_key in STRINGS["issues"]
+    assert issues == []
     assert not hass.data.get("persistent_notification")
 
 
@@ -302,8 +301,40 @@ def test_arm_automatic_issue_clears_when_area_is_reported_armed(
     hass: HomeAssistant,
     issue_registry: IssueRegistry,
 ) -> None:
-    """An empty leftover issue clears when the area is reported armed as requested."""
+    """A leftover issue clears when the area is reported armed as requested."""
     entry_id = "entry-arm"
+    notify_arm_automatic_failure(
+        hass,
+        config_entry_id=entry_id,
+        area_id=1,
+        translation_key="arm_automatic_not_armed_disconnected_still_bypassed_named_one",
+        translation_placeholders={
+            "area_name": "House",
+            "area_number": "1",
+            "still_bypassed_zones": "Front door (16)",
+        },
+        leftover_zones=[
+            ZoneState(
+                zone_id=16, name="Front door", area_id=1, open=False, bypassed=True
+            )
+        ],
+        requested_mode=ArmMode.ARMED_STAY.value,
+    )
+    issue_id = arm_automatic_issue_id(entry_id, 1)
+    area = AreaState(area_id=1, name="House", ready=True, arm_mode=ArmMode.ARMED_STAY)
+    snapshot = dataclasses.replace(PanelSnapshot.empty(), areas={1: area})
+    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, set(), set())
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
+    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, set(), {1})
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+
+
+def test_arm_automatic_issue_with_no_leftover_zones_is_deleted_on_the_next_push(
+    hass: HomeAssistant,
+    issue_registry: IssueRegistry,
+) -> None:
+    """An issue 0.5.1 left with no zones listed clears on the next snapshot push."""
+    entry_id = "entry-orphan"
     notify_arm_automatic_failure(
         hass,
         config_entry_id=entry_id,
@@ -314,11 +345,10 @@ def test_arm_automatic_issue_clears_when_area_is_reported_armed(
         requested_mode=ArmMode.ARMED_STAY.value,
     )
     issue_id = arm_automatic_issue_id(entry_id, 1)
-    area = AreaState(area_id=1, name="House", ready=True, arm_mode=ArmMode.ARMED_STAY)
-    snapshot = dataclasses.replace(PanelSnapshot.empty(), areas={1: area})
-    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, set(), set())
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
-    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, set(), {1})
+    async_reconcile_arm_automatic_issues(
+        hass, entry_id, PanelSnapshot.empty(), set(), set()
+    )
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
