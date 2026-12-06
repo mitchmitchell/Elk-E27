@@ -160,9 +160,11 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 - These are only defaults. If a zone is really something else (for example an interior door
   contact on a `BURG INTERIOR` zone), change it under the entity's settings with **Show as**.
   Home Assistant keeps your choice across reloads, restarts and upgrades.
-- The icon follows the zone definition (burglary entry/exit, perimeter, interior, 24-hour,
-  tamper, fire, CO, panic, medical, automation, power supervision, water, hi/lo temp) and
-  changes when the zone opens.
+- Unless you set **Show as**, the icon follows the zone definition (burglary entry/exit,
+  perimeter, interior, 24-hour, tamper, fire, CO, panic, medical, automation, power
+  supervision, water, hi/lo temp) and changes when the zone opens. With **Show as** set,
+  Home Assistant shows its own open/closed icon for that type. An icon you picked yourself
+  always wins.
 - Hi/lo temperature (HILO TEMP) zones are on/off binary sensors. They don't report a
   temperature.
 - Attributes: `definition`, `bypassed`, `trouble`.
@@ -1063,10 +1065,14 @@ whole °F, so setpoints you set in °C are rounded.
 
 ### To 0.5.3
 
-Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
-stay the same, and nothing breaks. This release still uses `elke27` 0.6.0. If you set a zone's "Show as" type,
-the zone now shows Home Assistant's own icon for that type, and the icon changes when the
-zone opens or closes. Zones without a "Show as" type keep their own icons.
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and
+re-add. Entity IDs stay the same. Your automations and dashboards keep working. This release
+still uses `elke27` 0.6.0. If you set a zone's "Show as" type, the zone now shows Home
+Assistant's own icon for that type, and the icon changes when the zone opens or closes. To
+set it, go to **Settings → Devices & services → Entities**, open the zone, select the gear
+icon, and pick a type under **Show as**. Zones without a "Show as" type keep their own icons.
+If you picked your own icon for the zone, that icon still wins. Clear it in the same
+settings dialog to get the open/closed icon.
 
 ### To 0.5.2
 

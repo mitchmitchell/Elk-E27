@@ -18,9 +18,12 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 ### Fixed
 - If you set a zone's "Show as" type in its entity settings, such as Door, Window or
   Garage door, the zone now shows Home Assistant's own icon for that type, and the icon
-  changes when the zone opens or closes. Before, the integration's icon always won, so the
-  icon didn't match your choice. Zones without a "Show as" type, including Fire, Water and
-  Panic zones, keep their own icons
+  changes when the zone opens or closes. To set it, go to **Settings → Devices & services →
+  Entities**, open the zone, select the gear icon, and pick a type under **Show as**.
+  Before, the integration's icon always won, so the icon didn't match your choice. Zones
+  without a "Show as" type, including Fire, Water and Panic zones, keep their own icons. If
+  you picked your own icon for the zone, that icon still wins. Clear it in the same
+  settings dialog to get the open/closed icon
   ([#235](https://github.com/mitchmitchell/Elk-E27/pull/235)).
 
 ## [0.5.2] - 2026-12-05
