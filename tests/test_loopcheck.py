@@ -55,6 +55,7 @@ BAD = {
     "bad_elk108_loop.py": [("ELK002", 1), ("ELK108", 6)],
     "bad_elk109_loop.py": [("ELK109", 5)],
     "bad_elk110_loop.py": [("ELK110", 5)],
+    "bad_elk111_loop.py": [("ELK111", 6), ("ELK111", 10), ("ELK111", 14)],
     "bad_unsuffixed_imports_session.py": [("ELK001", 1)],
     "bad_noqa_no_reason_loop.py": [("ELK003", 5), ("ELK101", 5)],
     "bad_async_in_thread.py": [("ELK004", 1)],
@@ -78,7 +79,7 @@ def test_good_fixture_passes(name: str) -> None:
 def test_every_code_has_a_bad_fixture() -> None:
     covered = {code for findings in BAD.values() for code, _ in findings}
     expected = {f"ELK00{n}" for n in range(1, 5)} | {
-        f"ELK1{n:02d}" for n in range(1, 11)
+        f"ELK1{n:02d}" for n in range(1, 12)
     }
     assert expected <= covered
 
@@ -238,3 +239,118 @@ def test_single_positional_blocking_true_is_still_blocking(tmp_path: Path) -> No
 def test_positional_timeout_makes_acquire_nonblocking(tmp_path: Path) -> None:
     body = "    lock.acquire(True, 1)\n    q.get(True, 1)\n    q.put(1, True, 1)\n"
     assert _lock_and_queue_findings(tmp_path, body) == []
+
+
+ELK111_SOURCES = {
+    "reload": (
+        "import importlib\nimport json\n\n\n"
+        "def f():\n    return importlib.reload(json)\n"
+    ),
+    "importlib-dunder-import": (
+        "import importlib\n\n\ndef f():\n    return importlib.__import__('json')\n"
+    ),
+    "from-import-import_module": (
+        "from importlib import import_module\n\n\n"
+        "def f():\n    return import_module('json')\n"
+    ),
+    "metadata-attribute-call": (
+        "import importlib.metadata\n\n\n"
+        "def f():\n    return importlib.metadata.version('elke27')\n"
+    ),
+    "importlib_metadata-backport": (
+        "import importlib_metadata\n\n\n"
+        "def f():\n    return importlib_metadata.version('elke27')\n"
+    ),
+    "pkg_resources": (
+        "import pkg_resources\n\n\n"
+        "def f():\n    return pkg_resources.get_distribution('elke27')\n"
+    ),
+    "import_module-in-async-def": (
+        "import importlib\n\n\n"
+        "async def f():\n    return importlib.import_module('json')\n"
+    ),
+    "metadata-in-async-def": (
+        "from importlib.metadata import version\n\n\n"
+        "async def f():\n    return version('elke27')\n"
+    ),
+    "getattr-import_module": (
+        "import importlib\n\n\n"
+        "def f():\n    return getattr(importlib, 'import_module')('json')\n"
+    ),
+    "builtins-dunder-import": (
+        "import builtins\n\n\ndef f():\n    return builtins.__import__('json')\n"
+    ),
+    "pkg_resources-WorkingSet": (
+        "import pkg_resources\n\n\ndef f():\n    return pkg_resources.WorkingSet()\n"
+    ),
+    "pkg_resources-Environment": (
+        "import pkg_resources\n\n\ndef f():\n    return pkg_resources.Environment()\n"
+    ),
+    "find_spec": (
+        "import importlib.util\n\n\n"
+        "def f():\n    return importlib.util.find_spec('json')\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("source", ELK111_SOURCES.values(), ids=ELK111_SOURCES.keys())
+def test_elk111_flags_each_matcher_entry(tmp_path: Path, source: str) -> None:
+    """Each ELK111 entry and call form is flagged once, on the call line (D55)."""
+    path = tmp_path / "probe_loop.py"
+    path.write_text(source, encoding="utf-8")
+    findings = loopcheck.check_source(source, path, loopcheck.Config(root=tmp_path))
+    assert [(f.code, f.line) for f in findings] == [("ELK111", source.count("\n"))]
+
+
+@pytest.mark.parametrize(
+    "exception",
+    [
+        "importlib.metadata.PackageNotFoundError",
+        "importlib_metadata.PackageNotFoundError",
+        "pkg_resources.DistributionNotFound",
+        "pkg_resources.VersionConflict",
+    ],
+)
+def test_elk111_ignores_metadata_exception_classes(
+    tmp_path: Path, exception: str
+) -> None:
+    """Building a metadata exception reads no files: not ELK111 (D55 N2)."""
+    module = exception.rpartition(".")[0]
+    source = f"import {module}\n\n\ndef f():\n    return {exception}('elke27')\n"
+    path = tmp_path / "probe_loop.py"
+    path.write_text(source, encoding="utf-8")
+    assert loopcheck.check_source(source, path, loopcheck.Config(root=tmp_path)) == []
+
+
+def _elk111(tmp_path: Path, source: str) -> list[tuple[str, int]]:
+    path = tmp_path / "probe_loop.py"
+    path.write_text(source, encoding="utf-8")
+    findings = loopcheck.check_source(source, path, loopcheck.Config(root=tmp_path))
+    return [(f.code, f.line) for f in findings]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "importlib.metadata.distribution('elke27')",
+        "importlib.metadata.distributions()",
+        "importlib.metadata.files('elke27')",
+        "importlib.metadata.requires('elke27')",
+        "importlib.metadata.metadata('elke27')",
+        "importlib.metadata.entry_points()",
+        "importlib.metadata.packages_distributions()",
+    ],
+)
+def test_elk111_flags_every_metadata_reader(tmp_path: Path, call: str) -> None:
+    """Every importlib.metadata reader is ELK111; the no-I/O list is exceptions only."""
+    source = f"import importlib.metadata\n\n\ndef f():\n    return {call}\n"
+    assert _elk111(tmp_path, source) == [("ELK111", 5)]
+
+
+def test_elk111_getattr_resolution_needs_builtin_getattr(tmp_path: Path) -> None:
+    """A local function named like getattr does not resolve to the imported member."""
+    source = (
+        "import importlib\n\n\ndef pick(a, b):\n    return a\n\n\n"
+        "def f():\n    return pick(importlib, 'import_module')('json')\n"
+    )
+    assert _elk111(tmp_path, source) == []

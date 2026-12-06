@@ -54,6 +54,7 @@ if _HAS_DEPS:
         AlarmControlPanelState,
     )
     from homeassistant.components.binary_sensor import BinarySensorDeviceClass
+    from homeassistant.helpers import entity_registry as er
     from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, format_mac
 
 
@@ -460,6 +461,49 @@ class ZoneEntityTest(unittest.TestCase):
             "bypassed": None,
             "trouble": False,
         }
+
+    def _perimeter_zone(self, *, open_state: bool) -> Any:
+        zone = ZoneState(zone_id=3, name="Patio", open=open_state)
+        definition = ZoneDefinition(
+            zone_id=3,
+            name="Patio Door",
+            definition="BURG PERIM INST",
+            zone_type="Door",
+        )
+        snapshot = _snapshot(zones={3: zone}, zone_definitions={3: definition})
+        return Elke27ZoneBinarySensor(
+            _bound(_hub(), snapshot), _entry(), 3, zone, definition
+        )
+
+    def _registry_entry(self, device_class: str | None) -> Any:
+        return MagicMock(spec=er.RegistryEntry, device_class=device_class)
+
+    def test_show_as_device_class_leaves_icon_to_home_assistant(self) -> None:
+        """A "Show as" device class drops our icon in favor of HA's state icons."""
+        for open_state in (True, False):
+            entity = self._perimeter_zone(open_state=open_state)
+            entity.registry_entry = self._registry_entry(BinarySensorDeviceClass.DOOR)
+            assert entity.icon is None
+
+    def test_every_show_as_device_class_leaves_icon_to_home_assistant(self) -> None:
+        """Any "Show as" choice, not only Door, drops our icon for open and closed."""
+        for device_class in BinarySensorDeviceClass:
+            for open_state in (True, False):
+                with self.subTest(device_class=device_class, open_state=open_state):
+                    entity = self._perimeter_zone(open_state=open_state)
+                    entity.registry_entry = self._registry_entry(device_class)
+                    assert entity.icon is None
+
+    def test_without_show_as_keeps_definition_icons(self) -> None:
+        """With no "Show as" choice the definition icons still follow state."""
+        for registry_entry in (None, self._registry_entry(None)):
+            for open_state, icon in (
+                (True, "mdi:window-open"),
+                (False, "mdi:window-closed"),
+            ):
+                entity = self._perimeter_zone(open_state=open_state)
+                entity.registry_entry = registry_entry
+                assert entity.icon == icon
 
     def test_unknown_open_state(self) -> None:
         """A zone with open=None stays unknown, not closed."""

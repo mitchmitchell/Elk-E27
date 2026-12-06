@@ -125,204 +125,6 @@
     }
   },
   "exceptions": {
-    "arm_automatic_cancelled_arm_sent_named": {
-      "message": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it. The arm had already been sent. If these zones are still bypassed, clear them with the zone bypass service: {bypassed_zone_numbers}."
-    },
-    "arm_automatic_cancelled_arm_sent_unnamed": {
-      "message": "Automatic arming for Area {area_number} stopped because someone disarmed it. The arm had already been sent. If these zones are still bypassed, clear them with the zone bypass service: {bypassed_zone_numbers}."
-    },
-    "arm_automatic_cancelled_bypasses_named": {
-      "message": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it. These zones may still be bypassed: {bypassed_zone_numbers}. If they are, clear them with the zone bypass service."
-    },
-    "arm_automatic_cancelled_bypasses_unnamed": {
-      "message": "Automatic arming for Area {area_number} stopped because someone disarmed it. These zones may still be bypassed: {bypassed_zone_numbers}. If they are, clear them with the zone bypass service."
-    },
-    "arm_automatic_cancelled_named": {
-      "message": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it."
-    },
-    "arm_automatic_cancelled_unnamed": {
-      "message": "Automatic arming for Area {area_number} stopped because someone disarmed it."
-    },
-    "arm_automatic_multi_failed": {
-      "message": "Automatic arming failed for {failed_count} of {total_count} areas: {failed_area_names}."
-    },
-    "arm_automatic_multi_failed_area_unnamed": {
-      "message": "Area {area_number}"
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_named_zone_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone_name} (zone {zone_number}). Check the zone's status, then try again."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_named_zone_unnamed": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for Zone {zone_number}. Check the zone's status, then try again."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_named_zone_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone_name} (zone {zone_number}). Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_named_zone_unnamed": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for Zone {zone_number}. Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_unnamed_zone_named": {
-      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone_name} (zone {zone_number}). Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_unnamed_zone_unnamed": {
-      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for Zone {zone_number}. Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_named_zone_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone_name} (zone {zone_number}). Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_named_zone_unnamed": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for Zone {zone_number}. Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_unnamed_zone_named": {
-      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone_name} (zone {zone_number}). Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_unnamed_zone_unnamed": {
-      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for Zone {zone_number}. Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_named_zone_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone_name} (zone {zone_number}). These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_named_zone_unnamed": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for Zone {zone_number}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_unnamed_zone_named": {
-      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone_name} (zone {zone_number}). These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_unnamed_zone_unnamed": {
-      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for Zone {zone_number}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_unnamed_zone_named": {
-      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone_name} (zone {zone_number}). Check the zone's status, then try again."
-    },
-    "arm_automatic_not_armed_bypass_unconfirmed_unnamed_zone_unnamed": {
-      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for Zone {zone_number}. Check the zone's status, then try again."
-    },
-    "arm_automatic_not_armed_disconnected_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. Check its network connection, then try again."
-    },
-    "arm_automatic_not_armed_disconnected_partial_rollback_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_disconnected_partial_rollback_unnamed": {
-      "message": "Area {area_number} wasn't armed. The panel isn't connected. Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_disconnected_rolled_back_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_disconnected_rolled_back_unnamed": {
-      "message": "Area {area_number} wasn't armed. The panel isn't connected. Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_disconnected_still_bypassed_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_disconnected_still_bypassed_unnamed": {
-      "message": "Area {area_number} wasn't armed. The panel isn't connected. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_disconnected_unnamed": {
-      "message": "Area {area_number} wasn't armed. The panel isn't connected. Check its network connection, then try again."
-    },
-    "arm_automatic_not_armed_pin_required_rolled_back_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_pin_required_rolled_back_unnamed": {
-      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area. Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_pin_required_still_bypassed_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_unnamed": {
-      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area. Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_pin_required_still_bypassed_unnamed": {
-      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_refused_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. Check that the area is ready, then try again."
-    },
-    "arm_automatic_not_armed_refused_partial_rollback_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_refused_partial_rollback_unnamed": {
-      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_refused_rolled_back_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_refused_rolled_back_unnamed": {
-      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_refused_still_bypassed_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_refused_still_bypassed_unnamed": {
-      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_refused_unnamed": {
-      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. Check that the area is ready, then try again."
-    },
-    "arm_automatic_not_armed_zone_named_zone_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. {zone_name} (zone {zone_number}) couldn't be bypassed. Close or bypass open zones, then try again."
-    },
-    "arm_automatic_not_armed_zone_named_zone_unnamed": {
-      "message": "{area_name} (area {area_number}) wasn't armed. Zone {zone_number} couldn't be bypassed. Close or bypass open zones, then try again."
-    },
-    "arm_automatic_not_armed_zone_partial_rollback_named_zone_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. {zone_name} (zone {zone_number}) couldn't be bypassed. Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_zone_partial_rollback_named_zone_unnamed": {
-      "message": "{area_name} (area {area_number}) wasn't armed. Zone {zone_number} couldn't be bypassed. Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_zone_partial_rollback_unnamed_zone_named": {
-      "message": "Area {area_number} wasn't armed. {zone_name} (zone {zone_number}) couldn't be bypassed. Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_zone_partial_rollback_unnamed_zone_unnamed": {
-      "message": "Area {area_number} wasn't armed. Zone {zone_number} couldn't be bypassed. Bypasses were cleared: zones {cleared_zone_numbers}. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_zone_rolled_back_named_zone_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. {zone_name} (zone {zone_number}) couldn't be bypassed. Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_zone_rolled_back_named_zone_unnamed": {
-      "message": "{area_name} (area {area_number}) wasn't armed. Zone {zone_number} couldn't be bypassed. Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_zone_rolled_back_unnamed_zone_named": {
-      "message": "Area {area_number} wasn't armed. {zone_name} (zone {zone_number}) couldn't be bypassed. Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_zone_rolled_back_unnamed_zone_unnamed": {
-      "message": "Area {area_number} wasn't armed. Zone {zone_number} couldn't be bypassed. Bypasses were cleared: zones {cleared_zone_numbers}."
-    },
-    "arm_automatic_not_armed_zone_still_bypassed_named_zone_named": {
-      "message": "{area_name} (area {area_number}) wasn't armed. {zone_name} (zone {zone_number}) couldn't be bypassed. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_zone_still_bypassed_named_zone_unnamed": {
-      "message": "{area_name} (area {area_number}) wasn't armed. Zone {zone_number} couldn't be bypassed. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_zone_still_bypassed_unnamed_zone_named": {
-      "message": "Area {area_number} wasn't armed. {zone_name} (zone {zone_number}) couldn't be bypassed. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_zone_still_bypassed_unnamed_zone_unnamed": {
-      "message": "Area {area_number} wasn't armed. Zone {zone_number} couldn't be bypassed. These zones are still bypassed: {still_bypassed_zone_numbers}. Clear them with the zone bypass service."
-    },
-    "arm_automatic_not_armed_zone_unnamed_zone_named": {
-      "message": "Area {area_number} wasn't armed. {zone_name} (zone {zone_number}) couldn't be bypassed. Close or bypass open zones, then try again."
-    },
-    "arm_automatic_not_armed_zone_unnamed_zone_unnamed": {
-      "message": "Area {area_number} wasn't armed. Zone {zone_number} couldn't be bypassed. Close or bypass open zones, then try again."
-    },
-    "arm_automatic_uncertain_named": {
-      "message": "{area_name} (area {area_number}) may or may not be armed. Check the area on the panel."
-    },
-    "arm_automatic_uncertain_unnamed": {
-      "message": "Area {area_number} may or may not be armed. Check the area on the panel."
-    },
-    "arm_automatic_uncertain_with_bypasses_named": {
-      "message": "{area_name} (area {area_number}) may or may not be armed. Check the area on the panel. These zones were left bypassed: {bypassed_zone_numbers}. If the area isn't armed, clear the bypasses with the zone bypass service."
-    },
-    "arm_automatic_uncertain_with_bypasses_unnamed": {
-      "message": "Area {area_number} may or may not be armed. Check the area on the panel. These zones were left bypassed: {bypassed_zone_numbers}. If the area isn't armed, clear the bypasses with the zone bypass service."
-    },
     "arm_mode_not_supported": {
       "message": "This panel doesn't support that arming mode."
     },
@@ -332,8 +134,8 @@
     "night_arm_firmware_unknown": {
       "message": "Arm night isn't available because the panel application firmware version is unknown."
     },
-    "night_arm_outcome_unknown": {
-      "message": "Arm night may or may not have reached the panel. Check the area on the keypad before trying again."
+    "arm_outcome_unknown": {
+      "message": "Arming may or may not have reached the panel. Check the area on the keypad before trying again."
     },
     "night_arm_stay_instant_required": {
       "message": "Arm night needs Stay Instant enabled for this area in panel settings."
@@ -393,16 +195,16 @@
       "message": "This panel was set up with an older version. Remove it and add it again."
     },
     "legacy_migration_blocked": {
-      "message": "The upgrade is blocked by leftover entities. Open Settings \u2192 Repairs to fix it."
+      "message": "The upgrade is blocked by leftover entities. Open Settings → Repairs to fix it."
     },
     "legacy_migration_partial": {
-      "message": "The upgrade was interrupted. Open Settings \u2192 Repairs to finish it."
+      "message": "The upgrade was interrupted. Open Settings → Repairs to finish it."
     },
     "legacy_migration_record_malformed": {
-      "message": "Elk E27 couldn't read its upgrade notes. Open Settings \u2192 Repairs to fix it."
+      "message": "Elk E27 couldn't read its upgrade notes. Open Settings → Repairs to fix it."
     },
     "legacy_migration_write_failed": {
-      "message": "The upgrade couldn't save, and nothing was changed. Open Settings \u2192 Repairs to retry."
+      "message": "The upgrade couldn't save, and nothing was changed. Open Settings → Repairs to retry."
     },
     "legacy_relink_required": {
       "message": "Elk E27 was upgraded from the older version (0.1). Select Reconfigure and enter the access code and passphrase to finish; your entities are kept."
@@ -458,17 +260,518 @@
     "temperature_required": {
       "message": "Set a target temperature."
     },
+    "arm_automatic_multi_failed": {
+      "message": "Automatic arming failed for {failed_count} of {total_count} areas: {failed_area_names}."
+    },
+    "arm_automatic_multi_failed_area_unnamed": {
+      "message": "Area {area_number}"
+    },
+    "arm_automatic_cancelled_named": {
+      "message": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it."
+    },
+    "arm_automatic_uncertain_named": {
+      "message": "{area_name} (area {area_number}) may or may not be armed. Check the area on the panel."
+    },
+    "arm_automatic_not_armed_disconnected_named": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. Check its network connection, then try again."
+    },
+    "arm_automatic_not_armed_refused_named": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. Check that the area is ready, then try again."
+    },
+    "arm_automatic_not_armed_pin_required_named": {
+      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area."
+    },
+    "arm_automatic_not_armed_zone_named": {
+      "message": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. Close or bypass open zones, then try again."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_named": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. Check the zone's status, then try again."
+    },
+    "arm_automatic_cancelled_arm_sent_named_one": {
+      "message": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it. The arm had already been sent. If this zone is still bypassed, clear it with the Bypass zone action: {still_bypassed_zones}."
+    },
+    "arm_automatic_cancelled_bypasses_named_one": {
+      "message": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it. This zone may still be bypassed: {still_bypassed_zones}. If it is, clear it with the Bypass zone action."
+    },
+    "arm_automatic_uncertain_with_bypasses_named_one": {
+      "message": "{area_name} (area {area_number}) may or may not be armed. Check the area on the panel. This zone was left bypassed: {still_bypassed_zones}. If the area isn't armed, clear the bypass with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_still_bypassed_named_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_still_bypassed_named_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_named_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_still_bypassed_named_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_named_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_rolled_back_named_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_refused_rolled_back_named_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_pin_required_rolled_back_named_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_zone_rolled_back_named_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_named_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored."
+    },
+    "arm_automatic_cancelled_arm_sent_named_other": {
+      "message": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it. The arm had already been sent. If these zones are still bypassed, clear them with the Bypass zone action: {still_bypassed_zones}."
+    },
+    "arm_automatic_cancelled_bypasses_named_other": {
+      "message": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it. These zones may still be bypassed: {still_bypassed_zones}. If they are, clear them with the Bypass zone action."
+    },
+    "arm_automatic_uncertain_with_bypasses_named_other": {
+      "message": "{area_name} (area {area_number}) may or may not be armed. Check the area on the panel. These zones were left bypassed: {still_bypassed_zones}. If the area isn't armed, clear the bypasses with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_still_bypassed_named_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_still_bypassed_named_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_named_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_still_bypassed_named_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_named_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_rolled_back_named_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_refused_rolled_back_named_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_pin_required_rolled_back_named_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_zone_rolled_back_named_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_named_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_named_one_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_named_one_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_named_one_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_named_one_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_named_one_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_named_one_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_named_one_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_named_one_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_named_one_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_named_one_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_named_other_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_named_other_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_named_other_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_named_other_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_named_other_one": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_named_other_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_named_other_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_named_other_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_named_other_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_named_other_other": {
+      "message": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_cancelled_unnamed": {
+      "message": "Automatic arming for Area {area_number} stopped because someone disarmed it."
+    },
+    "arm_automatic_uncertain_unnamed": {
+      "message": "Area {area_number} may or may not be armed. Check the area on the panel."
+    },
+    "arm_automatic_not_armed_disconnected_unnamed": {
+      "message": "Area {area_number} wasn't armed. The panel isn't connected. Check its network connection, then try again."
+    },
+    "arm_automatic_not_armed_refused_unnamed": {
+      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. Check that the area is ready, then try again."
+    },
+    "arm_automatic_not_armed_pin_required_unnamed": {
+      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area."
+    },
+    "arm_automatic_not_armed_zone_unnamed": {
+      "message": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. Close or bypass open zones, then try again."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_unnamed": {
+      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. Check the zone's status, then try again."
+    },
+    "arm_automatic_cancelled_arm_sent_unnamed_one": {
+      "message": "Automatic arming for Area {area_number} stopped because someone disarmed it. The arm had already been sent. If this zone is still bypassed, clear it with the Bypass zone action: {still_bypassed_zones}."
+    },
+    "arm_automatic_cancelled_bypasses_unnamed_one": {
+      "message": "Automatic arming for Area {area_number} stopped because someone disarmed it. This zone may still be bypassed: {still_bypassed_zones}. If it is, clear it with the Bypass zone action."
+    },
+    "arm_automatic_uncertain_with_bypasses_unnamed_one": {
+      "message": "Area {area_number} may or may not be armed. Check the area on the panel. This zone was left bypassed: {still_bypassed_zones}. If the area isn't armed, clear the bypass with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_still_bypassed_unnamed_one": {
+      "message": "Area {area_number} wasn't armed. The panel isn't connected. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_still_bypassed_unnamed_one": {
+      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_unnamed_one": {
+      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_still_bypassed_unnamed_one": {
+      "message": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_unnamed_one": {
+      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_rolled_back_unnamed_one": {
+      "message": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_refused_rolled_back_unnamed_one": {
+      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_pin_required_rolled_back_unnamed_one": {
+      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_zone_rolled_back_unnamed_one": {
+      "message": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_unnamed_one": {
+      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored."
+    },
+    "arm_automatic_cancelled_arm_sent_unnamed_other": {
+      "message": "Automatic arming for Area {area_number} stopped because someone disarmed it. The arm had already been sent. If these zones are still bypassed, clear them with the Bypass zone action: {still_bypassed_zones}."
+    },
+    "arm_automatic_cancelled_bypasses_unnamed_other": {
+      "message": "Automatic arming for Area {area_number} stopped because someone disarmed it. These zones may still be bypassed: {still_bypassed_zones}. If they are, clear them with the Bypass zone action."
+    },
+    "arm_automatic_uncertain_with_bypasses_unnamed_other": {
+      "message": "Area {area_number} may or may not be armed. Check the area on the panel. These zones were left bypassed: {still_bypassed_zones}. If the area isn't armed, clear the bypasses with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_still_bypassed_unnamed_other": {
+      "message": "Area {area_number} wasn't armed. The panel isn't connected. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_still_bypassed_unnamed_other": {
+      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_unnamed_other": {
+      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_still_bypassed_unnamed_other": {
+      "message": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_unnamed_other": {
+      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_rolled_back_unnamed_other": {
+      "message": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_refused_rolled_back_unnamed_other": {
+      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_pin_required_rolled_back_unnamed_other": {
+      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_zone_rolled_back_unnamed_other": {
+      "message": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_unnamed_other": {
+      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_unnamed_one_one": {
+      "message": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_unnamed_one_one": {
+      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_unnamed_one_one": {
+      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_unnamed_one_one": {
+      "message": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_unnamed_one_one": {
+      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_unnamed_one_other": {
+      "message": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_unnamed_one_other": {
+      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_unnamed_one_other": {
+      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_unnamed_one_other": {
+      "message": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_unnamed_one_other": {
+      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_unnamed_other_one": {
+      "message": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_unnamed_other_one": {
+      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_unnamed_other_one": {
+      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_unnamed_other_one": {
+      "message": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_unnamed_other_one": {
+      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_unnamed_other_other": {
+      "message": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_unnamed_other_other": {
+      "message": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_unnamed_other_other": {
+      "message": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_unnamed_other_other": {
+      "message": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_unnamed_other_other": {
+      "message": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "zone_bypass_failed_rolled_back_one": {
+      "message": "{zone}: {reason} {restored_zones} was restored."
+    },
+    "zone_bypass_failed_not_acknowledged_rolled_back_one": {
+      "message": "{zone}: The panel didn't confirm the change. {restored_zones} was restored."
+    },
+    "zone_bypass_failed_still_bypassed_no_restore_one": {
+      "message": "{zone}: {reason} This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "zone_bypass_failed_still_unbypassed_no_restore_one": {
+      "message": "{zone}: {reason} This zone is no longer bypassed: {no_longer_bypassed_zones}. Bypass it again with the Bypass zone action."
+    },
+    "zone_bypass_failed_not_acknowledged_still_bypassed_no_restore_one": {
+      "message": "{zone}: The panel didn't confirm the change. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "zone_bypass_failed_not_acknowledged_still_unbypassed_no_restore_one": {
+      "message": "{zone}: The panel didn't confirm the change. This zone is no longer bypassed: {no_longer_bypassed_zones}. Bypass it again with the Bypass zone action."
+    },
+    "zone_bypass_failed_unconfirmed_one": {
+      "message": "{zone}: {reason} Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_rolled_back_other": {
+      "message": "{zone}: {reason} {restored_zones} were restored."
+    },
+    "zone_bypass_failed_not_acknowledged_rolled_back_other": {
+      "message": "{zone}: The panel didn't confirm the change. {restored_zones} were restored."
+    },
+    "zone_bypass_failed_still_bypassed_no_restore_other": {
+      "message": "{zone}: {reason} These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "zone_bypass_failed_still_unbypassed_no_restore_other": {
+      "message": "{zone}: {reason} These zones are no longer bypassed: {no_longer_bypassed_zones}. Bypass them again with the Bypass zone action."
+    },
+    "zone_bypass_failed_not_acknowledged_still_bypassed_no_restore_other": {
+      "message": "{zone}: The panel didn't confirm the change. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "zone_bypass_failed_not_acknowledged_still_unbypassed_no_restore_other": {
+      "message": "{zone}: The panel didn't confirm the change. These zones are no longer bypassed: {no_longer_bypassed_zones}. Bypass them again with the Bypass zone action."
+    },
+    "zone_bypass_failed_unconfirmed_other": {
+      "message": "{zone}: {reason} Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_bypassed_one_one": {
+      "message": "{zone}: {reason} {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "zone_bypass_failed_still_unbypassed_one_one": {
+      "message": "{zone}: {reason} {restored_zones} was restored. This zone is no longer bypassed: {no_longer_bypassed_zones}. Bypass it again with the Bypass zone action."
+    },
+    "zone_bypass_failed_not_acknowledged_still_bypassed_one_one": {
+      "message": "{zone}: The panel didn't confirm the change. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "zone_bypass_failed_not_acknowledged_still_unbypassed_one_one": {
+      "message": "{zone}: The panel didn't confirm the change. {restored_zones} was restored. This zone is no longer bypassed: {no_longer_bypassed_zones}. Bypass it again with the Bypass zone action."
+    },
+    "zone_bypass_failed_restored_unconfirmed_one_one": {
+      "message": "{zone}: {reason} {restored_zones} was restored. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_bypassed_unconfirmed_one_one": {
+      "message": "{zone}: {reason} This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_unbypassed_unconfirmed_one_one": {
+      "message": "{zone}: {reason} This zone is no longer bypassed: {no_longer_bypassed_zones}. Bypass it again with the Bypass zone action. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_bypassed_one_other": {
+      "message": "{zone}: {reason} {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "zone_bypass_failed_still_unbypassed_one_other": {
+      "message": "{zone}: {reason} {restored_zones} was restored. These zones are no longer bypassed: {no_longer_bypassed_zones}. Bypass them again with the Bypass zone action."
+    },
+    "zone_bypass_failed_not_acknowledged_still_bypassed_one_other": {
+      "message": "{zone}: The panel didn't confirm the change. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "zone_bypass_failed_not_acknowledged_still_unbypassed_one_other": {
+      "message": "{zone}: The panel didn't confirm the change. {restored_zones} was restored. These zones are no longer bypassed: {no_longer_bypassed_zones}. Bypass them again with the Bypass zone action."
+    },
+    "zone_bypass_failed_restored_unconfirmed_one_other": {
+      "message": "{zone}: {reason} {restored_zones} was restored. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_bypassed_unconfirmed_one_other": {
+      "message": "{zone}: {reason} This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_unbypassed_unconfirmed_one_other": {
+      "message": "{zone}: {reason} This zone is no longer bypassed: {no_longer_bypassed_zones}. Bypass it again with the Bypass zone action. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_bypassed_other_one": {
+      "message": "{zone}: {reason} {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "zone_bypass_failed_still_unbypassed_other_one": {
+      "message": "{zone}: {reason} {restored_zones} were restored. This zone is no longer bypassed: {no_longer_bypassed_zones}. Bypass it again with the Bypass zone action."
+    },
+    "zone_bypass_failed_not_acknowledged_still_bypassed_other_one": {
+      "message": "{zone}: The panel didn't confirm the change. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "zone_bypass_failed_not_acknowledged_still_unbypassed_other_one": {
+      "message": "{zone}: The panel didn't confirm the change. {restored_zones} were restored. This zone is no longer bypassed: {no_longer_bypassed_zones}. Bypass it again with the Bypass zone action."
+    },
+    "zone_bypass_failed_restored_unconfirmed_other_one": {
+      "message": "{zone}: {reason} {restored_zones} were restored. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_bypassed_unconfirmed_other_one": {
+      "message": "{zone}: {reason} These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_unbypassed_unconfirmed_other_one": {
+      "message": "{zone}: {reason} These zones are no longer bypassed: {no_longer_bypassed_zones}. Bypass them again with the Bypass zone action. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_bypassed_other_other": {
+      "message": "{zone}: {reason} {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "zone_bypass_failed_still_unbypassed_other_other": {
+      "message": "{zone}: {reason} {restored_zones} were restored. These zones are no longer bypassed: {no_longer_bypassed_zones}. Bypass them again with the Bypass zone action."
+    },
+    "zone_bypass_failed_not_acknowledged_still_bypassed_other_other": {
+      "message": "{zone}: The panel didn't confirm the change. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "zone_bypass_failed_not_acknowledged_still_unbypassed_other_other": {
+      "message": "{zone}: The panel didn't confirm the change. {restored_zones} were restored. These zones are no longer bypassed: {no_longer_bypassed_zones}. Bypass them again with the Bypass zone action."
+    },
+    "zone_bypass_failed_restored_unconfirmed_other_other": {
+      "message": "{zone}: {reason} {restored_zones} were restored. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_bypassed_unconfirmed_other_other": {
+      "message": "{zone}: {reason} These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_still_unbypassed_unconfirmed_other_other": {
+      "message": "{zone}: {reason} These zones are no longer bypassed: {no_longer_bypassed_zones}. Bypass them again with the Bypass zone action. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_bypassed_unconfirmed_one_one_one": {
+      "message": "{zone}: {reason} {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_unbypassed_unconfirmed_one_one_one": {
+      "message": "{zone}: {reason} {restored_zones} was restored. This zone is no longer bypassed: {no_longer_bypassed_zones}. Bypass it again with the Bypass zone action. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_bypassed_unconfirmed_one_one_other": {
+      "message": "{zone}: {reason} {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_unbypassed_unconfirmed_one_one_other": {
+      "message": "{zone}: {reason} {restored_zones} was restored. This zone is no longer bypassed: {no_longer_bypassed_zones}. Bypass it again with the Bypass zone action. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_bypassed_unconfirmed_one_other_one": {
+      "message": "{zone}: {reason} {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_unbypassed_unconfirmed_one_other_one": {
+      "message": "{zone}: {reason} {restored_zones} was restored. These zones are no longer bypassed: {no_longer_bypassed_zones}. Bypass them again with the Bypass zone action. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_bypassed_unconfirmed_one_other_other": {
+      "message": "{zone}: {reason} {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_unbypassed_unconfirmed_one_other_other": {
+      "message": "{zone}: {reason} {restored_zones} was restored. These zones are no longer bypassed: {no_longer_bypassed_zones}. Bypass them again with the Bypass zone action. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_bypassed_unconfirmed_other_one_one": {
+      "message": "{zone}: {reason} {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_unbypassed_unconfirmed_other_one_one": {
+      "message": "{zone}: {reason} {restored_zones} were restored. This zone is no longer bypassed: {no_longer_bypassed_zones}. Bypass it again with the Bypass zone action. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_bypassed_unconfirmed_other_one_other": {
+      "message": "{zone}: {reason} {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_unbypassed_unconfirmed_other_one_other": {
+      "message": "{zone}: {reason} {restored_zones} were restored. This zone is no longer bypassed: {no_longer_bypassed_zones}. Bypass it again with the Bypass zone action. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_bypassed_unconfirmed_other_other_one": {
+      "message": "{zone}: {reason} {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_unbypassed_unconfirmed_other_other_one": {
+      "message": "{zone}: {reason} {restored_zones} were restored. These zones are no longer bypassed: {no_longer_bypassed_zones}. Bypass them again with the Bypass zone action. Could not confirm {unconfirmed_zones}; check its status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_bypassed_unconfirmed_other_other_other": {
+      "message": "{zone}: {reason} {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_bypass_failed_restored_still_unbypassed_unconfirmed_other_other_other": {
+      "message": "{zone}: {reason} {restored_zones} were restored. These zones are no longer bypassed: {no_longer_bypassed_zones}. Bypass them again with the Bypass zone action. Could not confirm {unconfirmed_zones}; check their status in Home Assistant or on the panel."
+    },
+    "zone_not_found": {
+      "message": "{zone} isn't on the panel right now. Reload Elk E27 or pick a different zone."
+    },
     "zone_bypass_not_acknowledged": {
-      "message": "The panel didn't confirm the bypass. Check the zone's status, then try again."
+      "message": "The panel didn't confirm the change. Check the zone's status, then try again."
     }
   },
   "issues": {
     "duplicate_unique_id": {
-      "description": "This entry could not be assigned identity {candidate} because another entry ({other_entry}) already uses it. Remove one of the duplicate Elk E27 entries under Settings \u2192 Devices & services.",
+      "description": "This entry could not be assigned identity {candidate} because another entry ({other_entry}) already uses it. Remove one of the duplicate Elk E27 entries under Settings → Devices & services.",
       "title": "Duplicate panel configuration"
     },
     "legacy_duplicates": {
-      "description": "The upgrade kept one entity for each panel item. These older duplicates were left and stay unavailable:{entities}\n\nTo remove them: go to Settings \u2192 Devices & services \u2192 Entities, search for each entity ID above, open it, select the gear icon, then select **Delete**. Then reload Elk E27 (Settings \u2192 Devices & services \u2192 Elk E27 \u2192 \u22ee \u2192 **Reload**) and this notice clears.",
+      "description": "The upgrade kept one entity for each panel item. These older duplicates were left and stay unavailable:{entities}\n\nTo remove them: go to Settings → Devices & services → Entities, search for each entity ID above, open it, select the gear icon, then select **Delete**. Then reload Elk E27 (Settings → Devices & services → Elk E27 → ⋮ → **Reload**) and this notice clears.",
       "title": "Duplicate Elk E27 entities from the older version"
     },
     "legacy_migration_blocked": {
@@ -478,19 +781,19 @@
         },
         "step": {
           "confirm": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities ({count}):{entities}\n\nSelect **Submit** to delete the listed entities and retry the upgrade. This removes their history link, so take a backup first. To keep them, close this and delete or rename them yourself under Settings \u2192 Devices & services \u2192 Entities.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities ({count}):{entities}\n\nSelect **Submit** to delete the listed entities and retry the upgrade. This removes their history link, so take a backup first. To keep them, close this and delete or rename them yourself under Settings → Devices & services → Entities.",
             "title": "Delete leftover entities"
           },
           "confirm_partial": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities this can delete ({count}):{entities}\n\nListed entities this Elk E27 entry doesn't own, so this can't delete them ({kept_count}):{kept}\n\nRemove those by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services.\n\nSelect **Submit** to delete the entities this can delete and retry the upgrade. This removes their history link, so take a backup first. To keep any of them, close this and delete or rename them yourself under Settings \u2192 Devices & services \u2192 Entities.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities this can delete ({count}):{entities}\n\nListed entities this Elk E27 entry doesn't own, so this can't delete them ({kept_count}):{kept}\n\nRemove those by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services.\n\nSelect **Submit** to delete the entities this can delete and retry the upgrade. This removes their history link, so take a backup first. To keep any of them, close this and delete or rename them yourself under Settings → Devices & services → Entities.",
             "title": "Delete leftover entities"
           },
           "retry": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Leftover entities that already use the new names ({count}):{conflicts}\n\nRemove the leftover entities that block the upgrade of this Elk E27 entry by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services. Then select **Submit** to retry the upgrade.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Leftover entities that already use the new names ({count}):{conflicts}\n\nRemove the leftover entities that block the upgrade of this Elk E27 entry by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services. Then select **Submit** to retry the upgrade.",
             "title": "Retry the Elk E27 upgrade"
           },
           "retry_manual": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. These leftover entities block the upgrade, but this Elk E27 entry doesn't own them, so this can't delete them ({count}):{entities}\n\nRemove them by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services. Then select **Submit** to retry the upgrade.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. These leftover entities block the upgrade, but this Elk E27 entry doesn't own them, so this can't delete them ({count}):{entities}\n\nRemove them by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services. Then select **Submit** to retry the upgrade.",
             "title": "Remove leftover entities by hand"
           }
         }
@@ -504,19 +807,19 @@
         },
         "step": {
           "confirm": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities ({count}):{entities}\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**).\n\nSelect **Submit** to delete the listed entities and retry the upgrade. This removes their history link, so take a backup first. To keep them, close this and delete or rename them yourself under Settings \u2192 Devices & services \u2192 Entities.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities ({count}):{entities}\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**).\n\nSelect **Submit** to delete the listed entities and retry the upgrade. This removes their history link, so take a backup first. To keep them, close this and delete or rename them yourself under Settings → Devices & services → Entities.",
             "title": "Delete leftover entities"
           },
           "confirm_partial": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities this can delete ({count}):{entities}\n\nListed entities this Elk E27 entry doesn't own, so this can't delete them ({kept_count}):{kept}\n\nRemove those by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**).\n\nSelect **Submit** to delete the entities this can delete and retry the upgrade. This removes their history link, so take a backup first. To keep any of them, close this and delete or rename them yourself under Settings \u2192 Devices & services \u2192 Entities.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities this can delete ({count}):{entities}\n\nListed entities this Elk E27 entry doesn't own, so this can't delete them ({kept_count}):{kept}\n\nRemove those by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**).\n\nSelect **Submit** to delete the entities this can delete and retry the upgrade. This removes their history link, so take a backup first. To keep any of them, close this and delete or rename them yourself under Settings → Devices & services → Entities.",
             "title": "Delete leftover entities"
           },
           "retry": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Leftover Elk E27 devices in the way: {count}.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**). Then select **Submit** to retry the upgrade.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Leftover Elk E27 devices in the way: {count}.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**). Then select **Submit** to retry the upgrade.",
             "title": "Retry the Elk E27 upgrade"
           },
           "retry_manual": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. These leftover entities block the upgrade, but this Elk E27 entry doesn't own them, so this can't delete them ({count}):{entities}\n\nRemove them by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**). Then select **Submit** to retry the upgrade.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. These leftover entities block the upgrade, but this Elk E27 entry doesn't own them, so this can't delete them ({count}):{entities}\n\nRemove them by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**). Then select **Submit** to retry the upgrade.",
             "title": "Remove leftover entities by hand"
           }
         }
@@ -530,19 +833,19 @@
         },
         "step": {
           "confirm": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities ({count}):{entities}\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**).\n\nSelect **Submit** to delete the listed entities and retry the upgrade. This removes their history link, so take a backup first. To keep them, close this and delete or rename them yourself under Settings \u2192 Devices & services \u2192 Entities.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities ({count}):{entities}\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**).\n\nSelect **Submit** to delete the listed entities and retry the upgrade. This removes their history link, so take a backup first. To keep them, close this and delete or rename them yourself under Settings → Devices & services → Entities.",
             "title": "Delete leftover entities"
           },
           "confirm_partial": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities this can delete ({count}):{entities}\n\nListed entities this Elk E27 entry doesn't own, so this can't delete them ({kept_count}):{kept}\n\nRemove those by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**).\n\nSelect **Submit** to delete the entities this can delete and retry the upgrade. This removes their history link, so take a backup first. To keep any of them, close this and delete or rename them yourself under Settings \u2192 Devices & services \u2192 Entities.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Entities left over from an earlier version (for example a 0.2.0 trial) block the upgrade. Leftover entities this can delete ({count}):{entities}\n\nListed entities this Elk E27 entry doesn't own, so this can't delete them ({kept_count}):{kept}\n\nRemove those by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**).\n\nSelect **Submit** to delete the entities this can delete and retry the upgrade. This removes their history link, so take a backup first. To keep any of them, close this and delete or rename them yourself under Settings → Devices & services → Entities.",
             "title": "Delete leftover entities"
           },
           "retry": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Leftover items in the way: {count}, of which devices: {other}. Leftover entities:{conflicts}\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**). Remove any remaining leftover entities by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services. Then select **Submit** to retry the upgrade.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. Leftover items in the way: {count}, of which devices: {other}. Leftover entities:{conflicts}\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**). Remove any remaining leftover entities by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services. Then select **Submit** to retry the upgrade.",
             "title": "Retry the Elk E27 upgrade"
           },
           "retry_manual": {
-            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. These leftover entities block the upgrade, but this Elk E27 entry doesn't own them, so this can't delete them ({count}):{entities}\n\nRemove them by hand under Settings \u2192 Devices & services \u2192 Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings \u2192 Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings \u2192 Devices & services \u2192 Devices (open it, \u22ee \u2192 **Delete**). Then select **Submit** to retry the upgrade.",
+            "description": "Elk E27 couldn't finish upgrading from the older version (0.1), and nothing was changed. These leftover entities block the upgrade, but this Elk E27 entry doesn't own them, so this can't delete them ({count}):{entities}\n\nRemove them by hand under Settings → Devices & services → Entities, or, if another loaded Elk E27 entry provides them, delete or disable that entry under Settings → Devices & services.\n\nDelete any leftover Elk E27 device that blocks the upgrade by hand under Settings → Devices & services → Devices (open it, ⋮ → **Delete**). Then select **Submit** to retry the upgrade.",
             "title": "Remove leftover entities by hand"
           }
         }
@@ -630,6 +933,454 @@
     "reconnect_failed": {
       "description": "Home Assistant could not reconnect to {name}. Check that the panel is powered and reachable on the network. The integration will keep retrying.",
       "title": "Panel connection keeps failing"
+    },
+    "zones_still_bypassed": {
+      "title": "Elk E27 zones are still bypassed",
+      "description": "After a failed Bypass zone action these zones are still bypassed or could not be confirmed as restored: {zone_ids}. Check them in Home Assistant or on the panel, or clear them with the Bypass zone action."
+    },
+    "zones_still_unbypassed": {
+      "title": "Elk E27 zones are no longer bypassed",
+      "description": "After a failed Bypass zone action these zones are no longer bypassed or could not be confirmed as restored: {zone_ids}. Check them in Home Assistant or on the panel, or bypass them again with the Bypass zone action."
+    },
+    "zones_still_bypassed_one": {
+      "title": "Elk E27 zone is still bypassed",
+      "description": "After a failed Bypass zone action this zone is still bypassed or could not be confirmed as restored: {zones}. Check it in Home Assistant or on the panel, or clear it with the Bypass zone action."
+    },
+    "zones_still_bypassed_other": {
+      "title": "Elk E27 zones are still bypassed",
+      "description": "After a failed Bypass zone action these zones are still bypassed or could not be confirmed as restored: {zones}. Check them in Home Assistant or on the panel, or clear them with the Bypass zone action."
+    },
+    "zones_still_unbypassed_one": {
+      "title": "Elk E27 zone is no longer bypassed",
+      "description": "After a failed Bypass zone action this zone is no longer bypassed or could not be confirmed as restored: {zones}. Check it in Home Assistant or on the panel, or bypass it again with the Bypass zone action."
+    },
+    "zones_still_unbypassed_other": {
+      "title": "Elk E27 zones are no longer bypassed",
+      "description": "After a failed Bypass zone action these zones are no longer bypassed or could not be confirmed as restored: {zones}. Check them in Home Assistant or on the panel, or bypass them again with the Bypass zone action."
+    },
+    "arm_automatic_cancelled_named": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it."
+    },
+    "arm_automatic_uncertain_named": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) may or may not be armed. Check the area on the panel."
+    },
+    "arm_automatic_not_armed_disconnected_named": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. Check its network connection, then try again."
+    },
+    "arm_automatic_not_armed_refused_named": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. Check that the area is ready, then try again."
+    },
+    "arm_automatic_not_armed_pin_required_named": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area."
+    },
+    "arm_automatic_not_armed_zone_named": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. Close or bypass open zones, then try again."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_named": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. Check the zone's status, then try again."
+    },
+    "arm_automatic_cancelled_arm_sent_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it. The arm had already been sent. If this zone is still bypassed, clear it with the Bypass zone action: {still_bypassed_zones}."
+    },
+    "arm_automatic_cancelled_bypasses_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it. This zone may still be bypassed: {still_bypassed_zones}. If it is, clear it with the Bypass zone action."
+    },
+    "arm_automatic_uncertain_with_bypasses_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) may or may not be armed. Check the area on the panel. This zone was left bypassed: {still_bypassed_zones}. If the area isn't armed, clear the bypass with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_still_bypassed_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_still_bypassed_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_still_bypassed_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_rolled_back_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_refused_rolled_back_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_pin_required_rolled_back_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_zone_rolled_back_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_named_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored."
+    },
+    "arm_automatic_cancelled_arm_sent_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it. The arm had already been sent. If these zones are still bypassed, clear them with the Bypass zone action: {still_bypassed_zones}."
+    },
+    "arm_automatic_cancelled_bypasses_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Automatic arming for {area_name} (area {area_number}) stopped because someone disarmed it. These zones may still be bypassed: {still_bypassed_zones}. If they are, clear them with the Bypass zone action."
+    },
+    "arm_automatic_uncertain_with_bypasses_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) may or may not be armed. Check the area on the panel. These zones were left bypassed: {still_bypassed_zones}. If the area isn't armed, clear the bypasses with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_still_bypassed_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_still_bypassed_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_still_bypassed_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_rolled_back_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_refused_rolled_back_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_pin_required_rolled_back_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_zone_rolled_back_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_named_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_named_one_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_named_one_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_named_one_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_named_one_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_named_one_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_named_one_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_named_one_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_named_one_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_named_one_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_named_one_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_named_other_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_named_other_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_named_other_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_named_other_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_named_other_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_named_other_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel isn't connected. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_named_other_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't accept the command. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_named_other_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. Enter your user code to arm this area. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_named_other_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_named_other_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "{area_name} (area {area_number}) wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_cancelled_unnamed": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Automatic arming for Area {area_number} stopped because someone disarmed it."
+    },
+    "arm_automatic_uncertain_unnamed": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} may or may not be armed. Check the area on the panel."
+    },
+    "arm_automatic_not_armed_disconnected_unnamed": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel isn't connected. Check its network connection, then try again."
+    },
+    "arm_automatic_not_armed_refused_unnamed": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't accept the command. Check that the area is ready, then try again."
+    },
+    "arm_automatic_not_armed_pin_required_unnamed": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. Enter your user code to arm this area."
+    },
+    "arm_automatic_not_armed_zone_unnamed": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. Close or bypass open zones, then try again."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_unnamed": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. Check the zone's status, then try again."
+    },
+    "arm_automatic_cancelled_arm_sent_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Automatic arming for Area {area_number} stopped because someone disarmed it. The arm had already been sent. If this zone is still bypassed, clear it with the Bypass zone action: {still_bypassed_zones}."
+    },
+    "arm_automatic_cancelled_bypasses_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Automatic arming for Area {area_number} stopped because someone disarmed it. This zone may still be bypassed: {still_bypassed_zones}. If it is, clear it with the Bypass zone action."
+    },
+    "arm_automatic_uncertain_with_bypasses_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} may or may not be armed. Check the area on the panel. This zone was left bypassed: {still_bypassed_zones}. If the area isn't armed, clear the bypass with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_still_bypassed_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel isn't connected. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_still_bypassed_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't accept the command. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. Enter your user code to arm this area. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_still_bypassed_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_rolled_back_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_refused_rolled_back_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_pin_required_rolled_back_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_zone_rolled_back_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_unnamed_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored."
+    },
+    "arm_automatic_cancelled_arm_sent_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Automatic arming for Area {area_number} stopped because someone disarmed it. The arm had already been sent. If these zones are still bypassed, clear them with the Bypass zone action: {still_bypassed_zones}."
+    },
+    "arm_automatic_cancelled_bypasses_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Automatic arming for Area {area_number} stopped because someone disarmed it. These zones may still be bypassed: {still_bypassed_zones}. If they are, clear them with the Bypass zone action."
+    },
+    "arm_automatic_uncertain_with_bypasses_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} may or may not be armed. Check the area on the panel. These zones were left bypassed: {still_bypassed_zones}. If the area isn't armed, clear the bypasses with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_still_bypassed_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel isn't connected. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_still_bypassed_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't accept the command. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. Enter your user code to arm this area. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_still_bypassed_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_still_bypassed_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_rolled_back_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_refused_rolled_back_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_pin_required_rolled_back_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_zone_rolled_back_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_rolled_back_unnamed_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_unnamed_one_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_unnamed_one_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_unnamed_one_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_unnamed_one_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_unnamed_one_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_unnamed_one_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_unnamed_one_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_unnamed_one_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_unnamed_one_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_unnamed_one_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} was restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_unnamed_other_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_unnamed_other_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_unnamed_other_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_unnamed_other_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_unnamed_other_one": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored. This zone is still bypassed: {still_bypassed_zones}. Clear it with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_disconnected_partial_rollback_unnamed_other_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel isn't connected. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_refused_partial_rollback_unnamed_other_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't accept the command. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_pin_required_still_bypassed_partial_rollback_unnamed_other_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. Enter your user code to arm this area. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_zone_partial_rollback_unnamed_other_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. {zone} couldn't be bypassed. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
+    },
+    "arm_automatic_not_armed_bypass_unconfirmed_partial_rollback_unnamed_other_other": {
+      "title": "Elk E27 automatic arming failed",
+      "description": "Area {area_number} wasn't armed. The panel didn't confirm the bypass for {zone}. {restored_zones} were restored. These zones are still bypassed: {still_bypassed_zones}. Clear them with the Bypass zone action."
     }
   },
   "selector": {

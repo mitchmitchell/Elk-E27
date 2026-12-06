@@ -8,6 +8,15 @@ from types import MappingProxyType
 from unittest.mock import patch
 
 from elke27_lib import ZoneDefinition, ZoneState
+from elke27_lib.events import (
+    UNSET_AT,
+    UNSET_CLASSIFICATION,
+    UNSET_ROUTE,
+    UNSET_SEQ,
+    UNSET_SESSION_ID,
+    ZoneStatusUpdated,
+)
+import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     snapshot_platform,
@@ -15,6 +24,7 @@ from pytest_homeassistant_custom_component.common import (
 from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
 from syrupy.assertion import SnapshotAssertion
 
+from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -187,3 +197,119 @@ async def test_user_device_class_override_survives_reload(
     state = hass.states.get(entity_id)
     assert state is not None
     assert state.attributes.get("device_class") == "window"
+
+
+def _zone_status_event(zone_id: int) -> ZoneStatusUpdated:
+    return ZoneStatusUpdated(
+        kind=ZoneStatusUpdated.KIND,
+        at=UNSET_AT,
+        seq=UNSET_SEQ,
+        classification=UNSET_CLASSIFICATION,
+        route=UNSET_ROUTE,
+        session_id=UNSET_SESSION_ID,
+        zone_id=zone_id,
+        changed_fields=("open",),
+        status_confirmed=True,
+    )
+
+
+async def _panel_reports_open(
+    hass: HomeAssistant, mock_client: ClientHarness, *zone_ids: int
+) -> None:
+    """Open the zones on the fake panel and report each one, as the panel does."""
+    zones = dict(mock_client.snapshot.zones)
+    for zone_id in zone_ids:
+        zones[zone_id] = dataclasses.replace(zones[zone_id], open=True)
+    mock_client.snapshot = dataclasses.replace(
+        mock_client.snapshot, zones=MappingProxyType(zones)
+    )
+    for zone_id in zone_ids:
+        mock_client.emit(_zone_status_event(zone_id))
+    await hass.async_block_till_done()
+
+
+def _attributes(hass: HomeAssistant, entity_id: str) -> dict:
+    state = hass.states.get(entity_id)
+    assert state is not None
+    return dict(state.attributes)
+
+
+async def test_show_as_device_class_uses_home_assistant_state_icons(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+) -> None:
+    """After 'Show as' Door the state carries no icon, so HA's door icons show."""
+    _apply_zones(mock_client)
+    await _setup(hass, mock_config_entry)
+    ids = _entity_id_by_zone(entity_registry, mock_config_entry)
+    door, window = ids[1], ids[2]
+
+    assert _attributes(hass, door)["icon"] == "mdi:door-closed-lock"
+    entity_registry.async_update_entity(door, device_class="door")
+    await hass.async_block_till_done()
+    assert "icon" not in _attributes(hass, door)
+    assert _attributes(hass, door)["device_class"] == "door"
+
+    await _panel_reports_open(hass, mock_client, 1, 2)
+    assert hass.states.get(door).state == "on"
+    assert "icon" not in _attributes(hass, door)
+    assert hass.states.get(window).state == "on"
+    assert _attributes(hass, window)["icon"] == "mdi:window-open"
+    assert _attributes(hass, window)["device_class"] == "opening"
+
+
+@pytest.mark.parametrize(
+    "device_class", [device_class.value for device_class in BinarySensorDeviceClass]
+)
+async def test_every_show_as_device_class_drops_the_zone_icon(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    device_class: str,
+) -> None:
+    """Every 'Show as' choice clears the icon, closed and open, not only Door."""
+    _apply_zones(mock_client)
+    await _setup(hass, mock_config_entry)
+    door = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
+    entity_registry.async_update_entity(door, device_class=device_class)
+    await hass.async_block_till_done()
+    assert hass.states.get(door).state == "off"
+    assert "icon" not in _attributes(hass, door)
+    assert _attributes(hass, door)["device_class"] == device_class
+
+    await _panel_reports_open(hass, mock_client, 1)
+    assert hass.states.get(door).state == "on"
+    assert "icon" not in _attributes(hass, door)
+    assert _attributes(hass, door)["device_class"] == device_class
+
+
+@pytest.mark.parametrize(
+    ("zone_id", "closed_icon", "open_icon"),
+    [
+        pytest.param(8, "mdi:fire", "mdi:fire-alert", id="fire"),
+        pytest.param(11, "mdi:water", "mdi:water-alert", id="water"),
+        pytest.param(14, "mdi:alert-octagon", "mdi:alert-octagon", id="panic"),
+    ],
+)
+async def test_definition_icon_follows_zone_state(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    zone_id: int,
+    closed_icon: str,
+    open_icon: str,
+) -> None:
+    """Fire, Water and Panic zones show their own icon for clear and tripped."""
+    _apply_zones(mock_client)
+    await _setup(hass, mock_config_entry)
+    entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[zone_id]
+    assert hass.states.get(entity_id).state == "off"
+    assert _attributes(hass, entity_id)["icon"] == closed_icon
+
+    await _panel_reports_open(hass, mock_client, zone_id)
+    assert hass.states.get(entity_id).state == "on"
+    assert _attributes(hass, entity_id)["icon"] == open_icon

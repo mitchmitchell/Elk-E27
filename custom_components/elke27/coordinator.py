@@ -6,12 +6,12 @@ import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, is_dataclass
 from datetime import timedelta
+import itertools
 import logging
 import time
 from typing import TYPE_CHECKING, Any, NoReturn
 
 from elke27_lib import (
-    ArmMode,
     ClientConfig,
     CommandResult,
     Elke27Event,
@@ -28,14 +28,15 @@ from elke27_lib.errors import (
     Elke27PinRequiredError,
 )
 from elke27_lib.events import (
+    AreaStatusUpdated,
     ConnectionStateChanged,
     CsmSnapshotUpdated,
     DomainCsmChanged,
     TableCsmChanged,
+    ZonesStatusBulkUpdated,
     ZoneStatusUpdated,
 )
 
-from homeassistant.components import persistent_notification
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import (
@@ -54,9 +55,9 @@ from .arming import (
     PIN_REQUIRED_REASON,
     ZoneBypassFailedError,
     _library_arm_mode,
-    _validated_pin,
     area_faulted_zones,
     area_skip_automatic_arm_from_status_reply,
+    validated_pin,
 )
 from .const import (
     CONF_INTEGRATION_ID,
@@ -76,6 +77,7 @@ from .errors import (
     command_homeassistant_error,
     homeassistant_error,
     is_connection_error,
+    is_outcome_unknown_failure,
     is_timeout_error,
     panel_error_code,
 )
@@ -83,6 +85,12 @@ from .identity import build_client_identity
 from .panel_mac import async_verify_panel_mac
 from .reconnect import ReconnectSupervisor
 from .tasks import create_background_task
+from .zone_notifications import (
+    async_reconcile_arm_automatic_issues,
+    async_reconcile_still_changed_issues,
+    notify_still_changed_zones_by_panel,
+    zones_have_still_changed_issue,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine, Iterable
@@ -116,9 +124,6 @@ DEBOUNCED_REFRESH_ERRORS: tuple[type[Exception], ...] = (
     *COMMAND_ERRORS,
     HomeAssistantError,
 )
-
-
-_ROLLBACK_ERRORS: tuple[type[Exception], ...] = (HomeAssistantError, *COMMAND_ERRORS)
 
 
 class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
@@ -185,6 +190,9 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         # Bumped on every snapshot push. A fallback read that saw a push while
         # it ran is re-read once, so it never overwrites newer state.
         self._snapshot_seq = 0
+        self._status_stamps = itertools.count(1)
+        self._listed_stamp: dict[int, int] = {}
+        self._area_listed_stamp: dict[int, int] = {}
         self._fallback_refresh_count = 0
         self._last_fallback_at: datetime | None = None
         # D5 soak counter (Architect default, pending Mitch's OK): automatic
@@ -217,7 +225,12 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             raise self._setup_failed(err) from err
 
     async def _async_update_data(self) -> PanelSnapshot:
-        """Read the CSM and the primed domain configs; return the snapshot."""
+        """
+        Read the CSM and the primed domain configs; return the snapshot.
+
+        A Repairs issue kept from an earlier run is checked against one zone
+        status read, so a zone the panel now shows restored leaves it.
+        """
         try:
             await self.async_refresh_now()
             await self.async_refresh_domains(PRIMED_DOMAINS)
@@ -227,6 +240,8 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             ) from err
         except SETUP_RETRY_ERRORS as err:
             raise self._setup_failed(err) from err
+        if zones_have_still_changed_issue(self.hass, self.config_entry.entry_id):
+            await self.async_refresh_zone_status()
         return self.get_snapshot() or PanelSnapshot.empty()
 
     def _setup_failed(self, err: BaseException) -> UpdateFailed:
@@ -712,7 +727,8 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
 
         Return the zones that were bypassed. Stop at the first failure without
         retrying it (a refusal is reported, never retried); ZoneBypassFailedError
-        names the failed zone, the reason, and the zones already bypassed. The
+        names the failed zone, the reason, and the zones already bypassed, plus the
+        failed zone itself when its outcome is unknown (it may have been bypassed). The
         caller decides whether to roll those back with async_rollback_bypasses.
         Each zone is appended to ``attempted`` (when given) before its bypass is
         sent, so a caller that is cancelled mid-way knows what may be bypassed.
@@ -739,7 +755,10 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
                     await self.async_raise_code_rejected(
                         rejected, bypassed, pin, gate=gate
                     )
-                raise ZoneBypassFailedError(zone, str(err), bypassed) from err
+                possibly_bypassed = (
+                    [*bypassed, zone] if is_outcome_unknown_failure(err) else bypassed
+                )
+                raise ZoneBypassFailedError(zone, str(err), possibly_bypassed) from err
             if not acknowledged:
                 raise ZoneBypassFailedError(
                     zone, "bypass was not acknowledged.", bypassed
@@ -830,30 +849,15 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         """
         still_bypassed: list[ZoneState] = []
         if bypassed:
-            try:
-                _rolled_back, still_bypassed = await self.async_rollback_bypasses(
-                    tuple(bypassed), pin, gate=gate
-                )
-            except _ROLLBACK_ERRORS:  # never hide the refusal behind these
-                still_bypassed = list(bypassed)
+            _rolled_back, still_bypassed = await self.async_rollback_bypasses(
+                tuple(bypassed), pin, gate=gate
+            )
         if still_bypassed:
             zone_ids = ", ".join(str(zone.zone_id) for zone in still_bypassed)
             _LOGGER.warning(
                 "Code rejected; zones still bypassed after rollback: %s", zone_ids
             )
-            # Tell the user, not only the log: zone numbers only, never the code.
-            persistent_notification.async_create(
-                self.hass,
-                title="Elk E27 zones still bypassed",
-                message=(
-                    "The panel refused the command and these zones could not be"
-                    f" un-bypassed, so they are still bypassed: zones {zone_ids}."
-                    " Clear them with the zone bypass service."
-                ),
-                notification_id=(
-                    f"elke27_code_rejected_bypass_{self.config_entry.entry_id}"
-                ),
-            )
+            self.async_report_still_changed_zones(still_bypassed, bypass=True)
         raise rejected
 
     async def async_rollback_bypasses(
@@ -861,13 +865,18 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         zones: list[ZoneState] | tuple[ZoneState, ...],
         pin: str | None,
         *,
+        bypassed: bool = False,
         gate: Callable[[], Awaitable[None]] | None = None,
     ) -> tuple[list[ZoneState], list[ZoneState]]:
         """
-        Un-bypass zones this integration just bypassed, in reverse order.
+        Undo zone bypass changes, in reverse order.
 
-        Each zone is attempted exactly once; a failure is not retried, it is
-        reported. Return (rolled_back, still_bypassed), both in attempt order.
+        Each zone is written once at ``bypassed`` (False to un-bypass after a
+        bypass, True to re-bypass after an un-bypass). A failure is not retried.
+        Every zone is attempted: any error from one zone's write, of any type,
+        leaves that zone in still_bypassed and the loop goes on, because one
+        failed undo must not stop the others. Cancellation is not caught.
+        Return (rolled_back, still_bypassed), both in attempt order.
         """
         rolled_back: list[ZoneState] = []
         still_bypassed: list[ZoneState] = []
@@ -876,11 +885,14 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
                 await gate()
             try:
                 acknowledged = await self.async_set_zone_bypass(
-                    zone.zone_id, bypassed=False, pin=pin
+                    zone.zone_id, bypassed=bypassed, pin=pin
                 )
-            except (Elke27PinRequiredError, HomeAssistantError) as err:
+            except Exception as err:
                 _LOGGER.warning(
-                    "Could not undo bypass of zone %s: %s", zone.zone_id, err
+                    "Could not undo bypass of zone %s: %s",
+                    zone.zone_id,
+                    type(err).__name__,
+                    exc_info=True,
                 )
                 acknowledged = False
             if acknowledged:
@@ -888,6 +900,23 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             else:
                 still_bypassed.append(zone)
         return rolled_back, still_bypassed
+
+    async def async_refresh_zone_status(self) -> bool:
+        """
+        Read every zone's status from the panel once and publish the snapshot.
+
+        Return True when the panel answered. The snapshot is read only after
+        the request returns, so it holds the panel's reply. A failed read is
+        logged and leaves the published snapshot as it was.
+        """
+        client = self._client
+        if client is None:
+            return False
+        reply = await self._async_status_request(client, "zone_get_all_zones_status")
+        if reply is None:
+            return False
+        self._set_snapshot(client.get_snapshot())
+        return True
 
     async def async_set_zone_bypass(
         self, zone_id: int, *, bypassed: bool, pin: str | None = None
@@ -899,7 +928,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         if pin is None:
             msg = "PIN required to bypass zones."
             raise Elke27PinRequiredError(msg)
-        pin_value = _validated_pin(pin)
+        pin_value = validated_pin(pin)
         # Never log the user code.
         _LOGGER.debug(
             "Sending zone bypass request: zone_id=%s bypassed=%s",
@@ -998,7 +1027,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         if pin is None:
             msg = "PIN required to arm areas."
             raise Elke27PinRequiredError(msg)
-        pin_value = _validated_pin(pin)
+        pin_value = validated_pin(pin)
         arm_mode = _library_arm_mode(mode)
         epoch = self._connection_epoch
         try:
@@ -1022,9 +1051,9 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             night_err = arm_night_command_error(err)
             if night_err is not None:
                 raise night_err from err
-            if _is_outcome_unknown(err) and arm_mode is ArmMode.ARMED_NIGHT:
+            if _is_outcome_unknown(err):
                 raise homeassistant_error(
-                    translation_key="night_arm_outcome_unknown"
+                    translation_key="arm_outcome_unknown"
                 ) from err
             raise command_error(err) from err
         await self._async_after_write(
@@ -1065,7 +1094,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         if pin is None:
             msg = "PIN required to disarm areas."
             raise Elke27PinRequiredError(msg)
-        pin_value = _validated_pin(pin)
+        pin_value = validated_pin(pin)
         epoch = self._connection_epoch
         try:
             refresh_ok = await self._async_write_disarm(
@@ -1461,11 +1490,32 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
 
     def _handle_event(self, event: Any) -> None:
         """Handle client events on the Home Assistant event loop."""
-        self.hass.loop.call_soon_threadsafe(self._process_event, event)
+        zone_ids = _confirmed_zone_ids(event)
+        area_ids = _confirmed_area_ids(event)
+        reported = (
+            (zone_ids, area_ids, next(self._status_stamps))
+            if zone_ids or area_ids
+            else None
+        )
+        self.hass.loop.call_soon_threadsafe(self._process_event, event, reported)
 
     @callback
-    def _process_event(self, event: Any) -> None:
-        """Process an event from the client."""
+    def _process_event(
+        self,
+        event: Any,
+        reported: tuple[tuple[int, ...], tuple[int, ...], int] | None,
+    ) -> None:
+        """
+        Process an event from the client.
+
+        ``reported`` is the zones and areas whose status the panel confirmed,
+        with the stamp taken when the event arrived. A panel status report is
+        what lets a zone or area leave a Repairs issue; a pushed snapshot
+        alone never does, because after a timeout the cache still holds the
+        state from before the call. The stamp is never taken here.
+        """
+        if reported is not None:
+            self._confirm_status_from_event(*reported)
         if isinstance(event, ZoneStatusUpdated):
             _LOGGER.debug(
                 "Zone status event received: zone_id=%s changed_fields=%s",
@@ -1492,6 +1542,63 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
                 self._queue_domain_refresh({event.csm_domain})
             return
         self._set_snapshot(self.get_snapshot())
+
+    @callback
+    def _confirm_status_from_event(
+        self,
+        zone_ids: tuple[int, ...],
+        area_ids: tuple[int, ...],
+        stamp: int,
+    ) -> None:
+        """Let zones and areas the panel just reported leave their Repairs issues."""
+        reported_zones = {
+            zone_id
+            for zone_id in zone_ids
+            if self._listed_stamp.get(zone_id, 0) < stamp
+        }
+        reported_areas = {
+            area_id
+            for area_id in area_ids
+            if self._area_listed_stamp.get(area_id, 0) < stamp
+        }
+        snapshot = self.get_snapshot() or PanelSnapshot.empty()
+        async_reconcile_still_changed_issues(
+            self.hass,
+            self.config_entry.entry_id,
+            snapshot,
+            reported_zones,
+        )
+        async_reconcile_arm_automatic_issues(
+            self.hass,
+            self.config_entry.entry_id,
+            snapshot,
+            reported_zones,
+            reported_areas,
+        )
+
+    @callback
+    def note_arm_automatic_issue(
+        self, area_id: int, leftover_zone_ids: Sequence[int]
+    ) -> None:
+        """Stamp leftover zones and the area so later reports can clear the issue."""
+        stamp = next(self._status_stamps)
+        self._area_listed_stamp[area_id] = stamp
+        for zone_id in leftover_zone_ids:
+            self._listed_stamp[zone_id] = stamp
+
+    @callback
+    def async_report_still_changed_zones(
+        self, zones: Sequence[ZoneState], *, bypass: bool
+    ) -> None:
+        """Raise the Repairs issue for zones a failed call left changed."""
+        stamp = next(self._status_stamps)
+        for zone in zones:
+            self._listed_stamp[zone.zone_id] = stamp
+        notify_still_changed_zones_by_panel(
+            self.hass,
+            zones_by_config_entry={self.config_entry.entry_id: zones},
+            bypass=bypass,
+        )
 
     def _queue_domain_refresh(self, domains: Iterable[str]) -> None:
         """Queue a refresh for the given domains and debounce updates."""
@@ -1537,6 +1644,22 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         """Update coordinator data and track snapshot version."""
         self._snapshot_seq += 1
         self.async_set_updated_data(snapshot or PanelSnapshot.empty())
+
+
+def _confirmed_zone_ids(event: Any) -> tuple[int, ...]:
+    """Return the zones whose status the panel reported in this event."""
+    if isinstance(event, ZoneStatusUpdated) and event.status_confirmed:
+        return (event.zone_id,)
+    if isinstance(event, ZonesStatusBulkUpdated):
+        return event.updated_ids
+    return ()
+
+
+def _confirmed_area_ids(event: Any) -> tuple[int, ...]:
+    """Return the areas whose status the panel reported in this event."""
+    if isinstance(event, AreaStatusUpdated) and event.status_confirmed:
+        return (event.area_id,)
+    return ()
 
 
 def _is_outcome_unknown(err: BaseException) -> bool:

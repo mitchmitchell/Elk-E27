@@ -1622,12 +1622,12 @@ def _forbidden(*extra: str) -> list[str]:
     ]
 
 
-def _is_ha_core_record(record: logging.LogRecord) -> bool:
+def _is_ha_record(record: logging.LogRecord) -> bool:
     """
-    Return True for a record Home Assistant core wrote on the integration logger.
+    Return True for a record Home Assistant wrote on the integration logger.
 
-    Core logs setup retries on the integration's logger with the entry title,
-    which the user controls and which can be the host (see
+    Home Assistant logs setup retries on the integration's logger with the entry
+    title, which the user controls and which can be the host (see
     homeassistant/config_entries.py ConfigEntry.async_setup). That line is not
     integration output, so the probe skips it and checks every other record.
     """
@@ -1647,7 +1647,7 @@ async def _assert_no_identifiers(
     logs = "\n".join(
         r.getMessage()
         for r in caplog.records
-        if r.name.startswith("custom_components") and not _is_ha_core_record(r)
+        if r.name.startswith("custom_components") and not _is_ha_record(r)
     )
     assert await async_setup_component(hass, "diagnostics", {})
     diagnostics = json.dumps(
@@ -1976,7 +1976,7 @@ async def test_blocked_flow_deletes_nothing_until_confirm_submitted(
     logs = "\n".join(
         r.getMessage()
         for r in caplog.records
-        if r.name.startswith("custom_components") and not _is_ha_core_record(r)
+        if r.name.startswith("custom_components") and not _is_ha_record(r)
     )
     assert owned.entity_id not in logs
     assert foreign.entity_id not in logs
@@ -2010,7 +2010,7 @@ async def test_blocked_flow_deletes_nothing_until_confirm_submitted(
     logs = "\n".join(
         r.getMessage()
         for r in caplog.records
-        if r.name.startswith("custom_components") and not _is_ha_core_record(r)
+        if r.name.startswith("custom_components") and not _is_ha_record(r)
     )
     assert "leftover entities deleted: 1" in logs
     assert owned.entity_id not in logs

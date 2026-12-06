@@ -62,6 +62,21 @@ _ENTITIES: contextvars.ContextVar[dict[str, tuple[Any, Any]]] = contextvars.Cont
 )
 
 
+def _render_arm_issue(notify_mock: Any) -> tuple[str, dict[str, Any], str]:
+    """Return issue id parts and the rendered Repairs description."""
+    kwargs = notify_mock.call_args.kwargs
+    key = kwargs["translation_key"]
+    placeholders = dict(kwargs["translation_placeholders"])
+    catalog = json.loads(
+        (
+            Path(__file__).resolve().parents[1]
+            / "custom_components/elke27/strings.json"
+        ).read_text(encoding="utf-8")
+    )
+    text = catalog["issues"][key]["description"].format(**placeholders)
+    return key, kwargs, text
+
+
 def _patch_entity_lookup(test: unittest.TestCase) -> None:
     """Patch the entity lookups for the whole test, reading _ENTITIES."""
     for name, mock in (
@@ -72,9 +87,10 @@ def _patch_entity_lookup(test: unittest.TestCase) -> None:
         (
             "_entity_runtime_data",
             MagicMock(
-                side_effect=lambda _hass, entity_id, _platform: _ENTITIES.get()[
-                    entity_id
-                ]
+                side_effect=lambda _hass, entity_id, _platform: (
+                    *_ENTITIES.get()[entity_id],
+                    "test-entry-id",
+                )
             ),
         ),
     ):
@@ -148,9 +164,27 @@ def _call(data: dict[str, Any]) -> Any:
     return call
 
 
-def _runtime(*, acknowledged: bool = True) -> Any:
+def _zone_bypass_snapshot(*zone_ids: int, bypassed: bool = False) -> Any:
+    zones = {
+        zone_id: ZoneState(
+            zone_id=zone_id,
+            name=f"Zone {zone_id}",
+            area_id=1,
+            open=False,
+            bypassed=bypassed,
+        )
+        for zone_id in zone_ids
+    }
+    return _snapshot(zones=zones)
+
+
+def _runtime(*, acknowledged: bool = True, zone_ids: tuple[int, ...] = (3,)) -> Any:
     runtime = MagicMock()
-    runtime.coordinator.async_set_zone_bypass = AsyncMock(return_value=acknowledged)
+    hub = runtime.coordinator
+    hub.async_set_zone_bypass = AsyncMock(return_value=acknowledged)
+    hub.async_rollback_bypasses = AsyncMock(return_value=([], []))
+    hub.get_snapshot = MagicMock(return_value=_zone_bypass_snapshot(*zone_ids))
+    hub.area_arm_lock = MagicMock(return_value=contextlib.nullcontext())
     return runtime
 
 
@@ -252,7 +286,7 @@ class ZoneBypassServiceTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_bypass_each_targeted_zone(self) -> None:
         """Each targeted zone is bypassed with the given code."""
-        runtime = _runtime()
+        runtime = _runtime(zone_ids=(3, 12))
         entities = {
             "binary_sensor.front": (_entry("aa:bb:cc:dd:ee:ff:3"), runtime),
             "binary_sensor.rear": (_entry("aa:bb:cc:dd:ee:ff:12"), runtime),
@@ -288,7 +322,10 @@ class ZoneBypassServiceTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_unbypass(self) -> None:
         """bypass: false removes the bypass."""
-        runtime = _runtime()
+        runtime = _runtime(zone_ids=(3,))
+        runtime.coordinator.get_snapshot = MagicMock(
+            return_value=_zone_bypass_snapshot(3, bypassed=True)
+        )
         entities = {"binary_sensor.front": (_entry("aa:bb:cc:dd:ee:ff:3"), runtime)}
         await self._run({"code": "1234", "bypass": False}, entities)
         runtime.coordinator.async_set_zone_bypass.assert_awaited_once_with(
@@ -303,8 +340,9 @@ class ZoneBypassServiceTest(unittest.IsolatedAsyncioTestCase):
                 _runtime(acknowledged=False),
             )
         }
-        with self.assertRaises(HomeAssistantError):
+        with self.assertRaises(HomeAssistantError) as ctx:
             await self._run({"code": "1234", "bypass": True}, entities)
+        assert ctx.exception.translation_key == "zone_bypass_not_acknowledged"
 
     async def test_no_target_raises(self) -> None:
         """A call without targets is rejected."""
@@ -338,6 +376,9 @@ class ZoneBypassServiceTest(unittest.IsolatedAsyncioTestCase):
             integration.SERVICE_ZONE_BYPASS_SCHEMA(
                 {"entity_id": ["binary_sensor.x"], "code": "12ab"}
             )
+
+
+_TIMED_OUT = "timed out"
 
 
 @unittest.skipUnless(_HAS_DEPS, "homeassistant and elke27 are required")
@@ -450,18 +491,18 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             patch.object(
-                integration.persistent_notification, "async_create"
+                integration, "notify_arm_automatic_failure"
             ) as create_notification,
             self.assertRaises(HomeAssistantError) as ctx,
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         assert (
             ctx.exception.translation_key
-            == "arm_automatic_not_armed_zone_rolled_back_named_zone_named"
+            == "arm_automatic_not_armed_zone_rolled_back_named_one"
         )
         ph = ctx.exception.translation_placeholders or {}
-        assert ph.get("zone_name") == "Back Door"
-        assert "1" in (ph.get("cleared_zone_numbers") or "")
+        assert ph.get("zone") == "Back Door (2)"
+        assert "Front Door (1)" in (ph.get("restored_zones") or "")
         assert isinstance(ctx.exception.__cause__, ZoneBypassFailedError)
         # No retry of the refusal; zone 1 is un-bypassed exactly once.
         assert runtime.coordinator.async_set_zone_bypass.await_args_list == [
@@ -471,18 +512,16 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         ]
         runtime.coordinator.async_arm_area.assert_not_called()
         create_notification.assert_called_once()
-        kwargs = create_notification.call_args.kwargs
-        assert kwargs["notification_id"] == "elke27_arm_automatic_entry-abc_1"
-        message = create_notification.call_args.kwargs["message"]
-        assert "Area 1 (alarm_control_panel.house) was not armed" in message
-        assert (
-            "Back Door (zone 2) could not be bypassed: not authorized (error 11008)."
-            in message
-        )
-        assert "Bypasses were cleared: Front Door (zone 1)." in message
+        _key, kwargs, message = _render_arm_issue(create_notification)
+        assert kwargs["config_entry_id"] == "entry-abc"
+        assert kwargs["area_id"] == 1
+        assert "House (area 1) wasn't armed" in message
+        assert "Back Door (2) couldn't be bypassed" in message
+        assert "Front Door (1) was restored" in message
         assert ".." not in message
         assert "until the area is disarmed" not in message
         assert "1234" not in message
+        assert "1234" not in str(kwargs["translation_placeholders"])
         hass.bus.async_fire.assert_called_once_with(
             integration.EVENT_ARM_AUTOMATIC_FAILED,
             {
@@ -507,7 +546,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             self.assertRaises(HomeAssistantError),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -516,6 +555,65 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         data = hass.bus.async_fire.call_args.args[1]
         assert data["zone_id"] == 1
         assert data["bypassed_zone_ids"] == []
+
+    async def test_timeout_after_apply_writes_the_failing_zone_back_too(self) -> None:
+        """Zone B times out after the panel applied it: B is rolled back with A."""
+        hass = MagicMock()
+        runtime = _alarm_runtime(_two_area_snapshot())
+
+        async def _bypass(zone_id: int, **kwargs: Any) -> bool:
+            if zone_id == 2 and kwargs["bypassed"]:
+                raise HomeAssistantError(_TIMED_OUT) from Elke27TimeoutError("quiet")
+            return True
+
+        runtime.coordinator.async_set_zone_bypass = AsyncMock(side_effect=_bypass)
+        entities = {
+            "alarm_control_panel.house": (
+                _entry("aa:bb:cc:dd:ee:ff:1", config_entry_id="entry-abc"),
+                runtime,
+            )
+        }
+        with (
+            patch.object(integration, "notify_arm_automatic_failure"),
+            self.assertRaises(HomeAssistantError),
+        ):
+            await self._run(hass, {"mode": "away", "code": "1234"}, entities)
+        assert runtime.coordinator.async_set_zone_bypass.await_args_list == [
+            unittest.mock.call(1, bypassed=True, pin="1234"),
+            unittest.mock.call(2, bypassed=True, pin="1234"),
+            unittest.mock.call(2, bypassed=False, pin="1234"),
+            unittest.mock.call(1, bypassed=False, pin="1234"),
+        ]
+        data = hass.bus.async_fire.call_args.args[1]
+        assert data["rolled_back_zone_ids"] == [2, 1]
+        assert data["still_bypassed_zone_ids"] == []
+        runtime.coordinator.async_arm_area.assert_not_called()
+
+    async def test_first_zone_timeout_after_apply_is_written_back(self) -> None:
+        """A timeout on the first zone leaves nothing behind: that zone is undone."""
+        hass = MagicMock()
+        runtime = _alarm_runtime(_two_area_snapshot())
+
+        async def _bypass(zone_id: int, **kwargs: Any) -> bool:
+            if zone_id == 1 and kwargs["bypassed"]:
+                raise HomeAssistantError(_TIMED_OUT) from Elke27TimeoutError("quiet")
+            return True
+
+        runtime.coordinator.async_set_zone_bypass = AsyncMock(side_effect=_bypass)
+        entities = {
+            "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
+        }
+        with (
+            patch.object(integration, "notify_arm_automatic_failure"),
+            self.assertRaises(HomeAssistantError),
+        ):
+            await self._run(hass, {"mode": "away", "code": "1234"}, entities)
+        assert runtime.coordinator.async_set_zone_bypass.await_args_list == [
+            unittest.mock.call(1, bypassed=True, pin="1234"),
+            unittest.mock.call(1, bypassed=False, pin="1234"),
+        ]
+        data = hass.bus.async_fire.call_args.args[1]
+        assert data["rolled_back_zone_ids"] == [1]
 
     async def test_area_one_arms_area_two_fails(self) -> None:
         """Areas are independent: area 1 stays armed, area 2's failure is reported."""
@@ -539,28 +637,25 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             patch.object(
-                integration.persistent_notification, "async_create"
+                integration, "notify_arm_automatic_failure"
             ) as create_notification,
             self.assertRaises(HomeAssistantError) as ctx,
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         assert (
             ctx.exception.translation_key
-            == "arm_automatic_not_armed_refused_rolled_back_named"
+            == "arm_automatic_not_armed_refused_rolled_back_named_one"
         )
         assert "11015" not in str(ctx.exception)
         house.coordinator.async_arm_area.assert_awaited_once()
         # Tried once, not retried.
         garage.coordinator.async_arm_area.assert_awaited_once()
         create_notification.assert_called_once()
-        assert (
-            create_notification.call_args.kwargs["notification_id"]
-            == "elke27_arm_automatic_entry-abc_2"
-        )
-        assert (
-            "Area 2 (alarm_control_panel.b_garage)"
-            in (create_notification.call_args.kwargs["message"])
-        )
+        _key, kwargs, message = _render_arm_issue(create_notification)
+        assert kwargs["config_entry_id"] == "entry-abc"
+        assert kwargs["area_id"] == 2
+        assert "Garage (area 2)" in message or "Area 2" in message
+        assert "1234" not in message
         hass.bus.async_fire.assert_called_once_with(
             integration.EVENT_ARM_AUTOMATIC_FAILED,
             {
@@ -593,7 +688,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.b_garage": (_entry("aa:bb:cc:dd:ee:ff:2"), garage),
         }
         with (
-            patch.object(integration.persistent_notification, "async_create") as notes,
+            patch.object(integration, "notify_arm_automatic_failure") as notes,
             patch.object(
                 integration.er,
                 "async_get",
@@ -636,7 +731,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.b_garage": (_entry("aa:bb:cc:dd:ee:ff:2"), garage),
         }
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             self.assertRaises(ServiceValidationError) as ctx,
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -658,7 +753,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.b_garage": (_entry("aa:bb:cc:dd:ee:ff:2"), garage),
         }
         with (
-            patch.object(integration.persistent_notification, "async_create") as notes,
+            patch.object(integration, "notify_arm_automatic_failure") as notes,
             patch.object(
                 integration.er,
                 "async_get",
@@ -714,7 +809,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
                 "async_get_translations",
                 _translations,
             ),
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             patch.object(
                 integration.er,
                 "async_get",
@@ -773,7 +868,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
                 "async_get_translations",
                 _translations,
             ),
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             patch.object(
                 integration.er,
                 "async_get",
@@ -809,7 +904,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.b_garage": (_entry("aa:bb:cc:dd:ee:ff:2"), garage),
         }
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             self.assertRaises(HomeAssistantError) as ctx,
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -847,7 +942,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             patch.object(
-                integration.persistent_notification, "async_create"
+                integration, "notify_arm_automatic_failure"
             ) as create_notification,
             self.assertRaises(HomeAssistantError) as ctx,
         ):
@@ -861,17 +956,18 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         runtime.coordinator.async_arm_area.assert_awaited_once()
         assert (
             ctx.exception.translation_key
-            == "arm_automatic_not_armed_refused_partial_rollback_named"
+            == "arm_automatic_not_armed_refused_partial_rollback_named_one_one"
         )
         ph = ctx.exception.translation_placeholders or {}
-        assert "2" in (ph.get("still_bypassed_zone_numbers") or "")
-        assert "1" in (ph.get("cleared_zone_numbers") or "")
-        note_text = create_notification.call_args.kwargs["message"]
-        assert "still bypassed: Back Door (zone 2)" in note_text
-        assert "cleared: zones 1" in note_text or "cleared: Front Door" in note_text
-        for text in (note_text,):
-            assert ".." not in text
-            assert "1234" not in text
+        assert "2" in (ph.get("still_bypassed_zones") or "")
+        assert "Front Door (1)" in (ph.get("restored_zones") or "")
+        _key, _kwargs, note_text = _render_arm_issue(create_notification)
+        assert "Back Door (2)" in note_text
+        assert "still bypassed" in note_text
+        assert "Front Door (1)" in note_text
+        assert "was restored" in note_text
+        assert ".." not in note_text
+        assert "1234" not in note_text
         data = hass.bus.async_fire.call_args.args[1]
         assert data["stage"] == "arm"
         assert data["bypassed_zone_ids"] == [1, 2]
@@ -889,7 +985,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             self.assertRaises(HomeAssistantError) as ctx,
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -902,10 +998,11 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         runtime.coordinator.async_arm_area.assert_awaited_once()
         assert (
             ctx.exception.translation_key
-            == "arm_automatic_not_armed_refused_rolled_back_named"
+            == "arm_automatic_not_armed_refused_rolled_back_named_other"
         )
         ph = ctx.exception.translation_placeholders or {}
-        assert ph.get("cleared_zone_numbers") == "2, 1"
+        assert "2" in (ph.get("restored_zones") or "")
+        assert "1" in (ph.get("restored_zones") or "")
         assert ph.get("area_name") == "House"
         assert ph.get("area_number") == "1"
         data = hass.bus.async_fire.call_args.args[1]
@@ -921,16 +1018,17 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
         with (
-            patch.object(integration.persistent_notification, "async_create") as note,
+            patch.object(integration, "notify_arm_automatic_failure") as note,
             self.assertRaises(HomeAssistantError) as ctx,
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         assert (
             ctx.exception.translation_key
-            == "arm_automatic_not_armed_disconnected_rolled_back_named"
+            == "arm_automatic_not_armed_disconnected_rolled_back_named_other"
         )
         ph = ctx.exception.translation_placeholders or {}
-        assert ph.get("cleared_zone_numbers") == "2, 1"
+        assert "2" in (ph.get("restored_zones") or "")
+        assert "1" in (ph.get("restored_zones") or "")
         assert runtime.coordinator.async_set_zone_bypass.await_args_list[2:] == [
             unittest.mock.call(2, bypassed=False, pin="1234"),
             unittest.mock.call(1, bypassed=False, pin="1234"),
@@ -959,17 +1057,17 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             )
         }
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             self.assertRaises(HomeAssistantError) as ctx,
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         assert (
             ctx.exception.translation_key
-            == "arm_automatic_not_armed_disconnected_still_bypassed_named"
+            == "arm_automatic_not_armed_disconnected_still_bypassed_named_one"
         )
         ph = ctx.exception.translation_placeholders or {}
-        assert ph.get("still_bypassed_zone_numbers") == "2"
-        assert "cleared_zone_numbers" not in ph
+        assert "2" in (ph.get("still_bypassed_zones") or "")
+        assert "restored_zones" not in ph
 
     async def test_pin_required_lists_still_bypassed_zones(self) -> None:
         """PIN required after bypass keeps still-bypassed zones in the service error."""
@@ -990,16 +1088,16 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             )
         }
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             self.assertRaises(ServiceValidationError) as ctx,
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         assert (
             ctx.exception.translation_key
-            == "arm_automatic_not_armed_pin_required_still_bypassed_named"
+            == "arm_automatic_not_armed_pin_required_still_bypassed_named_one"
         )
         ph = ctx.exception.translation_placeholders or {}
-        assert ph.get("still_bypassed_zone_numbers") == "2"
+        assert "2" in (ph.get("still_bypassed_zones") or "")
 
     async def test_arm_timeout_is_uncertain_and_not_rolled_back(self) -> None:
         """A transport timeout on arm leaves the bypasses and reports unknown."""
@@ -1012,7 +1110,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
         with (
-            patch.object(integration.persistent_notification, "async_create") as note,
+            patch.object(integration, "notify_arm_automatic_failure") as note,
             self.assertRaises(HomeAssistantError) as ctx,
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -1024,12 +1122,13 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         runtime.coordinator.async_arm_area.assert_awaited_once()
         assert (
             ctx.exception.translation_key
-            == "arm_automatic_uncertain_with_bypasses_named"
+            == "arm_automatic_uncertain_with_bypasses_named_other"
         )
         ph = ctx.exception.translation_placeholders or {}
-        assert ph.get("bypassed_zone_numbers") == "1, 2"
-        note_text = note.call_args.kwargs["message"]
-        assert "unknown" in note_text.lower()
+        assert "1" in (ph.get("still_bypassed_zones") or "")
+        assert "2" in (ph.get("still_bypassed_zones") or "")
+        _key, _kwargs, note_text = _render_arm_issue(note)
+        assert "may or may not be armed" in note_text
         assert "1234" not in note_text
         data = hass.bus.async_fire.call_args.args[1]
         assert data["stage"] == "arm_uncertain"
@@ -1049,7 +1148,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             self.assertRaises(HomeAssistantError) as ctx,
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -1093,7 +1192,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         entities = {
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
-        with patch.object(integration.persistent_notification, "async_create"):
+        with patch.object(integration, "notify_arm_automatic_failure"):
             first = asyncio.create_task(
                 self._run(hass, {"mode": "away", "code": "1234"}, entities)
             )
@@ -1157,7 +1256,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             _fast_arm_status_poll(),
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
         ):
             first = asyncio.create_task(
                 self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -1203,7 +1302,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         try:
             with (
                 _fast_arm_status_poll(),
-                patch.object(integration.persistent_notification, "async_create"),
+                patch.object(integration, "notify_arm_automatic_failure"),
             ):
                 second = asyncio.create_task(
                     self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -1252,7 +1351,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             _entry("aa:bb:cc:dd:ee:ff:1"),
             runtime,
         )
-        with patch.object(integration.persistent_notification, "async_create"):
+        with patch.object(integration, "notify_arm_automatic_failure"):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         return client
 
@@ -1266,7 +1365,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         client = await self._first_arm_into_exit_delay(hass, entities, in_exit_delay)
         assert in_exit_delay["value"]
         await asyncio.sleep(1.95)
-        with patch.object(integration.persistent_notification, "async_create"):
+        with patch.object(integration, "notify_arm_automatic_failure"):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         assert client.async_arm_area.await_count == 1
         hass.bus.async_fire.assert_not_called()
@@ -1281,7 +1380,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         client = await self._first_arm_into_exit_delay(hass, entities, in_exit_delay)
         assert in_exit_delay["value"]
         await asyncio.sleep(2.0)
-        with patch.object(integration.persistent_notification, "async_create"):
+        with patch.object(integration, "notify_arm_automatic_failure"):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         assert client.async_arm_area.await_count == 1
 
@@ -1366,7 +1465,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
                 runtime,
             )
         }
-        with patch.object(integration.persistent_notification, "async_create"):
+        with patch.object(integration, "notify_arm_automatic_failure"):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         assert client.async_arm_area.await_count == 1
 
@@ -1416,7 +1515,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
                 runtime,
             )
         }
-        with patch.object(integration.persistent_notification, "async_create"):
+        with patch.object(integration, "notify_arm_automatic_failure"):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         client.async_arm_area.assert_awaited_once()
 
@@ -1453,7 +1552,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             _fast_arm_status_poll(),
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
         ):
             first = asyncio.create_task(
                 self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -1494,7 +1593,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             self.assertRaises(HomeAssistantError),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -1527,7 +1626,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             self.assertRaises(HomeAssistantError),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -1547,7 +1646,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             self.assertRaises(HomeAssistantError),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -1585,7 +1684,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             )
         }
         with patch.object(
-            integration.persistent_notification, "async_create"
+            integration, "notify_arm_automatic_failure"
         ) as create_notification:
             automatic = asyncio.create_task(
                 self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -1600,13 +1699,16 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         # No further bypass, no arm, no rollback after the cancel.
         assert order == ["bypass1:True", "disarm1"]
         hub.async_arm_area.assert_not_called()
-        assert ctx.exception.translation_key == "arm_automatic_cancelled_bypasses_named"
+        assert (
+            ctx.exception.translation_key
+            == "arm_automatic_cancelled_bypasses_named_one"
+        )
         ph = ctx.exception.translation_placeholders or {}
-        assert "1" in (ph.get("bypassed_zone_numbers") or "")
+        assert "1" in (ph.get("still_bypassed_zones") or "")
         assert not hub.area_arm_lock(1).locked()
-        message = create_notification.call_args.kwargs["message"]
-        assert "disarm" in message.lower()
-        assert "zone bypass service" in message
+        _key, _kwargs, message = _render_arm_issue(create_notification)
+        assert "disarmed" in message.lower()
+        assert "Bypass zone action" in message
         assert "1234" not in message
         hass.bus.async_fire.assert_called_once_with(
             integration.EVENT_ARM_AUTOMATIC_FAILED,
@@ -1635,7 +1737,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         lock = hub.area_arm_lock(1)
         await lock.acquire()  # e.g. a manual arm in progress
-        with patch.object(integration.persistent_notification, "async_create"):
+        with patch.object(integration, "notify_arm_automatic_failure"):
             automatic = asyncio.create_task(
                 self._run(hass, {"mode": "away", "code": "1234"}, entities)
             )
@@ -1694,7 +1796,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
         with (
-            patch.object(integration.persistent_notification, "async_create") as note,
+            patch.object(integration, "notify_arm_automatic_failure") as note,
             self.assertLogs(integration._LOGGER, "INFO") as logs,  # noqa: SLF001
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -1727,13 +1829,13 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             self.assertRaises(HomeAssistantError) as ctx,
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         assert (
             ctx.exception.translation_key
-            == "arm_automatic_uncertain_with_bypasses_named"
+            == "arm_automatic_uncertain_with_bypasses_named_one"
         )
         hub.async_poll_until_area_armed.assert_awaited_once()
         assert hub.async_set_zone_bypass.await_count == 2  # no un-bypass
@@ -1904,7 +2006,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         entities = {
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
-        with patch.object(integration.persistent_notification, "async_create"):
+        with patch.object(integration, "notify_arm_automatic_failure"):
             automatic = asyncio.create_task(
                 self._run(hass, {"mode": "away", "code": "1234"}, entities)
             )
@@ -1930,7 +2032,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             patch.object(
-                integration.persistent_notification, "async_create"
+                integration, "notify_arm_automatic_failure"
             ) as create_notification,
             self.assertRaises(ServiceValidationError) as ctx,
         ):
@@ -1959,7 +2061,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             patch.object(
-                integration.persistent_notification, "async_create"
+                integration, "notify_arm_automatic_failure"
             ) as create_notification,
             self.assertRaises(ServiceValidationError) as ctx,
         ):
@@ -2024,7 +2126,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             raise AssertionError(msg)
 
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             patch.object(asyncio, "sleep", _forbidden_sleep),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -2052,7 +2154,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             _fast_arm_status_poll(),
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         client.async_arm_area.assert_awaited_once()
@@ -2076,7 +2178,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             _fast_arm_status_poll(),
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         client.async_arm_area.assert_awaited_once()
@@ -2102,7 +2204,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             _fast_arm_status_poll(),
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         disarmed_client.async_arm_area.assert_awaited_once()
@@ -2133,7 +2235,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             _fast_arm_status_poll(),
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         client.async_arm_area.assert_awaited_once()
@@ -2156,7 +2258,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         area_lock = hub.area_arm_lock(1)
         with (
             patch.object(area_lock, "locked", return_value=True),
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         hub.async_poll_until_area_armed.assert_awaited_once()
@@ -2180,7 +2282,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
         }
         with (
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
             self.assertRaises(HomeAssistantError),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
@@ -2200,7 +2302,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             _fast_arm_status_poll(),
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         client.async_arm_area.assert_awaited_once()
@@ -2231,7 +2333,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             _fast_arm_status_poll(),
-            patch.object(integration.persistent_notification, "async_create"),
+            patch.object(integration, "notify_arm_automatic_failure"),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         client.async_arm_area.assert_awaited_once()

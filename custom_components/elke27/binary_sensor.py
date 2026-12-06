@@ -195,7 +195,10 @@ class Elke27ZoneBinarySensor(
 
     @property
     def icon(self) -> str | None:
-        """Return the icon based on zone definition and state."""
+        """Return the zone icon, or None when the user picked a device class."""
+        entry = self.registry_entry
+        if entry is not None and entry.device_class:
+            return None
         zone = _get_zone(self.coordinator.data, self._zone_id)
         if zone is None:
             return None

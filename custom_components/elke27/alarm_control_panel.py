@@ -261,7 +261,7 @@ def _area_state_to_ha(area: AreaState) -> AlarmControlPanelState | None:
     Map an area snapshot to an HA alarm state.
 
     An unknown arm mode (``None``) returns None so HA shows ``unknown``; it is never
-    reported as disarmed (https://github.com/mitchmitchell/HACS-Elk-E27/issues/145).
+    reported as disarmed (https://github.com/mitchmitchell/Elk-E27/issues/145).
     """
     if area.alarm_active:
         return AlarmControlPanelState.TRIGGERED

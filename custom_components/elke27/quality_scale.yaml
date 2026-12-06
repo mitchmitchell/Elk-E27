@@ -6,7 +6,7 @@ rules:
   appropriate-polling:
     status: exempt
     comment: Push-based; the panel sends events and nothing is polled.
-  brands: todo
+  brands: done
   common-modules: done
   config-flow: done
   config-flow-test-coverage: todo

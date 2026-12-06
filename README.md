@@ -1,7 +1,14 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="custom_components/elke27/brand/dark_logo.png 1x, custom_components/elke27/brand/dark_logo@2x.png 2x">
+  <img src="custom_components/elke27/brand/logo.png" srcset="custom_components/elke27/brand/logo.png 1x, custom_components/elke27/brand/logo@2x.png 2x" alt="Elk E27 Alarm Engine Integration" width="256">
+</picture>
+
 # Elk E27 Alarm Engine Integration for Home Assistant
 
+<!-- ha-marketplace:exclude-start -->
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
-[![GitHub release](https://img.shields.io/github/v/release/ElkProducts/HACS-Elk-E27)](https://github.com/ElkProducts/HACS-Elk-E27/releases)
+<!-- ha-marketplace:exclude-end -->
+[![GitHub release](https://img.shields.io/github/v/release/ElkProducts/Elk-E27)](https://github.com/ElkProducts/Elk-E27/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 The **Elk E27 Alarm Engine Integration** is a Home Assistant custom integration for the **Elk Products E27 Alarm Engine**. It connects
@@ -12,22 +19,22 @@ thermostats and outputs become light, lock, climate and switch entities. All com
 through the [`elke27`](https://github.com/mitchmitchell/elke27) Python library
 ([PyPI](https://pypi.org/project/elke27/)).
 
-> **Official repository:** [ElkProducts/HACS-Elk-E27](https://github.com/ElkProducts/HACS-Elk-E27).
-> Add only that repository to HACS, not the development repository
-> ([mitchmitchell/HACS-Elk-E27](https://github.com/mitchmitchell/HACS-Elk-E27)) as well.
+> **Official repository:** [ElkProducts/Elk-E27](https://github.com/ElkProducts/Elk-E27).
+> Add only that repository in the Marketplace or in HACS, not the development repository
+> ([mitchmitchell/Elk-E27](https://github.com/mitchmitchell/Elk-E27)) as well.
 
 ## Quick start
 
-1. Install it as a HACS **custom repository** (it is not in the default HACS store): in HACS,
-   open the **⋮** menu → **Custom repositories**, add
-   `https://github.com/ElkProducts/HACS-Elk-E27` with type **Integration**, click **Add**,
-   then search HACS for **Elk E27 Alarm Engine Integration**, download it and restart Home Assistant.
-   Details under [Installation](#installation).
-2. Get the panel's **access code** and **passphrase** from your installer. These link Home
+<!-- ha-marketplace:exclude-start -->
+Install the integration from the Marketplace (Home Assistant 2026.11 or
+newer) or from HACS. Details under [Installation](#installation).
+<!-- ha-marketplace:exclude-end -->
+
+1. Get the panel's **access code** and **passphrase** from your installer. These link Home
    Assistant to the panel. They are not your alarm code.
-3. Go to **Settings → Devices & services → Add integration → Elk E27 Alarm Engine Integration**, choose
+2. Go to **Settings → Devices & services → Add integration → Elk E27 Alarm Engine Integration**, choose
    **Discover panels** (or **Manual setup**), and enter the access code and passphrase.
-4. Add an **Alarm panel** card for an area and arm or disarm it with your numeric alarm user
+3. Add an **Alarm panel** card for an area and arm or disarm it with your numeric alarm user
    code.
 
 ---
@@ -37,7 +44,9 @@ through the [`elke27`](https://github.com/mitchmitchell/elke27) Python library
 - [Quick start](#quick-start)
 - [Features](#features)
 - [Requirements](#requirements)
+<!-- ha-marketplace:exclude-start -->
 - [Installation](#installation)
+<!-- ha-marketplace:exclude-end -->
 - [Configuration](#configuration)
 - [Actions](#actions)
 - [Examples](#examples)
@@ -51,7 +60,6 @@ through the [`elke27`](https://github.com/mitchmitchell/elke27) Python library
 - [Upgrading](#upgrading)
 - [Removal](#removal)
 - [Releases and changelog](#releases-and-changelog)
-- [Relationship to Home Assistant core](#relationship-to-home-assistant-core)
 - [Support and contributing](#support-and-contributing)
 - [License](#license)
 
@@ -152,9 +160,11 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 - These are only defaults. If a zone is really something else (for example an interior door
   contact on a `BURG INTERIOR` zone), change it under the entity's settings with **Show as**.
   Home Assistant keeps your choice across reloads, restarts and upgrades.
-- The icon follows the zone definition (burglary entry/exit, perimeter, interior, 24-hour,
-  tamper, fire, CO, panic, medical, automation, power supervision, water, hi/lo temp) and
-  changes when the zone opens.
+- Unless you set **Show as**, the icon follows the zone definition (burglary entry/exit,
+  perimeter, interior, 24-hour, tamper, fire, CO, panic, medical, automation, power
+  supervision, water, hi/lo temp) and changes when the zone opens. With **Show as** set,
+  Home Assistant shows its own open/closed icon for that type. An icon you picked yourself
+  always wins.
 - Hi/lo temperature (HILO TEMP) zones are on/off binary sensors. They don't report a
   temperature.
 - Attributes: `definition`, `bypassed`, `trouble`.
@@ -221,17 +231,28 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
   as the panel. Discovery uses a UDP broadcast on port **2362**. A Home Assistant container
   must use host networking for discovery to work. If discovery can't reach the panel, use
   manual setup.
-- **[HACS](https://hacs.xyz/)**, if you want to install through HACS (recommended). The
-  integration is added to HACS as a custom repository.
+<!-- ha-marketplace:exclude-start -->
+- On **Home Assistant 2026.11 or newer**, install from the built-in **Marketplace**
+  (**Settings → Marketplace**). Until the integration appears in the default catalog,
+  use **Add from link** with `https://github.com/ElkProducts/Elk-E27`, select
+  **Add**, then open the repository and select **Install**. A first install opens
+  setup without a restart; later updates still need a restart. On 2026.10, use
+  **[HACS](https://hacs.xyz/)** and add it as a custom repository. See
+  [Installation](#installation).
+<!-- ha-marketplace:exclude-end -->
 
 ### Compatibility
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
-| 0.4.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending release-candidate test | Arm night (Stay Instant) passed on TEST hardware Nov 14 at earlier tip 91ca8c8; re-proof on 0.6.0 pending; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
+| 0.5.3 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
+| 0.5.2 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 5 at `c167ae9` (install and restart only) | Docs-only release: installed on TEST hardware Dec 5 at `c167ae9` with elke27 0.6.0, entities and registry unchanged; no arm or disarm run; garage doors waived (not hardware-tested) |
+| 0.5.1 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 4 at `77a0125` (TEST Home Assistant 2026.10.2) | Arm Stay, Arm night (Stay Instant), `elke27.alarm_arm_automatic`, `elke27.zone_bypass`, reconnect and re-link passed on TEST hardware Dec 4 at `77a0125` with elke27 0.6.0; unknown arm outcome and partial bypass rollback simulator-only; garage doors waived (not hardware-tested) |
+| 0.5.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 2 at `a16966e` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Dec 2 at `a16966e` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
+| 0.4.0 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Nov 18 at `79fd081` | Arm night (Stay Instant) and Arm Stay passed on TEST hardware Nov 18 at `79fd081` with elke27 0.6.0; entry delay simulator-only; exit delay not hardware-proven; garage doors waived (not hardware-tested) |
 | 0.3.2 | [0.5.1](https://pypi.org/project/elke27/0.5.1/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
 | 0.3.1 | [0.5.0](https://pypi.org/project/elke27/0.5.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
-| 0.3.0 | [0.4.0](https://pypi.org/project/elke27/0.4.0/) | Hardware: TEST HA Core 2026.10.2; CI: 2026.10.4 (minimum 2026.10.0) | Release-candidate test at `48ee195`: TEST E27 panel, disarmed state verified on hardware; arm, vacation, night and triggered states verified in tests and simulator only; garage doors waived (not hardware-tested) |
+| 0.3.0 | [0.4.0](https://pypi.org/project/elke27/0.4.0/) | Hardware: TEST Home Assistant 2026.10.2; CI: 2026.10.4 (minimum 2026.10.0) | Release-candidate test at `48ee195`: TEST E27 panel, disarmed state verified on hardware; arm, vacation, night and triggered states verified in tests and simulator only; garage doors waived (not hardware-tested) |
 | 0.2.1 | [0.3.15](https://pypi.org/project/elke27/0.3.15/) | Hardware: 2026.10.2; CI: 2026.10.2 (minimum 2026.10.0) | Tested: E27 panel, model 260, firmware 2.6.1; garage doors not hardware-tested |
 | 0.2.0 | [0.3.14](https://pypi.org/project/elke27/0.3.14/) | CI: 2026.1.3 (minimum 2026.1.0); hardware: TBD | TBD |
 | 0.1.9 | [0.3.13](https://pypi.org/project/elke27/0.3.13/) | CI: 2026.1.3 (minimum 2026.1.0); hardware: TBD | TBD |
@@ -242,37 +263,56 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 ---
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### HACS (recommended)
+### Marketplace or HACS (recommended)
 
-This integration is **not in the default HACS store**. You add it to HACS as a
-**custom repository**:
+#### Home Assistant 2026.11 or newer (Marketplace)
 
-1. In Home Assistant, open **HACS**.
+1. Go to **Settings → Marketplace**. The first time you open it, read the community
+   notice and select **I understand the risks and agree**. You can browse before that;
+   installing needs the notice accepted.
+2. Until the integration appears in the default catalog, select **Add from link** in
+   the upper-right corner, enter `https://github.com/ElkProducts/Elk-E27`, and
+   select **Add**. Adding from a link needs a GitHub connection; the Marketplace
+   walks you through GitHub's device sign-in if you don't have one yet.
+3. Open the repository and select **Install**.
+4. A first install of this integration loads right away and opens the setup flow.
+   You do not need to restart. If you close setup, add the integration later under
+   **Settings → Devices & services**.
+
+Updates still need a restart. After an update, a repair under **Settings → System →
+Repairs** can restart Home Assistant for you.
+
+#### Home Assistant 2026.10 (HACS)
+
+1. Open **HACS**.
 2. Open the **⋮** (three-dot) menu in the top right and choose **Custom repositories**.
-3. Enter `https://github.com/ElkProducts/HACS-Elk-E27`, set **Type** to **Integration**,
+3. Enter `https://github.com/ElkProducts/Elk-E27`, set **Type** to **Integration**,
    and click **Add**.
 4. Search HACS for **Elk E27 Alarm Engine Integration**, open it and click **Download**.
 5. **Restart Home Assistant.**
 
-The button below opens this repository in HACS and offers to add it as a custom repository
-for you:
+The button below opens the official repository in the Marketplace (Home Assistant 2026.11
+or newer) or in HACS (2026.10) and offers to add it:
 
-[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ElkProducts&repository=HACS-Elk-E27&category=integration)
+[![Open your Home Assistant instance and open this repository in the Marketplace or HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ElkProducts&repository=Elk-E27&category=integration)
 
-Once added, HACS notifies you when new releases come out.
+The `hacs_repository` link works in both places. Once added, you are notified when new
+releases come out.
 
 ### Manual
 
 1. Download the latest release from the
-   [Releases page](https://github.com/ElkProducts/HACS-Elk-E27/releases).
+   [Releases page](https://github.com/ElkProducts/Elk-E27/releases).
 2. Copy the `custom_components/elke27` folder into your Home Assistant configuration
    directory, so that you end up with `<config>/custom_components/elke27/manifest.json`.
 3. **Restart Home Assistant.**
 
 Home Assistant installs the required `elke27` library automatically the first time the
 integration loads.
+<!-- ha-marketplace:exclude-end -->
 
 ---
 
@@ -418,16 +458,17 @@ made depends on whether the failure is definite:
   connected: the area is not armed, and the bypasses made for it are undone.
 - **The arm result is unknown** (a timeout, a dropped connection, or another error where the
   panel may have acted): the bypasses are **left in place**, because the area may be armed
-  and relying on them. The error, the notification and the event say the result is unknown
+  and relying on them. The error, the Repairs issue and the event say the result is unknown
   and list the bypassed zones. Check the area on the panel; if it is not armed, clear the
   bypasses with [`elke27.zone_bypass`](#elke27zone_bypass) and `bypass: false`.
 
 The rollback sends one un-bypass per zone, in reverse order, and never retries it. This
 matters because the panel only clears bypasses when an **armed** area is disarmed;
 disarming an area that never armed leaves them in place. If an un-bypass fails, the error,
-the notification and the event name those zones as still bypassed
+the Repairs issue and the event name those zones as still bypassed
 (`still_bypassed_zone_ids`). Clear them with `elke27.zone_bypass` and `bypass: false`.
-Zones are named with their number, for example *Perimeter (zone 16)*.
+Zones are named with their name and number, for example *Front door (16)*, or just the
+number if the zone has no name.
 
 Calls for the **same area** run one at a time: a second call waits until the first has
 finished bypassing, arming and any rollback. Before acting, each call asks the panel for
@@ -437,7 +478,7 @@ mode), the call does nothing and succeeds: no bypass, no arm, no rollback. Zones
 already bypassed are skipped, and only zones bypassed by this call are ever rolled back. If
 the panel refuses a bypass or the arm because the area is already armed (error 11028), the
 area status is read again: if it is armed, the call succeeds as a no-op (logged, no error,
-notification or event); otherwise the result is reported as unknown. Nothing is rolled back
+Repairs issue or event); otherwise the result is reported as unknown. Nothing is rolled back
 in either case. Arm away, arm home, arm custom bypass and `elke27.zone_bypass` (for zones with a
 known area) share the same per-area lock, so a rollback can't race a manual change.
 
@@ -457,13 +498,16 @@ disarmed. Disarming an **armed** area clears its bypasses on the panel; if the a
 armed, the zones listed may still be bypassed, so clear any that are with
 `elke27.zone_bypass` and `bypass: false`. Nothing is retried.
 
-In each case Home Assistant raises an error, creates a persistent notification for that
-area, and fires an [`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event)
-event, so you can alert yourself. If you want to retry, do it in your automation.
+In each case Home Assistant raises an error, creates a Repairs issue for that area, and
+fires an [`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) event, so you
+can alert yourself. The issue goes away when the panel reports the leftover bypasses as
+no longer bypassed, or when the area is later armed as requested. A cancelled call that
+left no leftover bypasses does not raise an issue. If you want to retry, do it in your
+automation.
 
 **Several targets.** Each area is handled on its own, in entity ID order. A failure in one
 area doesn't stop the others, and areas armed earlier in the same call **stay armed**. Each
-failed area gets its own notification and event. The action reports an error if any area
+failed area gets its own Repairs issue and event. The action reports an error if any area
 failed.
 
 Use the standard `alarm_control_panel.alarm_arm_away` / `alarm_arm_home` actions when you
@@ -520,10 +564,15 @@ data:
 The zone's `bypassed` attribute shows the result. If the panel refuses, the action fails with
 the panel's reason, for example *zone cannot be bypassed (error 11023)*.
 
-With several zones, they're bypassed one at a time. If the panel refuses one, or the
-connection drops, the action stops with an error. Zones it already bypassed in that call
-**stay bypassed**: there's no rollback, unlike `elke27.alarm_arm_automatic`. Check the zones'
-`bypassed` attribute and use `bypass: false` if needed.
+With several zones, they're bypassed one at a time. Before sending, the action checks each
+target (entity, zone and code format only). If a later command fails, including a timeout
+after the panel already applied the change, the integration rolls back the acknowledged
+and unknown-outcome zones and reports the result. On every exit, those zones are written
+back, their status is read, and a persistent Repairs issue is raised for zones that are
+still changed or unconfirmed. The error lists which zones were restored, still changed,
+or unconfirmed, except after a refusal or a missing PIN; those zones are on the Repairs
+issue. The panel's current status wins over a write acknowledgement. If you cancel the
+action, rollback still runs. This replaces the old persistent notification.
 
 Disarming an armed area clears all bypasses (panel behavior); disarming an area that is
 already disarmed does not.
@@ -751,9 +800,11 @@ example, wait until the area is `ready` and call the action again.
 **Rollback runs once.** When `elke27.alarm_arm_automatic` undoes its bypasses, each un-bypass
 is sent once and never retried.
 
-A failed `elke27.alarm_arm_automatic` also creates a persistent notification and fires the
+A failed `elke27.alarm_arm_automatic` also creates a Repairs issue and fires the
 [`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) event, which you can use
-to retry (see [the example](#retry-automatic-arming-after-a-failure)).
+to retry (see [the example](#retry-automatic-arming-after-a-failure)). The issue clears
+when leftover bypasses are reported as no longer bypassed, or when the area is later
+armed as requested.
 
 ---
 
@@ -874,8 +925,8 @@ entities come back shortly after the panel reconnects.
 
 While entities are unavailable, Home Assistant itself skips them when you call an entity
 action (for example `light.turn_on`, `lock.unlock` or `alarm_control_panel.alarm_disarm`):
-the call returns without an error, but nothing is sent to the panel. This is Home Assistant
-core behavior for every integration, not something this integration can change. In
+the call returns without an error, but nothing is sent to the panel. This is standard Home Assistant
+behavior for every integration, not something this integration can change. In
 automations, check the entity's state first (or use a condition on it) if you need to know
 the action ran. The integration's own actions, `elke27.alarm_arm_automatic` and
 `elke27.zone_bypass`, do report an error when the panel is not connected.
@@ -895,7 +946,7 @@ state before retrying.
 
 ### Zones still bypassed after a failed automatic arm
 
-- **Rollback failed:** if an un-bypass fails, the notification and the event
+- **Rollback failed:** if an un-bypass fails, a Repairs issue and the event
   (`still_bypassed_zone_ids`) list the zones that are still bypassed. Rollback runs once and
   is not retried. Check the panel, then un-bypass them with `elke27.zone_bypass` and
   `bypass: false`.
@@ -970,10 +1021,17 @@ refuses the disarm (for example a wrong code). A refused disarm, or one that's n
 (missing code, panel not connected), lets the automatic arm continue. See
 [`elke27.alarm_arm_automatic`](#elke27alarm_arm_automatic).
 
-**Why can't I find it in HACS?** It isn't in the default HACS store. Add
-`https://github.com/ElkProducts/HACS-Elk-E27` as a custom repository (type
-**Integration**) first; see [Installation](#installation). Add only the official
-Elk Products repository, not the development repository as well.
+<!-- ha-marketplace:exclude-start -->
+**Why can't I find it in the Marketplace or in HACS?** It isn't in the default
+Marketplace catalog (or the older HACS store) yet. On Home Assistant 2026.11 or
+newer, open **Settings → Marketplace**, select **Add from link**, enter
+`https://github.com/ElkProducts/Elk-E27`, and select **Add**. Then open the
+repository and select **Install**. A first install opens setup without a restart.
+On 2026.10, add that URL as a custom repository (type **Integration**) in HACS,
+then download it and restart. See
+[Installation](#installation). Add only the official Elk Products repository,
+not the development repository as well.
+<!-- ha-marketplace:exclude-end -->
 
 **Does it retry if something fails?** It keeps reconnecting after a dropped connection, but a
 single command or a refused request is not retried. See [Retries and errors](#retries-and-errors).
@@ -986,9 +1044,6 @@ Disarming an armed area clears bypasses.
 
 **Does it support Celsius?** For display, yes: Home Assistant converts. The panel works in
 whole °F, so setpoints you set in °C are rounded.
-
-**Should I use this or the core Elk E27 Alarm Engine integration?** See
-[Relationship to Home Assistant core](#relationship-to-home-assistant-core).
 
 ---
 
@@ -1008,9 +1063,54 @@ whole °F, so setpoints you set in °C are rounded.
 
 ## Upgrading
 
+### To 0.5.3
+
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and
+re-add. Entity IDs stay the same. Your automations and dashboards keep working. This release
+still uses `elke27` 0.6.0. If you set a zone's "Show as" type, the zone now shows Home
+Assistant's own icon for that type, and the icon changes when the zone opens or closes. To
+set it, go to **Settings → Devices & services → Entities**, open the zone, select the gear
+icon, and pick a type under **Show as**. Zones without a "Show as" type keep their own icons.
+If you picked your own icon for the zone, that icon still wins. Clear it in the same
+settings dialog to get the open/closed icon.
+
+### To 0.5.2
+
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+stay the same. This release still uses `elke27` 0.6.0. It is a documentation-only update with
+no behavior change: links point at the renamed ElkProducts/Elk-E27 and mitchmitchell/Elk-E27
+repositories, and the README section about a possible built-in version was removed.
+
+### To 0.5.1
+
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+stay the same. This release still uses `elke27` 0.6.0. Multi-zone bypass now rolls back and
+reports every exit, including a timeout after the panel already applied the change, and the
+same unknown-outcome case is fixed for Arm automatic. Zone messages use the zone's name
+and number, and automatic arming failures (including rollback summaries) are shown as
+Repairs issues. Bugs and feature requests now go to the official ElkProducts issue tracker.
+Development work and pull requests stay on mitchmitchell/Elk-E27.
+
+### To 0.5.0
+
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+stay the same. This release still uses `elke27` 0.6.0. If an arm command may or may not
+have reached the panel, the error is now the same for away, stay and night. Bypassing
+several zones at once now checks each target first (entity, zone and code format only).
+If a later command fails, it rolls back the changes it confirmed, and any zone it could
+not restore is normally listed in the error. After a refused bypass (a rejected or
+missing code, or a condition such as the zone not being ready or not bypassable),
+unrestored zones are listed on the Repairs issue, not in the error; check Repairs
+rather than relying on the error to identify zones left changed. This replaces the old
+persistent notification. A timeout, unacknowledged write or other panel error is
+reported in the error only. A zone whose write timed out after the panel applied it is
+not rolled back or listed, and an unexpected error while rolling back can
+stop the loop without listing zones; those cases are fixed in 0.5.1. The integration
+now ships its own icon and logo.
+
 ### To 0.4.0
 
-Update in HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release installs `elke27` 0.6.0 automatically. An area in Stay Instant
 now shows `armed_night` instead of `armed_home`, so check automations that relied on
 `armed_home` for Stay Instant. Arm night needs panel application firmware 0.0.5.37 or
@@ -1018,12 +1118,12 @@ later.
 
 ### To 0.3.2
 
-Update in HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release installs `elke27` 0.5.1 automatically.
 
 ### To 0.3.1
 
-Update in HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release installs `elke27` 0.5.0 automatically.
 
 If you set debug logging on a library sub-logger by name (for example
@@ -1032,7 +1132,7 @@ on). `elke27_lib: debug` still covers all library loggers.
 
 ### To 0.3.0
 
-Update in HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and re-add. Entity IDs
 stay the same. This release installs `elke27` 0.4.0 automatically.
 
 Check automations that test for `disarmed`. An area can now show `unknown` (the panel
@@ -1045,15 +1145,16 @@ not change that path.
 ### To 0.2.1
 
 > [!IMPORTANT]
-> **Upgrade in place, one re-link.** From any 0.1.x, update to 0.2.1 in HACS, restart Home
-> Assistant, then enter your access code and passphrase once on the **Reconfigure panel** card.
+> **Upgrade in place, one re-link.** From any 0.1.x, update to 0.2.1 in the Marketplace
+> or in HACS, restart Home Assistant, then enter your access code and passphrase once on
+> the **Reconfigure panel** card.
 > Do **not** delete the integration. Your entity IDs, registry IDs, names you set, icons,
 > areas, labels, disabled and hidden state, automations, dashboards and history are kept.
 
 1. **Take a full Home Assistant backup first** (Settings → System → Backups, include the
    database) and keep a copy off the machine. **Restoring that backup is the only way to roll
    back to 0.1.x**: there is no downgrade, and 0.1.x refuses to load an upgraded entry.
-2. Update in HACS and restart Home Assistant. Home Assistant shows the re-link in two places:
+2. Update in the Marketplace or HACS and restart Home Assistant. Home Assistant shows the re-link in two places:
    an attention-required card for the integration under Settings → Devices & services, and a
    "Reauthentication is needed" entry in Repairs. Open either one to get **Reconfigure panel**.
 3. Enter the access code and passphrase. This links Home Assistant to the panel again with a
@@ -1120,7 +1221,7 @@ See the [0.2.0 release notes](docs/release-notes/v0.2.0.md).
 
 ### To 0.1.9
 
-Update in HACS and restart Home Assistant. No delete and re-add is needed from 0.1.8 or
+Update in the Marketplace or HACS and restart Home Assistant. No delete and re-add is needed from 0.1.8 or
 0.1.8.1. Mostly internal cleanup (typed snapshots, strict typing). Config entry, device and
 entity identity and entity names are unchanged compared with 0.1.8.1, and the legacy `pin`
 cleanup on setup is the same as 0.1.8. One change may affect scripts: diagnostics no longer
@@ -1136,7 +1237,7 @@ leaves duplicate `_2` entities). See the
 panel again (the 0.1.8 steps). Installing over 0.1.7 without deleting leaves duplicate
 entities with a `_2` suffix.
 
-Update in HACS and restart Home Assistant. No delete and re-add is needed from 0.1.8: on the
+Update in the Marketplace or HACS and restart Home Assistant. No delete and re-add is needed from 0.1.8: on the
 first connect, the panel MAC from network discovery is stored and becomes the entry's unique
 ID, unless the entry is keyed by a real panel serial, which it keeps (changing the address of
 such an entry means deleting and re-adding it). Entity and device IDs stay on the config entry ID. See the
@@ -1217,8 +1318,12 @@ these changes:
 
 1. Go to **Settings → Devices & services → Elk E27 Alarm Engine Integration**, open the **⋮** menu on the entry and
    choose **Delete**.
-2. If you installed through HACS, open **HACS**, find **Elk E27 Alarm Engine Integration**, and choose **Remove**.
-   Then restart Home Assistant.
+2. If you installed from the Marketplace (Home Assistant 2026.11 or newer), open
+   **Settings → Marketplace**, open the repository, and choose **Uninstall** from the
+   **⋮** menu. If you installed through HACS (2026.10), open **HACS**, find
+   **Elk E27 Alarm Engine Integration**, and choose **Remove**. Then restart Home
+   Assistant. After a Marketplace uninstall, a repair can restart Home Assistant
+   for you if the integration is still running.
 3. If you installed manually, delete `<config>/custom_components/elke27` and restart.
 
 ---
@@ -1226,31 +1331,21 @@ these changes:
 ## Releases and changelog
 
 Release notes for each version are on the
-[Releases page](https://github.com/ElkProducts/HACS-Elk-E27/releases). Library changes
+[Releases page](https://github.com/ElkProducts/Elk-E27/releases). Library changes
 are tracked in the [`elke27` repository](https://github.com/mitchmitchell/elke27).
-
----
-
-## Relationship to Home Assistant core
-
-A smaller, alarm-only version of this integration, called **Elk E27 Alarm Engine**, has been
-proposed for Home Assistant core in [home-assistant/core#170241](https://github.com/home-assistant/core/pull/170241). It has not
-been merged yet. This HACS integration is the full-featured version, with lights, locks,
-thermostats and outputs, and it will continue to be maintained.
-
-Both use the domain `elke27`. If the core Elk E27 Alarm Engine integration ships, having
-this custom integration installed will override the built-in one.
 
 ---
 
 ## Support and contributing
 
 - **Bugs and feature requests:**
-  [open an issue](https://github.com/mitchmitchell/HACS-Elk-E27/issues). Please include:
+  [open an issue](https://github.com/ElkProducts/Elk-E27/issues). Please include:
   - Home Assistant version, integration version and `elke27` library version
   - Panel firmware version
   - A diagnostics file and debug logs (check them for codes first)
   - The exact error text, including the error code
+- Development work and pull requests stay on
+  [mitchmitchell/Elk-E27](https://github.com/mitchmitchell/Elk-E27).
 - **Library:** [mitchmitchell/elke27](https://github.com/mitchmitchell/elke27).
 - **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md).
   - The repo includes a VS Code dev container.

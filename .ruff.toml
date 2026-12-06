@@ -1,9 +1,9 @@
-# The contents of this file is based on https://github.com/home-assistant/core/blob/dev/pyproject.toml
-
 target-version = "py314"
 
 extend-exclude = [
-    "scripts/loopcheck.py", # vendored from elke27 d3b51d0; do not local-edit
+    "scripts/loopcheck.py", # vendored from elke27 d45070b plus ELK111; do not local-edit
+    "scripts/privacc.py", # vendored from elke27 5f247f9 (#176); do not local-edit
+    "scripts/privacc_probes.py", # vendored from elke27 5f247f9 (#176); do not local-edit
     "tests/loopcheck", # intentional loopcheck rule fixtures, not product code
 ]
 
@@ -32,6 +32,30 @@ ignore = [
 [lint.per-file-ignores]
 # Vendored elke27 d3b51d0 loopcheck tests; upstream pytest style uses asserts
 "tests/test_loopcheck.py" = ["ANN202", "ARG001", "D103", "PLR2004", "PT018", "S101", "TC003"]
+# pytest fixtures and test-only typing (runtime HA imports intentional)
+"tests/test_zone_bypass_service.py" = [
+    "ARG001",  # pytest fixtures may include unused injected deps
+    "D101",  # test helpers omit class docstrings
+    "D103",  # test functions omit docstrings
+    "D107",  # nested test callables omit docstrings
+    "EM101",  # stub bypass handlers assign literal messages before raise
+    "FBT001",  # service calls use boolean bypass kwarg like production
+    "PLR2004",  # literal zone ids and timeouts are intentional in scenarios
+    "S101",  # assertions are the contract under test
+    "TRY003",  # long exception messages in structured bypass stubs
+]
+"tests/test_release_notes_links.py" = [
+    "S101",  # assertions are the contract under test
+]
+"tests/test_arm_automatic_issue_events.py" = [
+    "S101",  # assertions are the contract under test
+]
+"tests/test_arm_automatic_trim_placeholders.py" = [
+    "S101",  # assertions are the contract under test
+]
+"tests/test_wording_215.py" = [
+    "S101",  # assertions are the contract under test
+]
 
 [lint.flake8-pytest-style]
 fixture-parentheses = false

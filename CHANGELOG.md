@@ -1,7 +1,141 @@
 # Changelog
 
 All notable changes to the Elk E27 Alarm Engine Integration. Full release notes are on the
-[Releases page](https://github.com/ElkProducts/HACS-Elk-E27/releases).
+[Releases page](https://github.com/ElkProducts/Elk-E27/releases).
+
+## [Unreleased]
+
+## [0.5.3] - 2026-12-06
+
+### Upgrade
+- **Update in the Marketplace or HACS and restart Home Assistant.** No re-link, no delete
+  and re-add. Entity IDs, registry IDs, areas, automations, dashboards and history are
+  kept. Minimum Home Assistant is unchanged (2026.10.0).
+- Still uses `elke27` 0.6.0 (unchanged from 0.5.0).
+- **Garage doors:** still not tested on real hardware. See
+  [Garage doors](README.md#garage-doors).
+
+### Fixed
+- If you set a zone's "Show as" type in its entity settings, such as Door, Window or
+  Garage door, the zone now shows Home Assistant's own icon for that type, and the icon
+  changes when the zone opens or closes. To set it, go to **Settings → Devices & services →
+  Entities**, open the zone, select the gear icon, and pick a type under **Show as**.
+  Before, the integration's icon always won, so the icon didn't match your choice. Zones
+  without a "Show as" type, including Fire, Water and Panic zones, keep their own icons. If
+  you picked your own icon for the zone, that icon still wins. Clear it in the same
+  settings dialog to get the open/closed icon
+  ([#235](https://github.com/mitchmitchell/Elk-E27/pull/235)).
+
+## [0.5.2] - 2026-12-05
+
+### Upgrade
+- **Update in the Marketplace or HACS and restart Home Assistant.** No re-link, no delete
+  and re-add. Entity IDs, registry IDs, areas, automations, dashboards and history are
+  kept. Minimum Home Assistant is unchanged (2026.10.0).
+- Still uses `elke27` 0.6.0 (unchanged from 0.5.0). Docs only; no behavior change.
+- **Garage doors:** still not tested on real hardware. See
+  [Garage doors](README.md#garage-doors).
+
+### Docs
+- Links now point at the renamed repositories:
+  [ElkProducts/Elk-E27](https://github.com/ElkProducts/Elk-E27) for issues and
+  documentation, and [mitchmitchell/Elk-E27](https://github.com/mitchmitchell/Elk-E27) for
+  development ([#232](https://github.com/mitchmitchell/Elk-E27/pull/232)).
+- Removed the README section and FAQ entry about a possible built-in version of this
+  integration, and reworded the related lines in the README and contributing guide
+  ([#233](https://github.com/mitchmitchell/Elk-E27/pull/233)).
+
+## [0.5.1] - 2026-12-04
+
+### Upgrade
+- **Update in the Marketplace or HACS and restart Home Assistant.** No re-link, no delete
+  and re-add. Entity IDs, registry IDs, areas, automations, dashboards and history are
+  kept. Minimum Home Assistant is unchanged (2026.10.0).
+- Still uses `elke27` 0.6.0 (unchanged from 0.5.0).
+- **Garage doors:** added in 0.2.1 but not yet tested on hardware; see
+  [Garage doors](README.md#garage-doors). Garage hardware testing remains waived (not a
+  pass).
+
+### Fixed
+- When a multi-zone bypass write fails, including a timeout after the panel already applied
+  the change, the integration rolls back the acknowledged and unknown-outcome zones and
+  reports the result. Previously a timeout after apply left that zone changed, with no
+  rollback and no Repairs issue. On every exit, those zones are written back, their status
+  is read, and a persistent Repairs issue is raised for zones that are still changed or
+  unconfirmed. The error lists which zones were restored, still changed, or unconfirmed,
+  except after a refusal or a missing PIN; those zones are on the Repairs issue. The
+  panel's current status wins over a write acknowledgement. If you cancel the action,
+  rollback still runs. The same unknown-outcome case is also fixed for Arm automatic
+  ([#222](https://github.com/mitchmitchell/Elk-E27/pull/222),
+  [#216](https://github.com/mitchmitchell/Elk-E27/issues/216),
+  [#217](https://github.com/mitchmitchell/Elk-E27/issues/217)).
+
+### Changed
+- Zone messages now use the zone's name with its number in parentheses, or just the number
+  when the zone has no name. Wording is singular or plural to match the number of zones.
+  Confusing "un-bypassed" phrasing is gone. If a zone isn't on the panel, the message names
+  the zone instead of the entity ID. Automatic arming failures, including the rollback
+  summary, are now shown as translated Repairs issues instead of persistent notifications.
+  An issue clears when leftover bypasses are reported as no longer bypassed (including one
+  at a time) or when the area is later armed as requested, and is removed if you delete the
+  integration entry. A cancelled call that left no leftover bypasses does not raise an
+  issue ([#215](https://github.com/mitchmitchell/Elk-E27/issues/215)).
+- README now shows the brand logo and Marketplace install steps (Home Assistant 2026.11),
+  including the comments that leave those steps out of the Marketplace listing page.
+  Marketplace install uses **Add from link** and **Install**, with no restart on a
+  first install; updates and uninstalls still need a restart. Upgrade and removal
+  sections cover both the Marketplace and HACS.
+- Bugs and feature requests now go to the official
+  [ElkProducts/Elk-E27](https://github.com/ElkProducts/Elk-E27/issues)
+  issue tracker. The integration documentation link points at the same repository.
+  Development work and pull requests stay on
+  [mitchmitchell/Elk-E27](https://github.com/mitchmitchell/Elk-E27).
+
+## [0.5.0] - 2026-12-03
+
+### Upgrade
+- **Update in HACS and restart Home Assistant.** No re-link, no delete and re-add. Entity
+  IDs, registry IDs, areas, automations, dashboards and history are kept. Minimum Home
+  Assistant is unchanged (2026.10.0).
+- Still uses `elke27` 0.6.0 (unchanged from 0.4.0).
+- **Garage doors:** added in 0.2.1 but not yet tested on hardware; see
+  [Garage doors](README.md#garage-doors). Garage hardware testing remains waived (not a
+  pass).
+
+### Added
+- The integration now ships its own icon and logo
+  ([#213](https://github.com/mitchmitchell/Elk-E27/pull/213)).
+- After a refused zone bypass (a rejected or missing code, or a condition such as the zone
+  not being ready or not bypassable), Home Assistant raises a Repairs issue for any zone
+  that could not be restored; the action error does not list those zones, so check
+  Repairs. This replaces the old persistent notification. A timeout, unacknowledged write
+  or other panel error is reported in the error only
+  ([#187](https://github.com/mitchmitchell/Elk-E27/pull/187)).
+
+### Changed
+- When the panel may or may not have received an arm command (away, stay or night), the
+  error now reads "Arming may or may not have reached the panel. Check the area on the keypad
+  before trying again." Before, away and stay showed a generic panel error, and night had
+  its own message ([#174](https://github.com/mitchmitchell/Elk-E27/issues/174),
+  [#176](https://github.com/mitchmitchell/Elk-E27/pull/176)).
+
+### Fixed
+- Bypassing several zones at once now checks each target first (entity, zone and code
+  format only). If a later command fails, it rolls back the changes it confirmed, and any
+  zone it could not restore is normally listed in the error. After a refused command,
+  unrestored zones are listed on the Repairs issue, not in the error. A zone whose write
+  timed out after the panel applied it is not rolled back or listed, and an unexpected
+  error while rolling back can stop the loop without listing zones; those cases are
+  fixed in [0.5.1]
+  ([#222](https://github.com/mitchmitchell/Elk-E27/pull/222),
+  [#216](https://github.com/mitchmitchell/Elk-E27/issues/216),
+  [#217](https://github.com/mitchmitchell/Elk-E27/issues/217),
+  [#180](https://github.com/mitchmitchell/Elk-E27/pull/180),
+  [#186](https://github.com/mitchmitchell/Elk-E27/pull/186)).
+- A zone listed on the still-bypassed or still-unbypassed Repairs issue is removed from the
+  opposite issue, so a zone is never listed on both
+  ([#190](https://github.com/mitchmitchell/Elk-E27/issues/190),
+  [#207](https://github.com/mitchmitchell/Elk-E27/pull/207)).
 
 ## [0.4.0] - 2026-11-17
 
@@ -29,13 +163,13 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ### Added
 - **Arm night** (*Stay Instant*) on the alarm control panel when the panel reports night arm
-  support for the area ([#169](https://github.com/mitchmitchell/HACS-Elk-E27/issues/169)).
+  support for the area ([#169](https://github.com/mitchmitchell/Elk-E27/issues/169)).
 - Entry delay now reports `pending` on the alarm control panel (simulator-only; not verified
   on hardware).
 
 ### Changed
 - Requires [`elke27` 0.6.0](https://github.com/mitchmitchell/elke27/releases/tag/v0.6.0)
-  (was 0.5.1) ([#171](https://github.com/mitchmitchell/HACS-Elk-E27/pull/171)).
+  (was 0.5.1) ([#171](https://github.com/mitchmitchell/Elk-E27/pull/171)).
 
 ## [0.3.2] - 2026-11-13
 
@@ -50,25 +184,25 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ### Added
 - Translated exception messages for panel commands and services (`exceptions` in
-  `strings.json`) ([#118](https://github.com/mitchmitchell/HACS-Elk-E27/pull/118)).
+  `strings.json`) ([#118](https://github.com/mitchmitchell/Elk-E27/pull/118)).
 
 ### Changed
 - Install instructions, the HACS button, the FAQ and release links now point at the official
-  ElkProducts/HACS-Elk-E27 repository; issues stay on the development repository
-  ([#167](https://github.com/mitchmitchell/HACS-Elk-E27/pull/167)).
+  ElkProducts/Elk-E27 repository; issues stay on the development repository
+  ([#167](https://github.com/mitchmitchell/Elk-E27/pull/167)).
 - Uses [`elke27` 0.5.1](https://github.com/mitchmitchell/elke27/releases/tag/v0.5.1) (was
-  0.5.0) ([#168](https://github.com/mitchmitchell/HACS-Elk-E27/pull/168)).
+  0.5.0) ([#168](https://github.com/mitchmitchell/Elk-E27/pull/168)).
 
 ### Fixed
 - Thermostat climate entities use Home Assistant's native temperature attributes
   (`native_temperature_unit`, `native_current_temperature`, and native setpoints) so
   import is clean on Home Assistant 2026.11 and later (deprecated API removal 2027.11).
   A Home Assistant 2026.10 compatibility shim remains until minimum and test pins move
-  to 2026.11 ([#165](https://github.com/mitchmitchell/HACS-Elk-E27/pull/165),
-  [#166](https://github.com/mitchmitchell/HACS-Elk-E27/issues/166)).
+  to 2026.11 ([#165](https://github.com/mitchmitchell/Elk-E27/pull/165),
+  [#166](https://github.com/mitchmitchell/Elk-E27/issues/166)).
 - Diagnostics no longer call `importlib.metadata` on the Home Assistant event loop
-  ([#163](https://github.com/mitchmitchell/HACS-Elk-E27/pull/163),
-  [#162](https://github.com/mitchmitchell/HACS-Elk-E27/issues/162)).
+  ([#163](https://github.com/mitchmitchell/Elk-E27/pull/163),
+  [#162](https://github.com/mitchmitchell/Elk-E27/issues/162)).
 
 ## [0.3.1] - 2026-11-12
 
@@ -83,7 +217,7 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ### Changed
 - Uses [`elke27` 0.5.0](https://github.com/mitchmitchell/elke27/releases/tag/v0.5.0) (was
-  0.4.0) ([#157](https://github.com/mitchmitchell/HACS-Elk-E27/pull/157)).
+  0.4.0) ([#157](https://github.com/mitchmitchell/Elk-E27/pull/157)).
 - Downloaded diagnostics redact more sensitive fields. DEBUG logs no longer show
   identity values or session wire-log bytes.
 - If you set debug logging on a library sub-logger by name (for example
@@ -96,16 +230,16 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ### Development
 - Lint now runs a vendored loopcheck on `custom_components/elke27`
-  ([#153](https://github.com/mitchmitchell/HACS-Elk-E27/pull/153)). The lint steps are
+  ([#153](https://github.com/mitchmitchell/Elk-E27/pull/153)). The lint steps are
   documented in CONTRIBUTING
-  ([#155](https://github.com/mitchmitchell/HACS-Elk-E27/pull/155)).
+  ([#155](https://github.com/mitchmitchell/Elk-E27/pull/155)).
 - Product `# noqa` comments now include a reason
-  ([#153](https://github.com/mitchmitchell/HACS-Elk-E27/pull/153)).
+  ([#153](https://github.com/mitchmitchell/Elk-E27/pull/153)).
 - Development tools: ruff 0.17.4, mypy ≥2.4.1, pip ≥26.3
-  ([#141](https://github.com/mitchmitchell/HACS-Elk-E27/pull/141),
-  [#143](https://github.com/mitchmitchell/HACS-Elk-E27/pull/143),
-  [#152](https://github.com/mitchmitchell/HACS-Elk-E27/pull/152),
-  [#156](https://github.com/mitchmitchell/HACS-Elk-E27/pull/156)).
+  ([#141](https://github.com/mitchmitchell/Elk-E27/pull/141),
+  [#143](https://github.com/mitchmitchell/Elk-E27/pull/143),
+  [#152](https://github.com/mitchmitchell/Elk-E27/pull/152),
+  [#156](https://github.com/mitchmitchell/Elk-E27/pull/156)).
 
 ## [0.3.0] - 2026-11-04
 
@@ -119,14 +253,14 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   0.2.1 showed `disarmed`. See [Alarm control panel (areas)](README.md#alarm-control-panel-areas).
 
 ### Changed
-- Uses [`elke27` 0.4.0](https://github.com/mitchmitchell/elke27/releases/tag/v0.4.0) (was 0.3.15). Arm mode `None` shows as Home Assistant `unknown` rather than `disarmed`; `ARMED_VACATION` maps to `armed_vacation` ([#145](https://github.com/mitchmitchell/HACS-Elk-E27/issues/145), [#146](https://github.com/mitchmitchell/HACS-Elk-E27/pull/146)).
+- Uses [`elke27` 0.4.0](https://github.com/mitchmitchell/elke27/releases/tag/v0.4.0) (was 0.3.15). Arm mode `None` shows as Home Assistant `unknown` rather than `disarmed`; `ARMED_VACATION` maps to `armed_vacation` ([#145](https://github.com/mitchmitchell/Elk-E27/issues/145), [#146](https://github.com/mitchmitchell/Elk-E27/pull/146)).
 - The relink dialog now uses the same verb as the button that opens it: "Reconfigure panel"
-  instead of "Relink panel", and the related messages say "Select Reconfigure" ([#134](https://github.com/mitchmitchell/HACS-Elk-E27/issues/134)).
+  instead of "Relink panel", and the related messages say "Select Reconfigure" ([#134](https://github.com/mitchmitchell/Elk-E27/issues/134)).
 
 ### Fixed
 - Failed link or relink logs one WARNING with a clear reason (for example credentials
   rejected, timed out, or connection error) without host, port, access code, or passphrase;
-  the re-shown form keeps the access code for retry ([#139](https://github.com/mitchmitchell/HACS-Elk-E27/pull/139)).
+  the re-shown form keeps the access code for retry ([#139](https://github.com/mitchmitchell/Elk-E27/pull/139)).
 
 ### Development
 - Test against Home Assistant 2026.10.4 (pytest-homeassistant-custom-component 0.13.375).
@@ -365,7 +499,7 @@ See [release notes](docs/release-notes/v0.1.8.1.md).
   while disconnected (#53).
 
 ## [0.1.7]
-See the [v0.1.7 release](https://github.com/mitchmitchell/HACS-Elk-E27/releases/tag/v0.1.7).
+See the [v0.1.7 release](https://github.com/mitchmitchell/Elk-E27/releases/tag/v0.1.7).
 
 ## [0.1.6]
-See the [v0.1.6 release](https://github.com/mitchmitchell/HACS-Elk-E27/releases/tag/v0.1.6).
+See the [v0.1.6 release](https://github.com/mitchmitchell/Elk-E27/releases/tag/v0.1.6).

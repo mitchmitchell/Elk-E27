@@ -12,14 +12,18 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from unittest.mock import MagicMock
 
 from elke27_lib import AreaState, ZoneState
 from elke27_lib.errors import Elke27PanelError
 import pytest
 
+from custom_components.elke27.const import DOMAIN, ISSUE_ZONES_STILL_BYPASSED
+from custom_components.elke27.zone_notifications import zones_still_bypassed_issue_id
 from homeassistant.const import ATTR_CODE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import issue_registry as ir
 from tests.conftest import FakeClient, Setup, command_result, snapshot_with
 
 ALARM = "alarm_control_panel.house"
@@ -232,7 +236,9 @@ async def test_arm_automatic_rejected_code_still_notifies_and_fires_event(
     still: list[int],
 ) -> None:
     client = ScriptedClient(outcomes, rejected_code)
-    await setup(client)
+    coordinator = await setup(client)
+    stamp = MagicMock(wraps=coordinator.note_arm_automatic_issue)
+    coordinator.note_arm_automatic_issue = stamp
     caplog.set_level(logging.DEBUG, logger="custom_components.elke27")
     events, _ = _arm_automatic_reports(hass)
     with pytest.raises(ServiceValidationError) as err:
@@ -253,19 +259,26 @@ async def test_arm_automatic_rejected_code_still_notifies_and_fires_event(
     assert data["rolled_back_zone_ids"] == rolled_back
     assert data["still_bypassed_zone_ids"] == still
     assert CODE not in str(data)
-    notifications = [
-        n
-        for key, n in hass.data["persistent_notification"].items()
-        if key.startswith("elke27_arm_automatic_")
+    issues = [
+        issue
+        for (_domain, issue_id), issue in ir.async_get(hass).issues.items()
+        if issue_id.startswith("elke27_arm_automatic_")
     ]
-    assert len(notifications) == 1
-    assert CODE not in notifications[0]["message"]
+    assert len(issues) == 1
+    assert CODE not in str(issues[0].translation_placeholders)
+    assert CODE not in (issues[0].translation_key or "")
+    stamp.assert_called_once()
+    assert stamp.call_args.args[0] == 1
+    assert list(stamp.call_args.args[1]) == still
     for record in caplog.records:
         assert CODE not in record.getMessage()
 
 
 async def test_custom_bypass_failed_rollback_notifies_still_bypassed_zones(
-    rejected_code: int, hass: HomeAssistant, setup: Setup
+    rejected_code: int,
+    hass: HomeAssistant,
+    setup: Setup,
+    issue_registry: ir.IssueRegistry,
 ) -> None:
     client = ScriptedClient([None, None, REJECT, REJECT, None], rejected_code)
     await setup(client)
@@ -278,21 +291,22 @@ async def test_custom_bypass_failed_rollback_notifies_still_bypassed_zones(
         )
     _assert_code_rejected(err)
     await hass.async_block_till_done()
-    notifications = [
-        n
-        for key, n in hass.data["persistent_notification"].items()
-        if key.startswith("elke27_code_rejected_bypass_")
-    ]
-    assert len(notifications) == 1
-    message = notifications[0]["message"]
-    assert "zones 2." in message
-    assert CODE not in message
-    assert "Back Door" not in message
-    assert "Front Door" not in message
+    entry_id = hass.config_entries.async_entries(DOMAIN)[0].entry_id
+    issue = issue_registry.async_get_issue(
+        DOMAIN, zones_still_bypassed_issue_id(entry_id)
+    )
+    assert issue is not None
+    assert issue.translation_key == f"{ISSUE_ZONES_STILL_BYPASSED}_one"
+    assert issue.is_fixable is False
+    assert "2" in ((issue.translation_placeholders or {}).get("zones") or "")
+    assert CODE not in str(issue.translation_placeholders)
 
 
 async def test_custom_bypass_full_rollback_creates_no_notification(
-    rejected_code: int, hass: HomeAssistant, setup: Setup
+    rejected_code: int,
+    hass: HomeAssistant,
+    setup: Setup,
+    issue_registry: ir.IssueRegistry,
 ) -> None:
     client = ScriptedClient([None, None, REJECT], rejected_code)
     await setup(client)
@@ -304,9 +318,10 @@ async def test_custom_bypass_full_rollback_creates_no_notification(
             blocking=True,
         )
     await hass.async_block_till_done()
-    assert not any(
-        key.startswith("elke27_code_rejected_bypass_")
-        for key in hass.data.get("persistent_notification", {})
+    entry_id = hass.config_entries.async_entries(DOMAIN)[0].entry_id
+    assert (
+        issue_registry.async_get_issue(DOMAIN, zones_still_bypassed_issue_id(entry_id))
+        is None
     )
 
 
