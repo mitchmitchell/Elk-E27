@@ -13,6 +13,13 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   already left behind with no zones listed clear after the upgrade
   ([#231](https://github.com/mitchmitchell/Elk-E27/issues/231)).
 
+### Docs
+- `elke27.zone_bypass` has no per-Home Assistant-user limit; the alarm user code is the
+  access control, as with Home Assistant's built-in alarm panels. The `!secret` note now
+  says to keep the code in a package or a separately included automation file, not the
+  UI-managed `automations.yaml`
+  ([#220](https://github.com/mitchmitchell/Elk-E27/issues/220)).
+
 ## [0.5.3] - 2026-12-06
 
 ### Upgrade
