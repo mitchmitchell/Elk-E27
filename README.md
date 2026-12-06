@@ -577,6 +577,12 @@ action, rollback still runs. This replaces the old persistent notification.
 Disarming an armed area clears all bypasses (panel behavior); disarming an area that is
 already disarmed does not.
 
+**Who can call it.** The action has no per-user limit in Home Assistant: any user or
+automation that can call actions can call it. The alarm user code is the access control.
+The panel refuses a wrong code or a user that may not bypass zones. This is the same model
+as the Home Assistant alarm panels in core. To keep the code out of reach, store it in
+`secrets.yaml` and limit who can edit automations, scripts and dashboards.
+
 ---
 
 ## Examples
