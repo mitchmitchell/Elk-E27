@@ -235,7 +235,7 @@ async def test_m5_automatic_arming_does_not_create_a_persistent_notification(
     setup: Setup,
     issue_registry: IssueRegistry,
 ) -> None:
-    """M5: a failed automatic arm creates no notification, and no issue if nothing changed."""
+    """M5: a failed arm with nothing changed raises no issue and no notification."""
     client = FakeClient(Elke27ConnectionError("the panel isn't connected"))
     await setup(client)
     with pytest.raises(HomeAssistantError):
