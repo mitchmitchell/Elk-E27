@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import (
@@ -66,11 +66,22 @@ def stored_panel_mac(entry: Elke27ConfigEntry) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def device_info_for_entry(
+class PanelDeviceFields(NamedTuple):
+    """The panel device's registry fields, one named value per field."""
+
+    connections: set[tuple[str, str]]
+    identifiers: set[tuple[str, str]]
+    name: str | None
+    model: str | None
+    sw_version: str | None
+    serial_number: str | None
+
+
+def panel_device_fields(
     coordinator: Elke27DataUpdateCoordinator,
     entry: Elke27ConfigEntry,
-) -> DeviceInfo:
-    """Build device info for entities tied to a config entry."""
+) -> PanelDeviceFields:
+    """Return the panel device fields for a config entry."""
     snapshot = coordinator.data
     panel_name = (
         get_panel_field(snapshot, coordinator.panel_name, "name") or entry.title
@@ -82,13 +93,29 @@ def device_info_for_entry(
     model = get_panel_field(snapshot, coordinator.panel_name, "model")
     firmware = get_panel_field(snapshot, coordinator.panel_name, "firmware")
     identifiers = {(DOMAIN, entry_identity_key(coordinator, entry))}
-    return DeviceInfo(
+    return PanelDeviceFields(
         connections={(CONNECTION_NETWORK_MAC, mac)} if mac else set(),
         identifiers=identifiers,
         name=panel_name,
         model=model,
         sw_version=firmware,
         serial_number=panel_serial,
+    )
+
+
+def device_info_for_entry(
+    coordinator: Elke27DataUpdateCoordinator,
+    entry: Elke27ConfigEntry,
+) -> DeviceInfo:
+    """Build device info for entities tied to a config entry."""
+    fields = panel_device_fields(coordinator, entry)
+    return DeviceInfo(
+        connections=fields.connections,
+        identifiers=fields.identifiers,
+        name=fields.name,
+        model=fields.model,
+        sw_version=fields.sw_version,
+        serial_number=fields.serial_number,
     )
 
 
