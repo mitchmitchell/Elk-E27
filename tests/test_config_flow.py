@@ -900,13 +900,13 @@ async def test_discover_rescan_still_empty_redirects_to_manual(
         panel_host=HOST,
         port=PORT,
         panel_name="Kitchen",
-        panel_mac="2c:cf:67:ca:3b:20",
+        panel_mac="00:00:5e:00:53:00",
     )
     panel_b = SimpleNamespace(
         panel_host=HOST_2,
         port=PORT,
         panel_name="Garage",
-        panel_mac="2c:cf:67:ca:3b:21",
+        panel_mac="00:00:5e:00:53:01",
     )
     scanner = MagicMock()
     scanner.async_scan = AsyncMock(side_effect=[[panel_a, panel_b], []])
@@ -945,7 +945,7 @@ async def test_discover_rescan_still_empty_redirects_to_manual(
 async def test_discover_no_link_slots(hass: HomeAssistant, flow_client: Any) -> None:
     """The discovery step shows no_link_slots, then a retry creates the entry."""
     panel = SimpleNamespace(
-        panel_host=HOST, port=PORT, panel_name="E27", panel_mac="2c:cf:67:ca:3b:20"
+        panel_host=HOST, port=PORT, panel_name="E27", panel_mac="00:00:5e:00:53:00"
     )
     scanner = MagicMock()
     scanner.async_scan = AsyncMock(return_value=[panel])
