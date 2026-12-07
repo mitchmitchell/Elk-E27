@@ -681,8 +681,12 @@ async def test_remove_entry_clears_arm_automatic_repair_issues(
         hass,
         config_entry_id=mock_config_entry.entry_id,
         area_id=1,
-        translation_key="arm_automatic_not_armed_disconnected_named",
-        translation_placeholders={"area_name": "House", "area_number": "1"},
+        translation_key="arm_automatic_not_armed_disconnected_still_bypassed_named_one",
+        translation_placeholders={
+            "area_name": "House",
+            "area_number": "1",
+            "still_bypassed_zones": "16",
+        },
         leftover_zones=[
             ZoneState(zone_id=16, name="", area_id=1, open=False, bypassed=True)
         ],
@@ -693,8 +697,12 @@ async def test_remove_entry_clears_arm_automatic_repair_issues(
         hass,
         config_entry_id="other-entry",
         area_id=1,
-        translation_key="arm_automatic_not_armed_disconnected_named",
-        translation_placeholders={"area_name": "Shop", "area_number": "1"},
+        translation_key="arm_automatic_not_armed_disconnected_still_bypassed_named_one",
+        translation_placeholders={
+            "area_name": "Shop",
+            "area_number": "1",
+            "still_bypassed_zones": "16",
+        },
         leftover_zones=[
             ZoneState(zone_id=16, name="", area_id=1, open=False, bypassed=True)
         ],

@@ -214,11 +214,11 @@ def _arm_automatic_reports(
 
 
 @pytest.mark.parametrize(
-    ("outcomes", "stage", "zone_id", "bypassed", "rolled_back", "still"),
+    ("outcomes", "stage", "zone_id", "bypassed", "rolled_back", "still", "issue_count"),
     [
-        ([REJECT], "bypass", 1, [], [], []),
-        ([None, REJECT, None], "bypass", 2, [1], [1], []),
-        ([None, None, REJECT, REJECT, None], "arm", None, [1, 2], [1], [2]),
+        ([REJECT], "bypass", 1, [], [], [], 0),
+        ([None, REJECT, None], "bypass", 2, [1], [1], [], 0),
+        ([None, None, REJECT, REJECT, None], "arm", None, [1, 2], [1], [2], 1),
     ],
     ids=["nothing_bypassed", "bypass_stage_rolled_back", "arm_stage_failed_rollback"],
 )
@@ -233,6 +233,7 @@ async def test_arm_automatic_rejected_code_fires_event_and_issues_only_leftovers
     bypassed: list[int],
     rolled_back: list[int],
     still: list[int],
+    issue_count: int,
 ) -> None:
     client = ScriptedClient(outcomes, rejected_code)
     coordinator = await setup(client)
@@ -263,16 +264,14 @@ async def test_arm_automatic_rejected_code_fires_event_and_issues_only_leftovers
         for (_domain, issue_id), issue in ir.async_get(hass).issues.items()
         if issue_id.startswith("elke27_arm_automatic_")
     ]
-    if not still:
-        assert issues == []
-        stamp.assert_not_called()
-    else:
-        assert len(issues) == 1
-        assert CODE not in str(issues[0].translation_placeholders)
-        assert CODE not in (issues[0].translation_key or "")
-        stamp.assert_called_once()
-        assert stamp.call_args.args[0] == 1
-        assert list(stamp.call_args.args[1]) == still
+    assert len(issues) == issue_count
+    for issue in issues:
+        assert CODE not in str(issue.translation_placeholders)
+        assert CODE not in (issue.translation_key or "")
+    assert stamp.call_count == issue_count
+    for call in stamp.call_args_list:
+        assert call.args[0] == 1
+        assert list(call.args[1]) == still
     for record in caplog.records:
         assert CODE not in record.getMessage()
 
