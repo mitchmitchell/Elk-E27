@@ -1,4 +1,4 @@
-# ruff: noqa: S101, TC001
+# ruff: noqa: S101, TC001 -- asserts are the contract under test; runtime typing imports for parametrized helpers
 """Exception translation keys match strings.json and are used consistently."""
 
 from __future__ import annotations

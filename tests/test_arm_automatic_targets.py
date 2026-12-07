@@ -1,4 +1,4 @@
-# ruff: noqa: S101, TC001, D107
+# ruff: noqa: S101, TC001, D107 -- asserts are the contract under test; runtime typing imports; nested test callables omit docstrings
 """
 arm_automatic rejects bad targets before any panel command runs.
 
@@ -40,6 +40,7 @@ from tests.conftest import (
 ALARM = "alarm_control_panel.house"
 CODE = "1234"
 MISSING = "alarm_control_panel.zzz_does_not_exist"
+AREA_COUNT = 2
 NON_ELKE27 = "alarm_control_panel.zzz_demo_alarm"
 
 
@@ -80,7 +81,7 @@ async def two_area_client(hass: HomeAssistant, setup: Setup) -> FakeClient:
     """Load a panel with two areas from the panel snapshot."""
     client = OpenZonesClient()
     await setup(client)
-    assert len(entity_ids(hass, "alarm_control_panel")) == 2  # noqa: PLR2004
+    assert len(entity_ids(hass, "alarm_control_panel")) == AREA_COUNT
     return client
 
 

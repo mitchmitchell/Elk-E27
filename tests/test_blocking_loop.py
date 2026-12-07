@@ -1,4 +1,4 @@
-# ruff: noqa: S101, TC001, TC002, TC003, ARG001
+# ruff: noqa: S101, TC001, TC002, TC003, ARG001 -- asserts are the contract under test; runtime typing imports and injected fixtures
 """Regression tests for Home Assistant event-loop blocking detection."""
 
 from __future__ import annotations
