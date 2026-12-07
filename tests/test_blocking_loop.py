@@ -1,26 +1,30 @@
-# ruff: noqa: S101, TC001, TC002, TC003, ARG001 -- asserts are the contract under test; runtime typing imports and injected fixtures
+# ruff: noqa: S101, ARG001 -- asserts are the contract under test; fixtures are injected for their side effects
 """Regression tests for Home Assistant event-loop blocking detection."""
 
 from __future__ import annotations
 
 import builtins
-from collections.abc import AsyncGenerator, Callable
 import importlib
 from importlib.metadata import version as package_version
 import os
 from pathlib import Path
 import sys
 import threading
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.elke27.diagnostics import async_get_config_entry_diagnostics
 from custom_components.elke27.panel_mac import async_discover_panel_mac
-from homeassistant.core import HomeAssistant
 from homeassistant.util.loop import protect_loop
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Callable
+
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from homeassistant.core import HomeAssistant
 
 BLOCKING_LOG = "Detected blocking call"
 EXPECTED_ELKE27_VERSION = package_version("elke27")

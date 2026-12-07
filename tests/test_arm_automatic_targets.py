@@ -1,4 +1,4 @@
-# ruff: noqa: S101, TC001, D107 -- asserts are the contract under test; runtime typing imports; nested test callables omit docstrings
+# ruff: noqa: S101 -- asserts are the contract under test
 """
 arm_automatic rejects bad targets before any panel command runs.
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 
 from elke27_lib import AreaState, PanelSnapshot, ZoneState
 import pytest
@@ -22,7 +23,6 @@ from custom_components.elke27.const import (
     DOMAIN,
 )
 from homeassistant.const import ATTR_CODE, CONF_HOST, CONF_PORT
-from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from tests.conftest import (
@@ -36,6 +36,9 @@ from tests.conftest import (
     entity_ids,
     panel_snapshot,
 )
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 ALARM = "alarm_control_panel.house"
 CODE = "1234"
@@ -72,6 +75,7 @@ class OpenZonesClient(FakeClient):
     """Two-area snapshot so automatic arming would bypass before arm."""
 
     def __init__(self) -> None:
+        """Start with a command that succeeds and the two-area snapshot."""
         super().__init__(command_result(refresh=True))
         self.snapshot = _two_area_panel_snapshot()
 
