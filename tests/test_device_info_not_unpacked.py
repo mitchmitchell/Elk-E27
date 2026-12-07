@@ -4,12 +4,15 @@
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterator, Mapping
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING
+import traceback
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import pytest
 
+from custom_components.elke27 import entity
 from custom_components.elke27.const import DOMAIN
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import format_mac
@@ -106,3 +109,51 @@ async def test_setup_raises_no_device_info_frame_warning(
         if record.name == FRAME_LOGGER and "DeviceInfo" in record.getMessage()
     ]
     assert offenders == []
+
+
+class _RecordingDeviceInfo(Mapping[str, Any]):
+    """A device info that records every keys() call made from the integration."""
+
+    calls: ClassVar[list[str]] = []
+
+    def __init__(self, **fields: Any) -> None:
+        """Hold the fields like a DeviceInfo would."""
+        self._fields = fields
+
+    def __getitem__(self, key: str) -> Any:
+        """Return one field."""
+        return self._fields[key]
+
+    def __iter__(self) -> Iterator[str]:
+        """Iterate the field names."""
+        return iter(self._fields)
+
+    def __len__(self) -> int:
+        """Count the fields."""
+        return len(self._fields)
+
+    def keys(self) -> Any:
+        """Record the integration frame that unpacks this device info."""
+        frames = [
+            f"{Path(frame.filename).name}:{frame.lineno}"
+            for frame in traceback.extract_stack()[:-1]
+            if Path(frame.filename).resolve().is_relative_to(PACKAGE)
+        ]
+        if frames:
+            _RecordingDeviceInfo.calls.append(frames[-1])
+        return self._fields.keys()
+
+
+@pytest.mark.usefixtures("mock_client")
+async def test_setup_does_not_unpack_a_device_info(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No integration frame calls keys() on a device info during setup, on any HA."""
+    _RecordingDeviceInfo.calls = []
+    monkeypatch.setattr(entity, "DeviceInfo", _RecordingDeviceInfo)
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert _RecordingDeviceInfo.calls == []
