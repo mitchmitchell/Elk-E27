@@ -42,14 +42,14 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
 from tests.conftest import HOST, INTEGRATION_ID, LINK_KEYS_JSON, PORT
 
-MAC = "2CCF67CA3B20"
-MAC_FMT = "2c:cf:67:ca:3b:20"
+MAC = "00005E005300"
+MAC_FMT = "00:00:5e:00:53:00"
 OTHER_MAC = "AABBCCDDEEFF"
 LINK_KEYS = LinkKeys(tempkey_hex="aa", linkkey_hex="bb", linkhmac_hex="cc")
 
 
 def _discovered(mac: str | None = MAC, host: str = HOST) -> DiscoveredPanel:
-    return DiscoveredPanel(host=host, port=PORT, panel_name="E27 (3B20)", panel_mac=mac)
+    return DiscoveredPanel(host=host, port=PORT, panel_name="E27 (5300)", panel_mac=mac)
 
 
 def _entry(
@@ -74,12 +74,12 @@ def _entry(
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        ("2c:cf:67:ca:3b:20", MAC),
-        ("2C-CF-67-CA-3B-20", MAC),
-        ("2ccf67ca3b20", MAC),
-        ("2ccf.67ca.3b20", MAC),
+        ("00:00:5e:00:53:00", MAC),
+        ("00-00-5E-00-53-00", MAC),
+        ("00005e005300", MAC),
+        ("0000.5e00.5300", MAC),
         ("000000000000", None),
-        ("2ccf67ca3b", None),
+        ("00005e0053", None),
         ("gggggggggggg", None),
         (None, None),
         (12, None),
@@ -91,10 +91,10 @@ def test_normalize_panel_mac(raw: Any, expected: str | None) -> None:
 
 def test_panel_mac_from_discovered_shapes() -> None:
     assert panel_mac_from_discovered(None) is None
-    assert panel_mac_from_discovered({"panel_mac": "2c:cf:67:ca:3b:20"}) == MAC
-    assert panel_mac_from_discovered({"mac": "2ccf67ca3b20"}) == MAC
+    assert panel_mac_from_discovered({"panel_mac": "00:00:5e:00:53:00"}) == MAC
+    assert panel_mac_from_discovered({"mac": "00005e005300"}) == MAC
     assert (
-        panel_mac_from_discovered(SimpleNamespace(panel_mac="2c:cf:67:ca:3b:20")) == MAC
+        panel_mac_from_discovered(SimpleNamespace(panel_mac="00:00:5e:00:53:00")) == MAC
     )
     assert panel_mac_from_discovered(_discovered(None)) is None
 
@@ -145,7 +145,7 @@ async def _manual(hass: HomeAssistant) -> dict[str, Any]:
 async def test_manual_entry_with_discovery_reply_stores_mac(
     hass: HomeAssistant, flow_client: Any, mock_discover_host: AsyncMock
 ) -> None:
-    mock_discover_host.return_value = _discovered("2c:cf:67:ca:3b:20")
+    mock_discover_host.return_value = _discovered("00:00:5e:00:53:00")
     result = await _manual(hass)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     entry = result["result"]
@@ -191,8 +191,8 @@ async def test_discovery_flow_stores_mac_from_discovered_panel(
     panel = SimpleNamespace(
         panel_host=HOST,
         port=PORT,
-        panel_name="E27 (3B20)",
-        panel_mac="2c:cf:67:ca:3b:20",
+        panel_name="E27 (5300)",
+        panel_mac="00:00:5e:00:53:00",
     )
     scanner = MagicMock()
     scanner.async_scan = AsyncMock(return_value=[panel])

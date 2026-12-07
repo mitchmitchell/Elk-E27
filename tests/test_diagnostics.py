@@ -71,10 +71,10 @@ async def test_diagnostics_redact_identity(
         mock_config_entry,
         data={
             **mock_config_entry.data,
-            CONF_PANEL_MAC: "2CCF67CA3B20",
+            CONF_PANEL_MAC: "00005E005300",
             CONF_PANEL_MAC_FILLED: True,
         },
-        unique_id="2c:cf:67:ca:3b:20",
+        unique_id="00:00:5e:00:53:00",
     )
 
     result = await async_get_config_entry_diagnostics(hass, mock_config_entry)
@@ -85,8 +85,8 @@ async def test_diagnostics_redact_identity(
     assert result["panel_mac_filled"] is True
     text = repr(result)
     for secret in (
-        "2CCF67CA3B20",
-        "2c:cf:67:ca:3b:20",
+        "00005E005300",
+        "00:00:5e:00:53:00",
         mock_config_entry.data[CONF_INTEGRATION_ID],
         mock_config_entry.data[CONF_HOST],
     ):
