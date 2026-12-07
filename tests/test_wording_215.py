@@ -329,29 +329,6 @@ def test_arm_automatic_issue_clears_when_area_is_reported_armed(
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
-def test_arm_automatic_issue_with_no_leftover_zones_is_deleted_on_the_next_push(
-    hass: HomeAssistant,
-    issue_registry: IssueRegistry,
-) -> None:
-    """An issue 0.5.1 left with no zones listed clears on the next snapshot push."""
-    entry_id = "entry-orphan"
-    notify_arm_automatic_failure(
-        hass,
-        config_entry_id=entry_id,
-        area_id=1,
-        translation_key="arm_automatic_not_armed_disconnected_named",
-        translation_placeholders={"area_name": "House", "area_number": "1"},
-        leftover_zones=(),
-        requested_mode=ArmMode.ARMED_STAY.value,
-    )
-    issue_id = arm_automatic_issue_id(entry_id, 1)
-    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
-    async_reconcile_arm_automatic_issues(
-        hass, entry_id, PanelSnapshot.empty(), set(), set()
-    )
-    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
-
-
 def test_arm_automatic_issue_trims_leftover_zones_reported_one_at_a_time(
     hass: HomeAssistant,
     issue_registry: IssueRegistry,

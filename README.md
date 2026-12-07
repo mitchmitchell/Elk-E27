@@ -596,8 +596,10 @@ edit automations, scripts and dashboards.
 included automation file, for example `automation secret: !include automations-secret.yaml`
 in `configuration.yaml` (see
 [Automation YAML](https://www.home-assistant.io/docs/automation/yaml/)). Don't use it in
-`automations.yaml`: the UI automation editor manages that file and can't edit an
-automation that uses `!secret`. Store the code in `secrets.yaml`, for example
+`automations.yaml` or `scripts.yaml`: Home Assistant then can't edit or view any of the YAML
+automations or scripts in the UI, not just the one that uses `!secret` (see
+[Secrets in automations and scripts](https://www.home-assistant.io/docs/configuration/secrets/#secrets-in-automations-and-scripts)).
+Store the code in `secrets.yaml`, for example
 `elk_alarm_code: "1234"` (see [Secrets](https://www.home-assistant.io/docs/configuration/secrets/)).
 
 ### Arm away when everyone leaves

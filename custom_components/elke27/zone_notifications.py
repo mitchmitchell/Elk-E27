@@ -344,8 +344,10 @@ def async_reconcile_arm_automatic_issues(
 
     Reported leftover bypasses are dropped from the issue one at a time, the
     same way still-changed issues are trimmed. The issue is deleted when that
-    set is empty or when the area is reported as armed as requested. A
-    snapshot pushed for any other reason never clears an issue.
+    set is empty or when the area is reported as armed as requested. An issue
+    that lists no zones clears on the next panel status report, whatever it
+    covers. For an issue that lists zones, a snapshot pushed for any other
+    reason clears nothing.
     """
     prefix = _arm_automatic_issue_prefix(config_entry_id)
     registry = ir.async_get(hass)

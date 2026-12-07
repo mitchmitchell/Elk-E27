@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, NoReturn, cast
 
 from elke27_lib import ArmMode, PanelSnapshot, ZoneState
 from elke27_lib.errors import Elke27PinRequiredError
@@ -582,7 +582,7 @@ def _async_report_arm_automatic_failure(
             pin_required=pin_required,
         )
         leftover = still_bypassed_zones
-    translation_key = err.translation_key or ""
+    translation_key = cast("str", err.translation_key)
     placeholders = dict(err.translation_placeholders or {})
     leftover_ids = [item.zone_id for item in leftover]
     if leftover_ids:
