@@ -1,4 +1,4 @@
-# ruff: noqa: S101, TC001
+# ruff: noqa: S101 -- asserts are the contract under test
 """Exception translation keys match strings.json and are used consistently."""
 
 from __future__ import annotations
@@ -27,10 +27,11 @@ from custom_components.elke27.arm_automatic_errors import (
     zone_bypass_unacknowledged_failed_error,
     zone_bypass_unconfirmed_error,
 )
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components" / "elke27"
