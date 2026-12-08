@@ -10,7 +10,7 @@ import sys
 from types import MappingProxyType
 from typing import Any
 import unittest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
 
 _HAS_DEPS = all(
     importlib.util.find_spec(name) is not None
@@ -29,7 +29,7 @@ if _HAS_DEPS:
         ZoneState,
     )
     from elke27_lib.client import Elke27Client
-    from elke27_lib.errors import Elke27PinRequiredError
+    from elke27_lib.errors import Elke27PanelError, Elke27PinRequiredError
     from elke27_lib.types import DelayStateNone
 
     from custom_components.elke27 import coordinator as elke27_hub
@@ -193,6 +193,50 @@ class AsyncBypassFaultedZonesTest(unittest.IsolatedAsyncioTestCase):
         assert hub.async_set_zone_bypass.await_args_list == [
             unittest.mock.call(1, bypassed=True, pin="1234"),
             unittest.mock.call(2, bypassed=True, pin="1234"),
+        ]
+
+    async def test_client_panel_refusal_names_zone_with_mapped_reason(self) -> None:
+        """A client 11008 refusal reaches the caller naming the zone and reason."""
+        hub = _hub()
+        client = create_autospec(Elke27Client, instance=True)
+        client.async_set_zone_bypass.side_effect = Elke27PanelError(
+            11008, "not authorized"
+        )
+        _attach_client(hub, client)
+        with self.assertRaises(ZoneBypassFailedError) as ctx:
+            await hub.async_bypass_faulted_zones(
+                1, _two_area_snapshot(), "1234", raise_code_rejected=False
+            )
+        assert ctx.exception.zone.zone_id == 1
+        assert ctx.exception.reason == "code_rejected"
+        assert ctx.exception.bypassed_zones == ()
+        assert "1234" not in str(ctx.exception)
+
+    async def test_client_partial_failure_names_zones_already_bypassed(self) -> None:
+        """Zone 2 refused by the client with 11023: zone 1 is named as bypassed."""
+        hub = _hub()
+        client = create_autospec(Elke27Client, instance=True)
+
+        async def _bypass(zone_id: int, **_kwargs: Any) -> Any:
+            if zone_id == 2:
+                raise Elke27PanelError(11023, "zone cannot be bypassed")
+            return MagicMock(ok=True)
+
+        client.async_set_zone_bypass.side_effect = _bypass
+        _attach_client(hub, client)
+        with self.assertRaises(ZoneBypassFailedError) as ctx:
+            await hub.async_bypass_faulted_zones(
+                1, _two_area_snapshot(), "1234", raise_code_rejected=False
+            )
+        assert ctx.exception.zone.zone_id == 2
+        assert ctx.exception.reason == "not_bypassable"
+        assert [zone.zone_id for zone in ctx.exception.bypassed_zones] == [1]
+        assert str(ctx.exception) == (
+            "Back Door (2): not_bypassable (already bypassed: Front Door (1))"
+        )
+        assert [c.args[0] for c in client.async_set_zone_bypass.await_args_list] == [
+            1,
+            2,
         ]
 
     async def test_pin_required_is_a_bypass_failure(self) -> None:

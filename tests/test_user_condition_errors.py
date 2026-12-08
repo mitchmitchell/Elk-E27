@@ -16,14 +16,19 @@ import logging
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
+from unittest.mock import patch
 
 from elke27_lib import AreaState, ZoneState
-from elke27_lib.errors import Elke27PanelError
+from elke27_lib.client import Result
+from elke27_lib.errors import Elke27AuthError, Elke27PanelError
 import pytest
+from pytest_homeassistant_custom_component.common import async_capture_events
 
+from custom_components.elke27 import coordinator as hub_module
 from custom_components.elke27.const import DOMAIN
 from custom_components.elke27.errors import code_rejected_error, command_error
 from custom_components.elke27.zone_notifications import zones_still_bypassed_issue_id
+from homeassistant.config_entries import SOURCE_REAUTH
 from homeassistant.const import ATTR_CODE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -123,6 +128,26 @@ class ScriptedClient(FakeClient):
 
 # Scripted refusal: ScriptedClient raises its rejected_code panel error.
 REJECT = object()
+
+
+class ArmedAfterRefusalClient(ScriptedClient):
+    """Reports the area disarmed until an arm write was attempted, then armed."""
+
+    async def _execute(self, command_key: str, **params: Any) -> Any:
+        result = await super()._execute(command_key, **params)
+        if command_key == "area_get_status" and any(
+            kind == "arm" for kind, _ in self.calls
+        ):
+            return Result.success({"arm_state": "ARMED_AWAY"})
+        return result
+
+
+def _reauth_flows(hass: HomeAssistant) -> list[dict[str, Any]]:
+    return [
+        flow
+        for flow in hass.config_entries.flow.async_progress()
+        if flow["handler"] == DOMAIN and flow["context"]["source"] == SOURCE_REAUTH
+    ]
 
 
 class TwoAreaArmRefusalClient(FakeClient):
@@ -568,3 +593,72 @@ async def test_arm_away_not_allowed_armed_without_error_log(
     assert err.value.translation_key == "not_allowed_armed"
     await hass.async_block_till_done()
     _assert_no_error_logs(caplog)
+
+
+async def test_arm_automatic_client_11028_keeps_bypasses(
+    hass: HomeAssistant, setup: Setup
+) -> None:
+    """A client 11028 on arm keeps the bypasses and reports an uncertain arm."""
+    client = ScriptedClient([None, None, REJECT], 11028)
+    await setup(client)
+    with (
+        patch.object(hub_module, "ARM_STATUS_POLL_INTERVAL", 0.01),
+        patch.object(hub_module, "ARM_STATUS_POLL_TIMEOUT", 0.05),
+        pytest.raises(HomeAssistantError) as err,
+    ):
+        await hass.services.async_call(
+            "elke27",
+            "alarm_arm_automatic",
+            {"entity_id": ALARM, "mode": "away", ATTR_CODE: CODE},
+            blocking=True,
+        )
+    assert err.value.translation_key.startswith("arm_automatic_uncertain")
+    assert client.writes() == [
+        ("bypass", 1, True),
+        ("bypass", 2, True),
+        ("arm", None, None),
+    ]
+
+
+async def test_arm_automatic_client_11028_area_armed_after_refusal_is_no_op(
+    hass: HomeAssistant, setup: Setup
+) -> None:
+    """A client 11028 on arm with the area armed ends quietly, bypasses kept."""
+    client = ArmedAfterRefusalClient([None, None, REJECT], 11028)
+    await setup(client)
+    failures = async_capture_events(hass, "elke27_arm_automatic_failed")
+    with (
+        patch.object(hub_module, "ARM_STATUS_POLL_INTERVAL", 0.01),
+        patch.object(hub_module, "ARM_STATUS_POLL_TIMEOUT", 0.05),
+    ):
+        await hass.services.async_call(
+            "elke27",
+            "alarm_arm_automatic",
+            {"entity_id": ALARM, "mode": "away", ATTR_CODE: CODE},
+            blocking=True,
+        )
+    await hass.async_block_till_done()
+    assert client.writes() == [
+        ("bypass", 1, True),
+        ("bypass", 2, True),
+        ("arm", None, None),
+    ]
+    assert failures == []
+
+
+async def test_arm_automatic_bypass_auth_error_starts_reauth(
+    hass: HomeAssistant, setup: Setup
+) -> None:
+    """An auth error on the first bypass starts reauth and sends nothing else."""
+    client = ScriptedClient([Elke27AuthError("bad")], 11008)
+    await setup(client)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "elke27",
+            "alarm_arm_automatic",
+            {"entity_id": ALARM, "mode": "away", ATTR_CODE: CODE},
+            blocking=True,
+        )
+    await hass.async_block_till_done()
+    assert len(_reauth_flows(hass)) == 1
+    assert client.writes() == [("bypass", 1, True)]

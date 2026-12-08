@@ -719,3 +719,93 @@ async def test_raw_ready_after_supervisor_teardown_keeps_reconnecting(
     assert task is not None
     assert not task.done()
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+def _connection_log(caplog: pytest.LogCaptureFixture) -> list[tuple[int, str]]:
+    """Return the lost and restored connection log lines as (level, message)."""
+    return [
+        (record.levelno, record.getMessage())
+        for record in caplog.records
+        if record.name == "custom_components.elke27.coordinator"
+        and record.getMessage()
+        in {"Panel connection lost", "Panel connection restored"}
+    ]
+
+
+@pytest.mark.usefixtures("fast_backoff")
+async def test_raw_ready_without_a_drop_does_nothing(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A raw READY with no preceding drop neither refreshes nor logs restored."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.elke27")
+    await _setup_blocked(hass, mock_config_entry, mock_client)
+    refresh = mock_client.client.async_refresh_csm
+    with _supervisor_held():
+        refresh.reset_mock()
+        mock_client.emit_link(link_event(connected=True))
+        await _settle()
+        await hass.async_block_till_done()
+    assert refresh.await_count == 0
+    assert _connection_log(caplog) == []
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+@pytest.mark.usefixtures("fast_backoff")
+async def test_raw_ready_after_typed_reconnect_still_logs_restored(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A typed reconnect leaves the restored log to the raw READY, once per drop."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.elke27")
+    await _setup_blocked(hass, mock_config_entry, mock_client)
+    with _supervisor_held():
+        mock_client.client.is_ready = False
+        mock_client.emit_link(link_event(connected=False))
+        await _settle()
+        mock_client.client.is_ready = True
+        mock_client.emit(connection_event(connected=True))
+        await _settle()
+        mock_client.emit_link(link_event(connected=True))
+        await _settle()
+        await hass.async_block_till_done()
+        mock_client.client.is_ready = False
+        mock_client.emit_link(link_event(connected=False))
+        await _settle()
+    assert _connection_log(caplog) == [
+        (logging.WARNING, "Panel connection lost"),
+        (logging.INFO, "Panel connection restored"),
+        (logging.WARNING, "Panel connection lost"),
+    ]
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+@pytest.mark.usefixtures("fast_backoff")
+async def test_raw_ready_after_typed_only_drop_restores_entities(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A raw READY after a typed-only drop brings entities back without a log."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.elke27")
+    await _setup_blocked(hass, mock_config_entry, mock_client)
+    refresh = mock_client.client.async_refresh_csm
+    with _supervisor_held():
+        mock_client.client.is_ready = False
+        mock_client.emit(connection_event(connected=False))
+        await _settle()
+        assert hass.states.get(ALARM).state == STATE_UNAVAILABLE
+        refresh.reset_mock()
+        mock_client.client.is_ready = True
+        mock_client.emit_link(link_event(connected=True))
+        await _settle()
+        await hass.async_block_till_done()
+        assert hass.states.get(ALARM).state == "disarmed"
+        assert refresh.await_count == 1
+    assert _connection_log(caplog) == []
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)

@@ -352,6 +352,31 @@ class HubCommandTest(unittest.IsolatedAsyncioTestCase):
             await hub.background_tasks[0]
         assert [c for c, _ in sent] == ["light_set_status"]
 
+    async def test_light_reread_skipped_while_shutdown_in_progress(self) -> None:
+        """No delayed re-read while shutdown runs with the client still attached."""
+        sent: list[tuple[str, dict[str, Any]]] = []
+        client = _executing_client(sent)
+        hub = _hub(client)
+        stopping = asyncio.Event()
+        release = asyncio.Event()
+
+        async def _stop_held() -> None:
+            stopping.set()
+            await release.wait()
+
+        with (
+            patch.object(hub_module, "LIGHT_REFRESH_DELAY", 0),
+            patch.object(hub.reconnect, "async_stop", _stop_held),
+        ):
+            assert await hub.async_set_light(3, state=True, level=50)
+            shutdown = asyncio.ensure_future(hub.async_shutdown_client())
+            await stopping.wait()
+            assert hub._client is client
+            await hub.background_tasks[0]
+            release.set()
+            await shutdown
+        assert [c for c, _ in sent] == ["light_set_status"]
+
     async def test_failed_light_set_does_not_refresh(self) -> None:
         """No status refresh when the set command fails."""
         client = _client()
