@@ -493,8 +493,9 @@ async def test_zone_bypass_auth_error_starts_reauth_once(
     mock_client.client.async_set_zone_bypass.side_effect = error("bad")
 
     for _ in range(2):
-        with pytest.raises(HomeAssistantError):
+        with pytest.raises(HomeAssistantError) as err:
             await hub.async_set_zone_bypass(1, bypassed=True, pin="1234")
+        assert err.value.translation_key == "panel_error"
         await hass.async_block_till_done()
         assert len(_reauth_flows(hass)) == 1
 

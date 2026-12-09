@@ -371,7 +371,7 @@ class HubCommandTest(unittest.IsolatedAsyncioTestCase):
             assert await hub.async_set_light(3, state=True, level=50)
             shutdown = asyncio.ensure_future(hub.async_shutdown_client())
             await stopping.wait()
-            assert hub._client is client
+            assert hub.client is client
             await hub.background_tasks[0]
             release.set()
             await shutdown

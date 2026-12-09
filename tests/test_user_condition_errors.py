@@ -612,7 +612,9 @@ async def test_arm_automatic_client_11028_keeps_bypasses(
             {"entity_id": ALARM, "mode": "away", ATTR_CODE: CODE},
             blocking=True,
         )
-    assert err.value.translation_key.startswith("arm_automatic_uncertain")
+    assert (
+        err.value.translation_key == "arm_automatic_uncertain_with_bypasses_named_other"
+    )
     assert client.writes() == [
         ("bypass", 1, True),
         ("bypass", 2, True),
@@ -652,13 +654,14 @@ async def test_arm_automatic_bypass_auth_error_starts_reauth(
     """An auth error on the first bypass starts reauth and sends nothing else."""
     client = ScriptedClient([Elke27AuthError("bad")], 11008)
     await setup(client)
-    with pytest.raises(HomeAssistantError):
+    with pytest.raises(HomeAssistantError) as err:
         await hass.services.async_call(
             "elke27",
             "alarm_arm_automatic",
             {"entity_id": ALARM, "mode": "away", ATTR_CODE: CODE},
             blocking=True,
         )
+    assert err.value.translation_key == "arm_automatic_not_armed_zone_named"
     await hass.async_block_till_done()
     assert len(_reauth_flows(hass)) == 1
     assert client.writes() == [("bypass", 1, True)]
