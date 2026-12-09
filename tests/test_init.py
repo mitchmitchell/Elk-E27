@@ -35,7 +35,8 @@ from custom_components.elke27.zone_notifications import (
     arm_automatic_issue_id,
     notify_arm_automatic_failure,
 )
-from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
+from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import (
@@ -57,6 +58,7 @@ from tests.conftest import (
     command_result,
     disconnect_link,
     panel_snapshot,
+    reauth_flows,
     script_connect,
     setup_entry,
 )
@@ -306,12 +308,44 @@ async def test_setup_failure_after_connect_disconnects(
     mock_client.client.async_disconnect.assert_awaited()
 
 
-def _reauth_flows(hass: HomeAssistant) -> list[dict]:
-    return [
-        flow
-        for flow in hass.config_entries.flow.async_progress()
-        if flow["handler"] == DOMAIN and flow["context"]["source"] == SOURCE_REAUTH
+async def test_reauth_flows_skips_other_sources(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """reauth_flows ignores an Elke27 flow that is not a reauth."""
+    mock_config_entry.add_to_hass(hass)
+    user = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    reauth = await mock_config_entry.start_reauth_flow(hass)
+    assert [flow["flow_id"] for flow in reauth_flows(hass)] == [reauth["flow_id"]]
+    assert user["flow_id"] != reauth["flow_id"]
+
+
+async def test_reauth_flows_skips_other_integrations(hass: HomeAssistant) -> None:
+    """reauth_flows ignores a reauth flow owned by another integration."""
+    other = {"flow_id": "other", "handler": "other", "context": {"source": "reauth"}}
+    with patch.object(hass.config_entries.flow, "async_progress", return_value=[other]):
+        assert reauth_flows(hass) == []
+
+
+async def test_reauth_flows_filters_by_entry(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """With an entry, reauth_flows returns only that entry's reauth flows."""
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        title="Second Panel",
+        unique_id="00:11:22:33:44:66",
+        data={**mock_config_entry.data, CONF_HOST: HOST_2},
+    )
+    mock_config_entry.add_to_hass(hass)
+    second.add_to_hass(hass)
+    reauth = await second.start_reauth_flow(hass)
+    assert reauth_flows(hass, mock_config_entry) == []
+    assert [flow["flow_id"] for flow in reauth_flows(hass, second)] == [
+        reauth["flow_id"]
     ]
+    assert len(reauth_flows(hass)) == 1
 
 
 def _reconnect_issue_id(entry_id: str) -> str:
@@ -370,7 +404,7 @@ async def test_setup_transient_errors_retry(
     await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
     assert mock_config_entry.state is ConfigEntryState.SETUP_RETRY
-    assert not _reauth_flows(hass)
+    assert not reauth_flows(hass)
     if stage != "connect":
         mock_client.client.async_disconnect.assert_awaited()
 
@@ -401,7 +435,7 @@ async def test_setup_auth_errors_start_reauth(
     await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
     assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
-    flows = _reauth_flows(hass)
+    flows = reauth_flows(hass)
     assert len(flows) == 1
     assert flows[0]["context"]["entry_id"] == mock_config_entry.entry_id
 
@@ -424,7 +458,7 @@ async def test_setup_bad_link_keys_start_reauth(
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.SETUP_ERROR
-    assert len(_reauth_flows(hass)) == 1
+    assert len(reauth_flows(hass)) == 1
     mock_client.client.async_connect.assert_not_awaited()
 
 
@@ -439,7 +473,7 @@ async def test_setup_domain_refresh_auth_error_starts_reauth(
     await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
     assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
-    assert len(_reauth_flows(hass)) == 1
+    assert len(reauth_flows(hass)) == 1
 
 
 async def test_setup_domain_refresh_rejection_is_tolerated(
@@ -468,12 +502,12 @@ async def test_command_auth_error_starts_reauth_once(
     with pytest.raises(HomeAssistantError):
         await hub.async_arm_area(1, ArmMode.ARMED_AWAY, "1234")
     await hass.async_block_till_done()
-    assert len(_reauth_flows(hass)) == 1
+    assert len(reauth_flows(hass)) == 1
 
     with pytest.raises(HomeAssistantError):
         await hub.async_arm_area(1, ArmMode.ARMED_AWAY, "1234")
     await hass.async_block_till_done()
-    assert len(_reauth_flows(hass)) == 1
+    assert len(reauth_flows(hass)) == 1
 
 
 @pytest.mark.parametrize(
@@ -507,7 +541,7 @@ async def test_zone_bypass_auth_error_starts_reauth_once(
                 )
             assert err.value.translation_key == "panel_error"
             await hass.async_block_till_done()
-            assert len(_reauth_flows(hass)) == 1
+            assert len(reauth_flows(hass)) == 1
             start_reauth.assert_called_once_with(hass)
 
 
@@ -530,7 +564,7 @@ async def test_reconnect_auth_failure_starts_reauth(
     await hass.async_block_till_done()
     assert mock_client.client.async_connect.await_count == connects_before + 1
     assert _backoff_delays(fast_backoff) == []
-    assert len(_reauth_flows(hass)) == 1
+    assert len(reauth_flows(hass)) == 1
 
 
 async def test_reconnect_auth_failure_clears_repair_issue(
@@ -551,7 +585,7 @@ async def test_reconnect_auth_failure_clears_repair_issue(
     await disconnect_link(mock_client)
     await hass.async_block_till_done()
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
-    assert len(_reauth_flows(hass)) == 1
+    assert len(reauth_flows(hass)) == 1
 
 
 async def test_reconnect_backoff_jitter_scales_base_delay(
@@ -607,7 +641,7 @@ async def test_reconnect_protocol_error_retries(
     await hass.async_block_till_done()
     assert mock_client.client.async_connect.await_count == connects_before + 2
     assert _backoff_delays(fast_backoff) == [2]
-    assert len(_reauth_flows(hass)) == 0
+    assert len(reauth_flows(hass)) == 0
 
 
 async def test_reconnect_streak_counts_through_transport_error(
@@ -636,7 +670,7 @@ async def test_reconnect_streak_counts_through_transport_error(
     failure_logs = _reconnect_failure_log_records(caplog)
     warnings = [record for record in failure_logs if record.levelno == logging.WARNING]
     assert len(warnings) == 1
-    assert len(_reauth_flows(hass)) == 0
+    assert len(reauth_flows(hass)) == 0
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 
 
@@ -806,7 +840,7 @@ async def test_reconnect_repair_issue_cleared_on_success(
     issue_id = _reconnect_issue_id(mock_config_entry.entry_id)
     await disconnect_link(mock_client)
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
-    assert len(_reauth_flows(hass)) == 0
+    assert len(reauth_flows(hass)) == 0
 
 
 async def test_reconnect_repair_issue_cleared_on_unload(
