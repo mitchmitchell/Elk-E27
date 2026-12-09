@@ -476,6 +476,30 @@ async def test_command_auth_error_starts_reauth_once(
     assert len(_reauth_flows(hass)) == 1
 
 
+@pytest.mark.parametrize(
+    "error", [Elke27LinkRequiredError, Elke27AuthError, Elke27CryptoError]
+)
+async def test_zone_bypass_auth_error_starts_reauth_once(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    error: type[Exception],
+) -> None:
+    """A library auth error on a zone bypass starts reauth only once."""
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    hub = mock_config_entry.runtime_data.coordinator
+    mock_client.client.async_set_zone_bypass.side_effect = error("bad")
+
+    for _ in range(2):
+        with pytest.raises(HomeAssistantError) as err:
+            await hub.async_set_zone_bypass(1, bypassed=True, pin="1234")
+        assert err.value.translation_key == "panel_error"
+        await hass.async_block_till_done()
+        assert len(_reauth_flows(hass)) == 1
+
+
 def _backoff_delays(sleep_mock: AsyncMock) -> list[float]:
     """Backoff sleeps only (the patch is global; ignore other zero sleeps)."""
     return [c.args[0] for c in sleep_mock.await_args_list if c.args and c.args[0]]
