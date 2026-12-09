@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import logging
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from elke27_lib import ArmMode, ZoneState
 from elke27_lib.errors import (
@@ -489,15 +489,26 @@ async def test_zone_bypass_auth_error_starts_reauth_once(
     mock_config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
-    hub = mock_config_entry.runtime_data.coordinator
+    zone_entity_id = er.async_get(hass).async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{mock_config_entry.unique_id}:1"
+    )
+    assert zone_entity_id is not None
     mock_client.client.async_set_zone_bypass.side_effect = error("bad")
+    start_reauth = MagicMock(wraps=mock_config_entry.async_start_reauth)
 
-    for _ in range(2):
-        with pytest.raises(HomeAssistantError) as err:
-            await hub.async_set_zone_bypass(1, bypassed=True, pin="1234")
-        assert err.value.translation_key == "panel_error"
-        await hass.async_block_till_done()
-        assert len(_reauth_flows(hass)) == 1
+    with patch.object(mock_config_entry, "async_start_reauth", start_reauth):
+        for _ in range(2):
+            with pytest.raises(HomeAssistantError) as err:
+                await hass.services.async_call(
+                    DOMAIN,
+                    "zone_bypass",
+                    {"entity_id": zone_entity_id, "bypass": True, "code": "1234"},
+                    blocking=True,
+                )
+            assert err.value.translation_key == "panel_error"
+            await hass.async_block_till_done()
+            assert len(_reauth_flows(hass)) == 1
+            start_reauth.assert_called_once_with(hass)
 
 
 def _backoff_delays(sleep_mock: AsyncMock) -> list[float]:
