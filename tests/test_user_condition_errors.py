@@ -28,7 +28,6 @@ from custom_components.elke27 import coordinator as hub_module
 from custom_components.elke27.const import DOMAIN
 from custom_components.elke27.errors import code_rejected_error, command_error
 from custom_components.elke27.zone_notifications import zones_still_bypassed_issue_id
-from homeassistant.config_entries import SOURCE_REAUTH
 from homeassistant.const import ATTR_CODE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -39,6 +38,7 @@ from tests.conftest import (
     command_result,
     entity_ids,
     panel_snapshot,
+    reauth_flows,
     snapshot_with,
 )
 
@@ -140,14 +140,6 @@ class ArmedAfterRefusalClient(ScriptedClient):
         ):
             return Result.success({"arm_state": "ARMED_AWAY"})
         return result
-
-
-def _reauth_flows(hass: HomeAssistant) -> list[dict[str, Any]]:
-    return [
-        flow
-        for flow in hass.config_entries.flow.async_progress()
-        if flow["handler"] == DOMAIN and flow["context"]["source"] == SOURCE_REAUTH
-    ]
 
 
 class TwoAreaArmRefusalClient(FakeClient):
@@ -663,5 +655,5 @@ async def test_arm_automatic_bypass_auth_error_starts_reauth(
         )
     assert err.value.translation_key == "arm_automatic_not_armed_zone_named"
     await hass.async_block_till_done()
-    assert len(_reauth_flows(hass)) == 1
+    assert len(reauth_flows(hass)) == 1
     assert client.writes() == [("bypass", 1, True)]

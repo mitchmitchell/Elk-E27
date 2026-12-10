@@ -34,6 +34,7 @@ from custom_components.elke27.const import (
     CONF_LINK_KEYS_JSON,
     DOMAIN,
 )
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant
 
@@ -80,6 +81,24 @@ def snapshot_with(snapshot: Any, **maps: Any) -> Any:
 def entity_ids(hass: HomeAssistant, domain: str) -> list[str]:
     """Return the entity ids currently in the state machine for `domain`."""
     return [s.entity_id for s in hass.states.async_all(domain)]
+
+
+def reauth_flows(
+    hass: HomeAssistant, entry: ConfigEntry | None = None
+) -> list[ConfigFlowResult]:
+    """
+    Return the Elke27 reauth flows in progress, optionally only for `entry`.
+
+    With no entry, flows for every Elke27 entry count, so a flow started for
+    the wrong entry is still seen.
+    """
+    return [
+        flow
+        for flow in hass.config_entries.flow.async_progress()
+        if flow["handler"] == DOMAIN
+        and flow["context"].get("source") == SOURCE_REAUTH
+        and (entry is None or flow["context"].get("entry_id") == entry.entry_id)
+    ]
 
 
 def panel_snapshot() -> PanelSnapshot:

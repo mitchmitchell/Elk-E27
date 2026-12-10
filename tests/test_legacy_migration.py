@@ -78,7 +78,7 @@ from homeassistant.helpers import (
     label_registry as lr,
 )
 from homeassistant.setup import async_setup_component
-from tests.conftest import HOST, INTEGRATION_ID, PORT, ClientHarness
+from tests.conftest import HOST, INTEGRATION_ID, PORT, ClientHarness, reauth_flows
 
 if TYPE_CHECKING:
     from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
@@ -317,15 +317,6 @@ def our_issues(hass: HomeAssistant) -> set[str]:
     return {
         issue_id for (domain, issue_id) in ir.async_get(hass).issues if domain == DOMAIN
     }
-
-
-def reauth_flows(hass: HomeAssistant, entry: MockConfigEntry) -> list[Any]:
-    return [
-        flow
-        for flow in hass.config_entries.flow.async_progress()
-        if flow["context"].get("source") == "reauth"
-        and flow["context"].get("entry_id") == entry.entry_id
-    ]
 
 
 async def _async_setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> bool:

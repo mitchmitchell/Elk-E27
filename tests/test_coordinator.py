@@ -17,11 +17,9 @@ from elke27_lib.events import DomainCsmChanged
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.elke27.const import DOMAIN
-from homeassistant.config_entries import SOURCE_REAUTH
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
-from tests.conftest import ClientHarness, connection_event, link_event
+from tests.conftest import ClientHarness, connection_event, link_event, reauth_flows
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -179,14 +177,6 @@ async def test_debounced_refresh_stops_when_client_disconnects(
     assert coordinator._pending_domains == set()
 
 
-def _reauth_flows(hass: HomeAssistant) -> list[dict]:
-    return [
-        flow
-        for flow in hass.config_entries.flow.async_progress()
-        if flow["handler"] == DOMAIN and flow["context"]["source"] == SOURCE_REAUTH
-    ]
-
-
 async def test_refresh_after_connect_auth_error_starts_reauth_once(
     hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
 ) -> None:
@@ -203,12 +193,12 @@ async def test_refresh_after_connect_auth_error_starts_reauth_once(
     assert task is not None
     await task
     await hass.async_block_till_done()
-    assert len(_reauth_flows(hass)) == 1
+    assert len(reauth_flows(hass)) == 1
     assert hub._reconnect.reauth_requested is True
 
     await coordinator._async_refresh_after_connect()
     await hass.async_block_till_done()
-    assert len(_reauth_flows(hass)) == 1
+    assert len(reauth_flows(hass)) == 1
 
 
 async def test_debounced_refresh_auth_error_starts_reauth_once(
@@ -230,7 +220,7 @@ async def test_debounced_refresh_auth_error_starts_reauth_once(
     assert task is not None
     await task
     await hass.async_block_till_done()
-    assert len(_reauth_flows(hass)) == 1
+    assert len(reauth_flows(hass)) == 1
     assert (
         mock_config_entry.runtime_data.coordinator._reconnect.reauth_requested is True
     )
@@ -242,7 +232,7 @@ async def test_debounced_refresh_auth_error_starts_reauth_once(
     assert second is not None
     await second
     await hass.async_block_till_done()
-    assert len(_reauth_flows(hass)) == 1
+    assert len(reauth_flows(hass)) == 1
 
 
 async def test_debounced_refresh_stops_on_connection_error(

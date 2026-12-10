@@ -25,9 +25,7 @@ from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotEx
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.elke27 import cover as cover_mod
-from custom_components.elke27.const import DOMAIN
 from homeassistant.components.cover import DOMAIN as COVER_DOMAIN
-from homeassistant.config_entries import SOURCE_REAUTH
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     SERVICE_CLOSE_COVER,
@@ -39,7 +37,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from tests.conftest import ClientHarness, panel_snapshot
+from tests.conftest import ClientHarness, panel_snapshot, reauth_flows
 
 DOOR = "cover.test_panel_garage"
 
@@ -232,12 +230,7 @@ async def test_auth_error_starts_reauth(
     await hass.async_block_till_done()
     mock_client.client.async_set_barrier.assert_awaited_once()
     mock_client.client.async_refresh_barrier.assert_not_awaited()
-    flows = [
-        flow
-        for flow in hass.config_entries.flow.async_progress()
-        if flow["handler"] == DOMAIN and flow["context"]["source"] == SOURCE_REAUTH
-    ]
-    assert len(flows) == 1
+    assert len(reauth_flows(hass)) == 1
 
 
 async def test_stopped_is_unknown(
