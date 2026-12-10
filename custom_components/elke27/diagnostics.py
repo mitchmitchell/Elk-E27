@@ -99,7 +99,7 @@ async def async_get_config_entry_diagnostics(
         # link state; client_ready is the library's ready signal for that.
         "client_present": coordinator.client is not None,
         "client_ready": coordinator.is_ready,
-        "last_update_success": coordinator.last_update_success,
+        "link_down_since": _to_jsonable(coordinator.link_down_since),
         "reconnect_attempts": supervisor.attempts,
         "repairs_issue_active": supervisor.issue_active,
         "reauth_requested": supervisor.reauth_requested,

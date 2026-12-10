@@ -163,9 +163,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         self._disarm_clear: dict[int, asyncio.Event] = {}
         self._stopping = False
         self._unavailable_logged = False
-        # True once this drop has pushed the unavailable state to entities;
-        # cleared on the next successful connect (#97).
-        self._unavailable_pushed = False
+        self._link_down_since: datetime | None = None
         self._typed_callbacks: dict[
             Callable[[Any], None], Callable[[], object] | None
         ] = {}
@@ -406,7 +404,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
                 )
                 self._resubscribe_typed_callbacks()
                 self._schedule_panel_mac_check()
-                self._unavailable_pushed = False
+                self._link_down_since = None
                 if self._unavailable_logged:
                     _LOGGER.info("Panel connection restored")
                     self._unavailable_logged = False
@@ -1317,6 +1315,16 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         return self._last_fallback_at
 
     @property
+    def link_down_since(self) -> datetime | None:
+        """
+        UTC time the current link drop began, or None while the link is up.
+
+        Set once per drop when the unavailable state is pushed to entities,
+        and cleared on the next successful connect or ready event (#97, #258).
+        """
+        return self._link_down_since
+
+    @property
     def stale_auto_refresh_count(self) -> int:
         """Automatic stale-snapshot reads since this entry loaded (D5 soak aid)."""
         return self._stale_auto_refresh_count
@@ -1381,13 +1389,14 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         ConnectionStateChanged); together they give one listener update. A
         push from an older epoch (a newer disconnect or a reconnect came
         since), or one that runs while the client is ready again, is dropped
-        without touching the per-drop flag, so the next real drop still pushes.
+        without touching the per-drop state, so the next real drop still
+        pushes. The first push of a drop records when it began (#258).
         """
         if epoch != self._connection_epoch or self.is_ready:
             return
-        if self._unavailable_pushed:
+        if self._link_down_since is not None:
             return
-        self._unavailable_pushed = True
+        self._link_down_since = dt_util.utcnow()
         self._set_snapshot(self.get_snapshot())
 
     @callback
@@ -1396,20 +1405,20 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         End this drop when the client recovers on its own (raw READY, #97).
 
         Does what a supervisor reconnect does: logs "Panel connection
-        restored" once (so the next drop warns again), clears the per-drop
-        flag, pushes the snapshot so entities come back, and refreshes the
+        restored" once (so the next drop warns again), clears the drop start
+        time, pushes the snapshot so entities come back, and refreshes the
         CSM for anything missed while the link was down. A READY queued before
         a newer disconnect (epoch moved on), or one that runs while the client
         is not ready, is stale and does nothing.
         """
         if epoch != self._connection_epoch or not self.is_ready:
             return
-        if not (self._unavailable_pushed or self._unavailable_logged):
+        if not (self._link_down_since is not None or self._unavailable_logged):
             return
         if self._unavailable_logged:
             _LOGGER.info("Panel connection restored")
             self._unavailable_logged = False
-        self._unavailable_pushed = False
+        self._link_down_since = None
         self._handle_reconnected()
 
     @callback
@@ -1519,7 +1528,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             )
         if isinstance(event, ConnectionStateChanged):
             if event.connected:
-                self._unavailable_pushed = False
+                self._link_down_since = None
                 self._schedule_refresh_after_connect()
             else:
                 self._connection_epoch += 1
