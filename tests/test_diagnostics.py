@@ -4,12 +4,13 @@
 from __future__ import annotations
 
 import dataclasses
+from datetime import UTC, datetime, timedelta
 from importlib.metadata import PackageNotFoundError, version as package_version
 import json
 from pathlib import Path
 from unittest.mock import patch
 
-from elke27_lib import ArmMode, CommandResult
+from elke27_lib import ArmMode, CommandResult, PanelInfo
 from elke27_lib.client import Result
 from freezegun.api import FrozenDateTimeFactory
 from pytest_homeassistant_custom_component.common import (
@@ -37,7 +38,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from tests.conftest import ClientHarness
+from tests.conftest import ClientHarness, connection_event, link_event
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _MANIFEST_PATH = _REPO_ROOT / "custom_components" / "elke27" / "manifest.json"
@@ -134,7 +135,8 @@ async def test_diagnostics_d5_fields_read_properties_only(
     assert called == []
     assert result["client_present"] is True
     assert result["client_ready"] is True
-    assert result["last_update_success"] is True
+    assert result["link_down_since"] is None
+    assert "last_update_success" not in result
     assert result["reconnect_attempts"] == 0
     assert result["repairs_issue_active"] is False
     assert result["reauth_requested"] is False
@@ -189,7 +191,12 @@ async def test_diagnostics_entry_not_loaded(
     assert result["unique_id"] == REDACTED
     assert result["link_keys_present"] is True
     assert "linkkey" not in repr(result).lower()
-    for runtime_key in ("client_ready", "snapshot", "reconnect_attempts"):
+    for runtime_key in (
+        "client_ready",
+        "link_down_since",
+        "snapshot",
+        "reconnect_attempts",
+    ):
         assert runtime_key not in result
 
 
@@ -207,3 +214,212 @@ async def test_diagnostics_elke27_version_none_when_not_installed(
 
     lookup.assert_called_once_with("elke27")
     assert result["elke27_version"] is None
+
+
+_DROP_AT = datetime(2026, 12, 9, 18, 0, tzinfo=UTC)
+
+
+async def _loaded(
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Set up the entry with the clock frozen at _DROP_AT."""
+    freezer.move_to(_DROP_AT)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def _typed_drop(hass: HomeAssistant, mock_client: ClientHarness) -> None:
+    """Drop the link through the library ConnectionStateChanged event."""
+    mock_client.client.is_ready = False
+    mock_client.emit(connection_event(connected=False))
+    await hass.async_block_till_done()
+
+
+async def test_diagnostics_healthy_link_has_no_drop_time(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A ready link reports client_ready true, no drop time, no last_update_success."""
+    await _loaded(hass, mock_config_entry, freezer)
+
+    result = await async_get_config_entry_diagnostics(hass, mock_config_entry)
+
+    assert result["client_ready"] is True
+    assert result["link_down_since"] is None
+    assert "last_update_success" not in result
+
+
+async def test_diagnostics_link_drop_reports_when_it_began(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A drop reports client_ready false and its UTC start as an ISO string."""
+    await _loaded(hass, mock_config_entry, freezer)
+    await _typed_drop(hass, mock_client)
+
+    result = await async_get_config_entry_diagnostics(hass, mock_config_entry)
+
+    assert result["client_ready"] is False
+    assert result["link_down_since"] == "2026-12-09T18:00:00+00:00"
+    assert "last_update_success" not in result
+    assert mock_config_entry.runtime_data.coordinator.last_update_success is True
+    json.dumps(result)
+
+
+async def test_diagnostics_repeat_drop_event_keeps_drop_time(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Further disconnect events in the same drop do not move link_down_since."""
+    await _loaded(hass, mock_config_entry, freezer)
+    await _typed_drop(hass, mock_client)
+    freezer.tick(timedelta(seconds=30))
+    mock_client.emit(connection_event(connected=False))
+    await hass.async_block_till_done()
+
+    result = await async_get_config_entry_diagnostics(hass, mock_config_entry)
+
+    assert result["link_down_since"] == "2026-12-09T18:00:00+00:00"
+
+
+async def test_diagnostics_disconnect_while_ready_sets_no_drop_time(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A disconnect event that runs while the client is ready again is not a drop."""
+    await _loaded(hass, mock_config_entry, freezer)
+    mock_client.emit(connection_event(connected=False))
+    await hass.async_block_till_done()
+
+    result = await async_get_config_entry_diagnostics(hass, mock_config_entry)
+
+    assert result["client_ready"] is True
+    assert result["link_down_since"] is None
+
+
+async def test_diagnostics_typed_reconnect_clears_drop_time(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """ConnectionStateChanged(connected=True) ends the drop; a new drop restamps."""
+    await _loaded(hass, mock_config_entry, freezer)
+    await _typed_drop(hass, mock_client)
+    mock_client.client.is_ready = True
+    mock_client.emit(connection_event(connected=True))
+    await hass.async_block_till_done()
+
+    recovered = await async_get_config_entry_diagnostics(hass, mock_config_entry)
+    freezer.tick(timedelta(minutes=5))
+    await _typed_drop(hass, mock_client)
+    dropped_again = await async_get_config_entry_diagnostics(hass, mock_config_entry)
+
+    assert recovered["client_ready"] is True
+    assert recovered["link_down_since"] is None
+    assert dropped_again["link_down_since"] == "2026-12-09T18:05:00+00:00"
+
+
+async def test_diagnostics_raw_ready_clears_drop_time(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A raw READY on the current link ends the drop without a typed event."""
+    await _loaded(hass, mock_config_entry, freezer)
+    await _typed_drop(hass, mock_client)
+    mock_client.client.is_ready = True
+    mock_client.emit_link(link_event(connected=True))
+    await hass.async_block_till_done()
+
+    result = await async_get_config_entry_diagnostics(hass, mock_config_entry)
+
+    assert result["client_ready"] is True
+    assert result["link_down_since"] is None
+
+
+async def test_diagnostics_supervisor_reconnect_clears_drop_time(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A raw drop is stamped while the supervisor retries and cleared on reconnect."""
+    await _loaded(hass, mock_config_entry, freezer)
+    mock_client.client.async_connect.side_effect = OSError("panel unreachable")
+    mock_client.client.is_ready = False
+    mock_client.emit_link(link_event(connected=False))
+    await hass.async_block_till_done()
+    during = await async_get_config_entry_diagnostics(hass, mock_config_entry)
+
+    mock_client.client.async_connect.side_effect = None
+    mock_client.client.is_ready = True
+    freezer.tick(timedelta(minutes=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    after = await async_get_config_entry_diagnostics(hass, mock_config_entry)
+
+    assert during["client_ready"] is False
+    assert during["link_down_since"] == "2026-12-09T18:00:00+00:00"
+    assert during["reconnect_attempts"] >= 1
+    assert after["client_ready"] is True
+    assert after["reconnect_attempts"] == 0
+    assert after["link_down_since"] is None
+
+
+async def test_diagnostics_drop_keeps_secrets_redacted(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """During a drop, codes, passphrases, serials and MACs stay out of diagnostics."""
+    mock_client.snapshot = dataclasses.replace(
+        mock_client.snapshot,
+        panel=PanelInfo(
+            mac="00:00:5E:00:53:AF", serial="E27SN-0042-PROBE", panel_name="Test Panel"
+        ),
+    )
+    passphrase = "probe-passphrase-k7"
+    access_code = "804731"
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        data={
+            **mock_config_entry.data,
+            "passphrase": passphrase,
+            "access_code": access_code,
+        },
+    )
+    await _loaded(hass, mock_config_entry, freezer)
+    mock_client.client.async_execute.return_value = Result.success(
+        {"arm_state": "DISARMED"}
+    )
+    user_code = "918273"
+    await mock_config_entry.runtime_data.coordinator.async_disarm_area(1, user_code)
+    await _typed_drop(hass, mock_client)
+
+    result = await async_get_config_entry_diagnostics(hass, mock_config_entry)
+
+    assert result["snapshot"]["panel"]["serial"] == REDACTED
+    assert result["snapshot"]["panel"]["mac"] == REDACTED
+    assert result["link_down_since"] == "2026-12-09T18:00:00+00:00"
+    text = json.dumps(result)
+    for secret in (
+        "E27SN-0042-PROBE",
+        "00:00:5E:00:53:AF",
+        passphrase,
+        access_code,
+        user_code,
+    ):
+        assert secret not in text

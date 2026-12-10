@@ -12,6 +12,15 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   `elke27_arm_automatic_failed` event are unchanged on every failure. Issues that 0.5.1
   already left behind with no zones listed clear after the upgrade
   ([#231](https://github.com/mitchmitchell/Elk-E27/issues/231)).
+- Diagnostics downloaded during a panel link drop now say when the drop began: the new
+  `link_down_since` field gives its start time (UTC), or `null` while the link is up.
+  `client_ready` is unchanged
+  ([#258](https://github.com/mitchmitchell/Elk-E27/issues/258)).
+
+### Removed
+- Diagnostics field `last_update_success`; use `client_ready` and the new
+  `link_down_since`. Update scripts that parse diagnostics
+  ([#258](https://github.com/mitchmitchell/Elk-E27/issues/258)).
 
 ### Docs
 - `elke27.zone_bypass` has no per-Home Assistant-user limit; the alarm user code is the
