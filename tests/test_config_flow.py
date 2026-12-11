@@ -1738,20 +1738,21 @@ def test_config_flow_strings_link_and_discover_blocks() -> None:
     assert errors == {strings: expected, english: expected}
 
 
-async def test_discover_single_panel_without_host_cannot_link(
+async def test_discover_single_panel_without_host_opens_manual(
     hass: HomeAssistant, flow_client: Any
 ) -> None:
-    """A single discovered panel with no host shows the link form but never links."""
+    """A single discovered panel with no host sends the user to manual setup."""
     no_host = SimpleNamespace(panel_host=None, port=PORT, panel_name="Odd")
     _, scan = _patched_scan([no_host])
     with scan:
         result = await _start_discover(hass)
-        assert result["step_id"] == "link"
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "link"
-    assert result["errors"] == {"base": "unknown"}
+    assert result["step_id"] == "manual"
+    assert result["errors"] == {"base": "no_panels_found"}
     flow_client.async_link.assert_not_awaited()
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_HOST: HOST, CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_HOST] == HOST

@@ -175,7 +175,7 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
         self._selected_port: int | None = None
         # Drawn once per flow, so a retried link reuses the same client sn.
         self._integration_id: str | None = None
-        self._discovered_panels: list[Any] | None = None
+        self._discovered_panels: list[Any] = []
         self._manual_bootstrap_errors: dict[str, str] | None = None
 
     async def _async_enter_manual_from_empty_discovery(self) -> ConfigFlowResult:
@@ -239,7 +239,7 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
             if panel_idx_raw == CONF_RESCAN:
                 return await self.async_step_discover(None)
             return await self._async_select_panel(
-                (self._discovered_panels or [])[int(panel_idx_raw)]
+                self._discovered_panels[int(panel_idx_raw)]
             )
 
         discovery = AIOELKDiscovery()
@@ -247,13 +247,7 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
         if not self._discovered_panels:
             return await self._async_enter_manual_from_empty_discovery()
         if len(self._discovered_panels) == 1:
-            panel = self._discovered_panels[0]
-            self._selected_panel = panel
-            self._selected_host = getattr(panel, "panel_host", None) or getattr(
-                panel, "host", None
-            )
-            self._selected_port = int(getattr(panel, "port", None) or DEFAULT_PORT)
-            return await self.async_step_link()
+            return await self._async_select_panel(self._discovered_panels[0])
 
         return self.async_show_form(
             step_id="discover",
@@ -539,7 +533,7 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
                     panel, already_configured=self._is_panel_configured(panel)
                 ),
             }
-            for idx, panel in enumerate(self._discovered_panels or [])
+            for idx, panel in enumerate(self._discovered_panels)
         ]
         if options:
             options.insert(0, {"value": CONF_RESCAN, "label": rescan_label})
