@@ -404,7 +404,6 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
    `binary_sensor.<panel>_<zone>` → `binary_sensor.<area>_<zone>`. Identical names get `_2`
    IDs. Update automations, dashboards and scripts. Zone names are used as the panel reports
    them, so "Garage Garage door" can appear.
-   <!-- PENDING MITCH: E2 Q2/Q3 defaults -->
 3. **New client ID per install:** the panel's Network Devices list shows a new 12-digit
    entry. <!-- PENDING MITCH: tell users to remove the old 0.1.x entry -->
 4. **Diagnostics changed:** new connection, reconnect, out-of-date-status, version and area
@@ -424,7 +423,7 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 - Diagnostics: `client_present`, `client_ready`, `last_update_success`, `reconnect_attempts`,
   `repairs_issue_active`, `reauth_requested`, `snapshot_stale`, `stale_area_ids`,
   `stale_zone_ids`, `fallback_refresh_count`, `last_fallback_at`, `stale_auto_refresh_count`
-  (soak counter, pending Mitch's OK), `elke27_version`, `integration_version`,
+  (soak counter), `elke27_version`, `integration_version`,
   `area_device_count`.
 - Area devices the panel no longer reports can be deleted from the device page; setup doesn't remove them.
 
