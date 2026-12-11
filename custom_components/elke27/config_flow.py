@@ -237,27 +237,16 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             panel_idx_raw = user_input[CONF_PANEL]
             if panel_idx_raw == CONF_RESCAN:
-                self._discovered_panels = None
                 self._selected_panel = None
                 self._selected_host = None
                 self._selected_port = None
                 return await self.async_step_discover(None)
-            panel_idx = int(panel_idx_raw)
-            if not self._discovered_panels or panel_idx >= len(self._discovered_panels):
-                return await self._async_enter_manual_from_empty_discovery()
-            panel = self._discovered_panels[panel_idx]
-            host = getattr(panel, "panel_host", None) or getattr(panel, "host", None)
-            port = getattr(panel, "port", None) or DEFAULT_PORT
-            if not host:
-                return await self._async_enter_manual_from_empty_discovery()
-            self._selected_host = host
-            self._selected_port = int(port)
-            self._selected_panel = panel
-            return await self.async_step_link()
+            return await self._async_select_panel(
+                (self._discovered_panels or [])[int(panel_idx_raw)]
+            )
 
-        if self._discovered_panels is None:
-            discovery = AIOELKDiscovery()
-            self._discovered_panels = self._dedupe_panels(await discovery.async_scan())
+        discovery = AIOELKDiscovery()
+        self._discovered_panels = self._dedupe_panels(await discovery.async_scan())
         if not self._discovered_panels:
             return await self._async_enter_manual_from_empty_discovery()
         if len(self._discovered_panels) == 1:
@@ -274,12 +263,20 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=await self._async_discovery_schema(),
         )
 
+    async def _async_select_panel(self, panel: Any) -> ConfigFlowResult:
+        """Remember the chosen panel and move on to its credentials."""
+        host = getattr(panel, "panel_host", None) or getattr(panel, "host", None)
+        if not host:
+            return await self._async_enter_manual_from_empty_discovery()
+        self._selected_host = host
+        self._selected_port = int(getattr(panel, "port", None) or DEFAULT_PORT)
+        self._selected_panel = panel
+        return await self.async_step_link()
+
     async def async_step_link(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask for the linking credentials of the panel chosen on the discover step."""
-        if self._selected_panel is None:
-            return await self._async_enter_manual_from_empty_discovery()
         if self._is_panel_configured(self._selected_panel):
             return self.async_abort(reason="already_configured")
         if user_input is None:
