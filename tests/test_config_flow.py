@@ -23,6 +23,7 @@ from elke27_lib.errors import (
     Elke27Error,
     Elke27InvalidArgument,
     Elke27LinkRequiredError,
+    Elke27LinkTimeoutError,
     Elke27ProtocolError,
     Elke27TimeoutError,
     InvalidCredentials,
@@ -549,6 +550,11 @@ def _link_slots_full() -> Elke27Error:
     )
 
 
+def _link_timeout() -> Elke27LinkTimeoutError:
+    """Build the error elke27 0.7.0 raises when the panel never answers the link."""
+    return Elke27LinkTimeoutError("Link timed out.", phase="link", total_timeout_s=15.0)
+
+
 @pytest.mark.parametrize(
     ("error", "reason"),
     [
@@ -1026,6 +1032,11 @@ def _suggested_value(schema: probatio.Schema, name: str) -> Any:
             "timed out waiting for the panel",
         ),
         (TimeoutError(), "cannot_connect", "timed out waiting for the panel"),
+        (
+            _link_timeout(),
+            "cannot_connect",
+            "timed out waiting for the panel",
+        ),
         (Elke27ConnectionError("refused"), "cannot_connect", "connection error"),
         (OSError("unreachable"), "cannot_connect", "connection error"),
         (Elke27LinkRequiredError("link"), "link_required", "panel requires a new link"),
@@ -1159,6 +1170,7 @@ MANUAL_FAILURES = [
     (Elke27AuthError("rejected"), "invalid_auth"),
     (Elke27TimeoutError("slow"), "cannot_connect"),
     (TimeoutError(), "cannot_connect"),
+    (_link_timeout(), "cannot_connect"),
     (OSError("unreachable"), "cannot_connect"),
     (Elke27LinkRequiredError("link"), "link_required"),
     (_link_slots_full(), "no_link_slots"),
