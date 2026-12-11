@@ -5,6 +5,15 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+### Changed
+- Requires [`elke27` 0.7.0](https://github.com/mitchmitchell/elke27/releases/tag/v0.7.0)
+  (was 0.6.0), which HACS installs with the update. A single late keepalive reply no longer
+  drops the panel link: the library now sends a second probe and disconnects only after two
+  misses in a row. If the panel never answers the link while you set up or re-authenticate,
+  the form now says "Unable to connect to the panel" instead of "Unable to authenticate with
+  the panel". Part of
+  [#172](https://github.com/mitchmitchell/Elk-E27/issues/172).
+
 ### Fixed
 - `elke27.alarm_arm_automatic` no longer leaves a Repairs issue that never clears after a
   wrong code or a refusal that changed nothing. A Repairs issue now opens only while zones
