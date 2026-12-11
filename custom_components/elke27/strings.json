@@ -18,16 +18,12 @@
     "step": {
       "discover": {
         "data": {
-          "access_code": "Access code (for linking, not your PIN)",
-          "panel": "Panel",
-          "passphrase": "Passphrase"
+          "panel": "Panel"
         },
         "data_description": {
-          "access_code": "The access code you set for linking the panel.",
-          "panel": "Select the panel to add.",
-          "passphrase": "The passphrase used during linking."
+          "panel": "Select the panel to add."
         },
-        "description": "Select a discovered panel and enter the linking credentials. Use rescan if the panel is not listed. If only one panel is found, enter the credentials to continue.",
+        "description": "Select the panel to add, or choose Rescan to search again.",
         "title": "Discover panels"
       },
       "link": {

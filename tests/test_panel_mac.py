@@ -205,7 +205,7 @@ async def test_discovery_flow_stores_mac_from_discovered_panel(
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_SETUP_METHOD: "discover"}
         )
-        assert result["step_id"] == "discover"
+        assert result["step_id"] == "link"
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_ACCESS_CODE: "1234", CONF_PASSPHRASE: "pw"}
         )

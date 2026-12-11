@@ -332,8 +332,10 @@ Configuration happens entirely in the UI. There is no YAML.
 - If **one** panel is found, you only need to enter the **access code** and **passphrase**.
 - If **several** panels are found, pick one from the list. Each entry shows its name, model,
   MAC and IP, and panels you have already added are marked *(already configured)*. Then enter
-  the access code and passphrase.
-- Choose **Rescan for panels** if your panel isn't listed.
+  the access code and passphrase on the next form. Picking a panel that is already
+  configured stops the setup before that form.
+- Choose **Rescan for panels** if your panel isn't listed. Rescan needs no access code or
+  passphrase.
 - If no panels are found, you'll see *"No panels were discovered…"*. Rescan, or go back and
   use manual setup.
 
@@ -345,7 +347,8 @@ Configuration happens entirely in the UI. There is no YAML.
 | Access code | Linking access code from your installer (**not** a PIN) |
 | Passphrase | Linking passphrase from your installer |
 
-Manual setup always uses port 2101.
+Manual setup always uses port 2101. If linking fails, the form comes back with the host and
+access code you typed; the passphrase is always cleared.
 
 #### What happens next
 
@@ -767,7 +770,8 @@ These are by design or limits of the panel.
   - Only Auto and On fan modes are supported.
 - **Garage doors:** added in 0.2.1 but not yet tested on hardware; see [Garage doors](#garage-doors).
 - **Setup**
-  - Manual setup always uses port 2101.
+  - Manual setup always uses port 2101. If linking fails, the form comes back with the host and
+access code you typed; the passphrase is always cleared.
   - There is no options or reconfigure flow (see
     [Changing the panel's address](#changing-the-panels-address)).
   - Discovery only works on the same network segment as the panel.

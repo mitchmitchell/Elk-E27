@@ -214,8 +214,7 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
             self._selected_panel = None
             self._async_abort_entries_match({CONF_HOST: host, CONF_PORT: port})
             return await self._async_link_and_create_entry(
-                access_code=user_input[CONF_ACCESS_CODE],
-                passphrase=user_input[CONF_PASSPHRASE],
+                user_input,
                 errors=errors,
                 step_id="manual",
                 data_schema=STEP_MANUAL_DATA_SCHEMA,
@@ -234,43 +233,27 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_discover(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle discovery-based setup."""
-        errors: dict[str, str] = {}
+        """Pick a discovered panel, or rescan; the credentials come on the link step."""
         if user_input is not None:
-            data_schema = await self._async_discovery_schema()
-            if CONF_PANEL in user_input:
-                panel_idx_raw = user_input[CONF_PANEL]
-                if panel_idx_raw == CONF_RESCAN:
-                    self._discovered_panels = None
-                    return await self.async_step_discover(None)
-                panel_idx = int(panel_idx_raw)
-                if not self._discovered_panels or panel_idx >= len(
-                    self._discovered_panels
-                ):
-                    return await self._async_enter_manual_from_empty_discovery()
-                panel = self._discovered_panels[panel_idx]
-                host = getattr(panel, "panel_host", None) or getattr(
-                    panel, "host", None
-                )
-                port = getattr(panel, "port", None) or DEFAULT_PORT
-                if not host:
-                    return await self._async_enter_manual_from_empty_discovery()
-                self._selected_host = host
-                self._selected_port = int(port)
-                self._selected_panel = panel
-            else:
-                data_schema = STEP_LINK_DATA_SCHEMA
-            if self._selected_panel is None:
+            panel_idx_raw = user_input[CONF_PANEL]
+            if panel_idx_raw == CONF_RESCAN:
+                self._discovered_panels = None
+                self._selected_panel = None
+                self._selected_host = None
+                self._selected_port = None
+                return await self.async_step_discover(None)
+            panel_idx = int(panel_idx_raw)
+            if not self._discovered_panels or panel_idx >= len(self._discovered_panels):
                 return await self._async_enter_manual_from_empty_discovery()
-            if self._is_panel_configured(self._selected_panel):
-                return self.async_abort(reason="already_configured")
-            return await self._async_link_and_create_entry(
-                access_code=user_input[CONF_ACCESS_CODE],
-                passphrase=user_input[CONF_PASSPHRASE],
-                errors=errors,
-                step_id="discover",
-                data_schema=data_schema,
-            )
+            panel = self._discovered_panels[panel_idx]
+            host = getattr(panel, "panel_host", None) or getattr(panel, "host", None)
+            port = getattr(panel, "port", None) or DEFAULT_PORT
+            if not host:
+                return await self._async_enter_manual_from_empty_discovery()
+            self._selected_host = host
+            self._selected_port = int(port)
+            self._selected_panel = panel
+            return await self.async_step_link()
 
         if self._discovered_panels is None:
             discovery = AIOELKDiscovery()
@@ -284,16 +267,30 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
                 panel, "host", None
             )
             self._selected_port = int(getattr(panel, "port", None) or DEFAULT_PORT)
-            return self.async_show_form(
-                step_id="discover",
-                data_schema=STEP_LINK_DATA_SCHEMA,
-                errors=errors,
-            )
+            return await self.async_step_link()
 
         return self.async_show_form(
             step_id="discover",
             data_schema=await self._async_discovery_schema(),
-            errors=errors,
+        )
+
+    async def async_step_link(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the linking credentials of the panel chosen on the discover step."""
+        if self._selected_panel is None:
+            return await self._async_enter_manual_from_empty_discovery()
+        if self._is_panel_configured(self._selected_panel):
+            return self.async_abort(reason="already_configured")
+        if user_input is None:
+            return self.async_show_form(
+                step_id="link", data_schema=STEP_LINK_DATA_SCHEMA
+            )
+        return await self._async_link_and_create_entry(
+            user_input,
+            errors={},
+            step_id="link",
+            data_schema=STEP_LINK_DATA_SCHEMA,
         )
 
     async def _async_rescan_option_label(self) -> str:
@@ -329,8 +326,7 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
             self._selected_port = entry.data[CONF_PORT]
             self._selected_panel = entry.data.get(CONF_PANEL)
             return await self._async_link_and_create_entry(
-                access_code=user_input[CONF_ACCESS_CODE],
-                passphrase=user_input[CONF_PASSPHRASE],
+                user_input,
                 errors=errors,
                 step_id="reauth_confirm",
                 data_schema=STEP_REAUTH_DATA_SCHEMA,
@@ -358,24 +354,26 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
             self._integration_id = generate_integration_id()
         return self._integration_id
 
-    def _schema_keeping_access_code(
-        self, data_schema: probatio.Schema, access_code: str
+    def _schema_keeping_entered_values(
+        self, data_schema: probatio.Schema, user_input: Mapping[str, Any]
     ) -> probatio.Schema:
-        """Re-show the link form with the access code kept and the passphrase blank."""
+        """Re-show the form with what was typed kept, except the passphrase."""
         return self.add_suggested_values_to_schema(
-            data_schema, {CONF_ACCESS_CODE: access_code}
+            data_schema,
+            {key: value for key, value in user_input.items() if key != CONF_PASSPHRASE},
         )
 
     async def _async_link_and_create_entry(
         self,
-        access_code: str,
-        passphrase: str,
+        user_input: Mapping[str, Any],
         errors: dict[str, str],
         step_id: str,
         data_schema: probatio.Schema,
         entry: ConfigEntry | None = None,
     ) -> ConfigFlowResult:
         """Link, connect, fetch snapshots, and create/update the entry."""
+        access_code = user_input[CONF_ACCESS_CODE]
+        passphrase = user_input[CONF_PASSPHRASE]
         host = self._selected_host
         port = self._selected_port
         if host is None or port is None:
@@ -410,8 +408,8 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
                 _log_link_failure(step_id, "panel did not become ready")
                 return self.async_show_form(
                     step_id=step_id,
-                    data_schema=self._schema_keeping_access_code(
-                        data_schema, access_code
+                    data_schema=self._schema_keeping_entered_values(
+                        data_schema, user_input
                     ),
                     errors=errors,
                 )
@@ -441,7 +439,9 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
         if errors or link_keys is None:
             return self.async_show_form(
                 step_id=step_id,
-                data_schema=self._schema_keeping_access_code(data_schema, access_code),
+                data_schema=self._schema_keeping_entered_values(
+                    data_schema, user_input
+                ),
                 errors=errors,
             )
 
@@ -560,12 +560,6 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
                             "mode": "list",
                         }
                     }
-                ),
-                probatio.Required(CONF_ACCESS_CODE): selector(
-                    {"text": {"type": "password"}}
-                ),
-                probatio.Required(CONF_PASSPHRASE): selector(
-                    {"text": {"type": "password"}}
                 ),
             }
         )

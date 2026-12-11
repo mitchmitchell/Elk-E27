@@ -16,6 +16,12 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   `link_down_since` field gives its start time (UTC), or `null` while the link is up.
   `client_ready` is unchanged
   ([#258](https://github.com/mitchmitchell/Elk-E27/issues/258)).
+- Setting up with several discovered panels: **Rescan for panels** no longer asks for the
+  access code and passphrase. The select shows only the panel list, and the credentials
+  form ("Link credentials") appears after you pick a panel. A panel that already has an
+  entry stops the setup before the credentials form. A failed manual link now keeps the
+  host you typed along with the access code (never the passphrase)
+  ([#261](https://github.com/mitchmitchell/Elk-E27/issues/261)).
 
 ### Removed
 - Diagnostics field `last_update_success`; use `client_ready` and the new
