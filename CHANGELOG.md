@@ -22,6 +22,13 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   entry stops the setup before the credentials form. A failed manual link now keeps the
   host you typed along with the access code (never the passphrase)
   ([#261](https://github.com/mitchmitchell/Elk-E27/issues/261)).
+- Zone Definitions are now read once and treated the same everywhere: a definition with
+  extra spaces or different capitalisation (for example `" fire "`) now gets its icon as
+  well as its device class, and an `UNDEFINED` zone is skipped whatever its spelling.
+  If your panel really reports such a spelling for an `UNDEFINED` zone, that zone's
+  existing entity becomes unavailable until you delete it. The `definition` attribute
+  still shows the panel's text unchanged
+  ([#260](https://github.com/mitchmitchell/Elk-E27/issues/260)).
 
 ### Removed
 - Diagnostics field `last_update_success`; use `client_ready` and the new
