@@ -223,7 +223,7 @@ class Elke27ZoneBinarySensor(
         if zone is None:
             return {}
         return {
-            "definition": _zone_definition_value(
+            "definition": _zone_definition_text(
                 _zone_definition_entry(self.coordinator.data, self._zone_id)
             ),
             "bypassed": zone.bypassed,
@@ -257,10 +257,23 @@ def _zone_definition_entry(
     return snapshot.zone_definitions.get(zone_id)
 
 
-def _zone_definition_value(zone_definition: ZoneDefinition | None) -> str | None:
+def _zone_definition_text(zone_definition: ZoneDefinition | None) -> str | None:
+    """
+    Return the Zone Definition exactly as the panel reports it.
+
+    This is the only reader of ``ZoneDefinition.definition``.
+    """
     if zone_definition is None or not zone_definition.definition:
         return None
     return str(zone_definition.definition)
+
+
+def _zone_definition_value(zone_definition: ZoneDefinition | None) -> str | None:
+    """Return the Zone Definition stripped and upper-cased, or None when blank."""
+    text = _zone_definition_text(zone_definition)
+    if text is None:
+        return None
+    return text.strip().upper() or None
 
 
 def _zone_name(zone: ZoneState, zone_definition: ZoneDefinition | None) -> str | None:
@@ -277,4 +290,4 @@ def _zone_device_class(
     definition = _zone_definition_value(zone_definition)
     if definition is None:
         return None
-    return _DEVICE_CLASS_BY_DEFINITION.get(definition.strip().upper())
+    return _DEVICE_CLASS_BY_DEFINITION.get(definition)

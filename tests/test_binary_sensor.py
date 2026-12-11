@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import dataclasses
+import json
+from pathlib import Path
 from types import MappingProxyType
 from unittest.mock import patch
 
@@ -313,3 +315,315 @@ async def test_definition_icon_follows_zone_state(
     await _panel_reports_open(hass, mock_client, zone_id)
     assert hass.states.get(entity_id).state == "on"
     assert _attributes(hass, entity_id)["icon"] == open_icon
+
+
+FIRE_FORMS = ["FIRE", " fire ", "Fire", "FIRE\t", " FIRE", "fire\n", "\u00a0Fire"]
+EE_FORMS = ["BURG EE DELAY", " burg ee delay ", "Burg EE Delay", "  BURG EE DELAY"]
+
+
+def _apply_definitions(
+    mock_client: ClientHarness, definitions: dict[int, str | None]
+) -> None:
+    mock_client.snapshot = dataclasses.replace(
+        mock_client.snapshot,
+        zones=MappingProxyType(
+            {
+                zid: ZoneState(zone_id=zid, name=f"Z{zid}", area_id=1, open=False)
+                for zid in definitions
+            }
+        ),
+        zone_definitions=MappingProxyType(
+            {
+                zid: ZoneDefinition(zone_id=zid, name=f"Z{zid}", definition=definition)
+                for zid, definition in definitions.items()
+            }
+        ),
+    )
+
+
+def _redefine(mock_client: ClientHarness, zone_id: int, definition: str) -> None:
+    definitions = dict(mock_client.snapshot.zone_definitions)
+    definitions[zone_id] = dataclasses.replace(
+        definitions[zone_id], definition=definition
+    )
+    mock_client.snapshot = dataclasses.replace(
+        mock_client.snapshot, zone_definitions=MappingProxyType(definitions)
+    )
+
+
+@pytest.mark.parametrize("raw", FIRE_FORMS)
+async def test_padded_or_lower_case_fire_matches_canonical(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    raw: str,
+) -> None:
+    """Each spelling of FIRE gets the smoke class and the fire icons."""
+    _apply_definitions(mock_client, {1: raw})
+    await _setup(hass, mock_config_entry)
+    entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
+    assert entity_registry.async_get(entity_id).original_device_class == "smoke"
+    assert _attributes(hass, entity_id)["device_class"] == "smoke"
+    assert _attributes(hass, entity_id)["icon"] == "mdi:fire"
+    await _panel_reports_open(hass, mock_client, 1)
+    assert _attributes(hass, entity_id)["icon"] == "mdi:fire-alert"
+
+
+@pytest.mark.parametrize("raw", EE_FORMS)
+async def test_padded_or_lower_case_entry_delay_matches_canonical(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    raw: str,
+) -> None:
+    """A multi-word definition gets the same class and both icons in any spelling."""
+    _apply_definitions(mock_client, {1: raw})
+    await _setup(hass, mock_config_entry)
+    entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
+    assert entity_registry.async_get(entity_id).original_device_class == "opening"
+    assert _attributes(hass, entity_id)["device_class"] == "opening"
+    assert _attributes(hass, entity_id)["icon"] == "mdi:door-closed-lock"
+    await _panel_reports_open(hass, mock_client, 1)
+    assert _attributes(hass, entity_id)["icon"] == "mdi:door-open"
+
+
+@pytest.mark.parametrize(
+    "raw", [" Burg EE Delay ", "fire", "BURG PERIM INST", "   ", "\t"]
+)
+async def test_definition_attribute_keeps_panel_text(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    raw: str,
+) -> None:
+    """The definition attribute is the panel's own text, not the lookup key."""
+    _apply_definitions(mock_client, {1: raw})
+    await _setup(hass, mock_config_entry)
+    entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
+    assert _attributes(hass, entity_id)["definition"] == raw
+
+
+@pytest.mark.parametrize("raw", ["SOMETHING NEW", " something new ", "Burg  EE Delay"])
+async def test_unknown_definition_stays_generic(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    raw: str,
+) -> None:
+    """An unknown definition has no class and no icon, closed or open."""
+    _apply_definitions(mock_client, {1: raw})
+    await _setup(hass, mock_config_entry)
+    entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
+    assert entity_registry.async_get(entity_id).original_device_class is None
+    assert "device_class" not in _attributes(hass, entity_id)
+    assert "icon" not in _attributes(hass, entity_id)
+    await _panel_reports_open(hass, mock_client, 1)
+    assert hass.states.get(entity_id).state == "on"
+    assert "icon" not in _attributes(hass, entity_id)
+
+
+@pytest.mark.parametrize(
+    "raw", ["UNDEFINED", " undefined ", "Undefined", "UNDEFINED\n"]
+)
+async def test_undefined_in_any_spelling_is_skipped(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    raw: str,
+) -> None:
+    """UNDEFINED in any case or padding creates no entity; other zones still do."""
+    _apply_definitions(mock_client, {1: raw, 2: "FIRE"})
+    await _setup(hass, mock_config_entry)
+    assert set(_entity_id_by_zone(entity_registry, mock_config_entry)) == {2}
+
+
+@pytest.mark.parametrize("raw", [None, "", "   ", "\t"])
+async def test_blank_definition_is_generic_and_not_skipped(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    raw: str | None,
+) -> None:
+    """A missing or blank definition gives a generic entity with no icon."""
+    _apply_definitions(mock_client, {1: raw})
+    await _setup(hass, mock_config_entry)
+    entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
+    assert entity_registry.async_get(entity_id).original_device_class is None
+    assert "icon" not in _attributes(hass, entity_id)
+    assert "device_class" not in _attributes(hass, entity_id)
+
+
+async def test_show_as_on_padded_definition_uses_home_assistant_state_icons(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+) -> None:
+    """#235 holds for a padded definition: Show as Door drops both icons."""
+    _apply_definitions(mock_client, {1: " burg ee delay ", 2: "Burg Perim Inst"})
+    await _setup(hass, mock_config_entry)
+    ids = _entity_id_by_zone(entity_registry, mock_config_entry)
+    door, window = ids[1], ids[2]
+    assert _attributes(hass, door)["icon"] == "mdi:door-closed-lock"
+    entity_registry.async_update_entity(door, device_class="door")
+    await hass.async_block_till_done()
+    assert "icon" not in _attributes(hass, door)
+    assert _attributes(hass, door)["device_class"] == "door"
+    assert entity_registry.async_get(door).original_device_class == "opening"
+    await _panel_reports_open(hass, mock_client, 1, 2)
+    assert "icon" not in _attributes(hass, door)
+    assert _attributes(hass, window)["icon"] == "mdi:window-open"
+    assert _attributes(hass, window)["device_class"] == "opening"
+
+
+@pytest.mark.parametrize("raw", ["BURG 24HR", " panic "])
+async def test_show_as_on_zone_without_default_class_drops_icon(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    raw: str,
+) -> None:
+    """Show as on a zone with no default class still hands the icon to HA."""
+    _apply_definitions(mock_client, {1: raw})
+    await _setup(hass, mock_config_entry)
+    zone = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
+    assert entity_registry.async_get(zone).original_device_class is None
+    assert _attributes(hass, zone)["icon"] in {"mdi:shield-alert", "mdi:alert-octagon"}
+    entity_registry.async_update_entity(zone, device_class="safety")
+    await hass.async_block_till_done()
+    assert "icon" not in _attributes(hass, zone)
+    await _panel_reports_open(hass, mock_client, 1)
+    assert "icon" not in _attributes(hass, zone)
+
+
+async def test_clearing_show_as_restores_definition_icon(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+) -> None:
+    """Clearing Show as brings back the definition icon for a padded definition."""
+    _apply_definitions(mock_client, {1: " burg ee delay "})
+    await _setup(hass, mock_config_entry)
+    door = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
+    entity_registry.async_update_entity(door, device_class="door")
+    await hass.async_block_till_done()
+    entity_registry.async_update_entity(door, device_class=None)
+    await hass.async_block_till_done()
+    assert _attributes(hass, door)["icon"] == "mdi:door-closed-lock"
+    assert _attributes(hass, door)["device_class"] == "opening"
+
+
+async def test_padded_definition_and_show_as_survive_reload(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+) -> None:
+    """After a reload the same entities keep their class, icons and Show as."""
+    _apply_definitions(mock_client, {1: " burg ee delay ", 2: "fire "})
+    await _setup(hass, mock_config_entry)
+    before = _entity_id_by_zone(entity_registry, mock_config_entry)
+    entity_registry.async_update_entity(before[1], device_class="door")
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert _entity_id_by_zone(entity_registry, mock_config_entry) == before
+    assert "icon" not in _attributes(hass, before[1])
+    assert _attributes(hass, before[1])["device_class"] == "door"
+    assert entity_registry.async_get(before[1]).original_device_class == "opening"
+    assert _attributes(hass, before[2])["icon"] == "mdi:fire"
+    assert _attributes(hass, before[2])["device_class"] == "smoke"
+    assert _attributes(hass, before[2])["definition"] == "fire "
+
+
+async def test_zone_has_no_icon_translation_while_show_as_relies_on_icon_none(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+) -> None:
+    """
+    icons.json must not give the zone translation key an icon (#260 item 7).
+
+    The frontend prefers a translation_key icon over device-class icons, so such an
+    entry would hide HA's state icons after Show as even though the backend still
+    reports no icon. The key comes from the entity set up through the integration.
+    """
+    _apply_definitions(mock_client, {1: "FIRE"})
+    await _setup(hass, mock_config_entry)
+    entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
+    key = entity_registry.async_get(entity_id).translation_key
+    assert key is not None
+    assert isinstance(key, str)
+    assert key
+    icons = json.loads(
+        (Path(__file__).parents[1] / "custom_components/elke27/icons.json").read_text()
+    )
+    assert key not in icons.get("entity", {}).get("binary_sensor", {})
+
+
+async def test_device_class_stays_fixed_mid_session(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+) -> None:
+    """A mid-session definition change is seen but the device class stays put."""
+    _apply_definitions(mock_client, {1: "BURG EE DELAY"})
+    await _setup(hass, mock_config_entry)
+    zone = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
+    _redefine(mock_client, 1, " water ")
+    await _panel_reports_open(hass, mock_client, 1)
+    assert _attributes(hass, zone)["definition"] == " water "
+    assert _attributes(hass, zone)["device_class"] == "opening"
+    assert entity_registry.async_get(zone).original_device_class == "opening"
+
+
+async def test_reload_takes_new_definition_without_duplicate(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+) -> None:
+    """After a reload the class follows the new definition on the same entity."""
+    _apply_definitions(mock_client, {1: "BURG EE DELAY"})
+    await _setup(hass, mock_config_entry)
+    before = _entity_id_by_zone(entity_registry, mock_config_entry)
+    _redefine(mock_client, 1, " water ")
+    await _panel_reports_open(hass, mock_client, 1)
+    assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert _entity_id_by_zone(entity_registry, mock_config_entry) == before
+    zone = before[1]
+    assert entity_registry.async_get(zone).original_device_class == "moisture"
+    assert _attributes(hass, zone)["device_class"] == "moisture"
+
+
+async def test_zone_turning_undefined_stays_until_reload(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+) -> None:
+    """A zone reprogrammed to UNDEFINED keeps its entity until a reload skips it."""
+    _apply_definitions(mock_client, {1: "FIRE", 2: "WATER"})
+    await _setup(hass, mock_config_entry)
+    ids = _entity_id_by_zone(entity_registry, mock_config_entry)
+    _redefine(mock_client, 1, " undefined ")
+    await _panel_reports_open(hass, mock_client, 1)
+    assert hass.states.get(ids[1]).state == "on"
+    assert _attributes(hass, ids[1])["definition"] == " undefined "
+    assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(ids[1]).state == "unavailable"
+    assert _attributes(hass, ids[1]).get("restored") is True
+    assert hass.states.get(ids[2]).state == "off"
+    assert "restored" not in _attributes(hass, ids[2])
