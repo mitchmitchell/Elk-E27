@@ -192,8 +192,6 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         self._area_listed_stamp: dict[int, int] = {}
         self._fallback_refresh_count = 0
         self._last_fallback_at: datetime | None = None
-        # D5 soak counter (Architect default, pending Mitch's OK): automatic
-        # stale-snapshot reads since this entry loaded.
         self._stale_auto_refresh_count = 0
         self._reconnect = ReconnectSupervisor(
             hass,
@@ -1326,7 +1324,13 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
 
     @property
     def stale_auto_refresh_count(self) -> int:
-        """Automatic stale-snapshot reads since this entry loaded (D5 soak aid)."""
+        """
+        Return the automatic stale-snapshot reads since this entry loaded.
+
+        D5 soak counter, approved by Mitch on Dec 11, 2026 (#263). It counts
+        only the automatic reads and is reported in diagnostics as
+        stale_auto_refresh_count.
+        """
         return self._stale_auto_refresh_count
 
     @property

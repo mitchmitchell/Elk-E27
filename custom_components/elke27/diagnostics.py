@@ -108,7 +108,6 @@ async def async_get_config_entry_diagnostics(
         "stale_zone_ids": sorted(coordinator.stale_zone_ids),
         "fallback_refresh_count": coordinator.fallback_refresh_count,
         "last_fallback_at": _to_jsonable(coordinator.last_fallback_at),
-        # Soak aid: Architect default, pending Mitch's OK.
         "stale_auto_refresh_count": coordinator.stale_auto_refresh_count,
         "area_device_count": sum(
             1 for area_id in snapshot.areas if area_has_device(snapshot, area_id)
