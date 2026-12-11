@@ -237,9 +237,6 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             panel_idx_raw = user_input[CONF_PANEL]
             if panel_idx_raw == CONF_RESCAN:
-                self._selected_panel = None
-                self._selected_host = None
-                self._selected_port = None
                 return await self.async_step_discover(None)
             return await self._async_select_panel(
                 (self._discovered_panels or [])[int(panel_idx_raw)]
