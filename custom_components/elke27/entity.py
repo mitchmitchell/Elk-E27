@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import (
@@ -66,11 +66,22 @@ def stored_panel_mac(entry: Elke27ConfigEntry) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def device_info_for_entry(
+class PanelDeviceFields(NamedTuple):
+    """The panel device's registry fields, one named value per field."""
+
+    connections: set[tuple[str, str]]
+    identifiers: set[tuple[str, str]]
+    name: str | None
+    model: str | None
+    sw_version: str | None
+    serial_number: str | None
+
+
+def panel_device_fields(
     coordinator: Elke27DataUpdateCoordinator,
     entry: Elke27ConfigEntry,
-) -> DeviceInfo:
-    """Build device info for entities tied to a config entry."""
+) -> PanelDeviceFields:
+    """Return the panel device fields for a config entry."""
     snapshot = coordinator.data
     panel_name = (
         get_panel_field(snapshot, coordinator.panel_name, "name") or entry.title
@@ -82,13 +93,29 @@ def device_info_for_entry(
     model = get_panel_field(snapshot, coordinator.panel_name, "model")
     firmware = get_panel_field(snapshot, coordinator.panel_name, "firmware")
     identifiers = {(DOMAIN, entry_identity_key(coordinator, entry))}
-    return DeviceInfo(
+    return PanelDeviceFields(
         connections={(CONNECTION_NETWORK_MAC, mac)} if mac else set(),
         identifiers=identifiers,
         name=panel_name,
         model=model,
         sw_version=firmware,
         serial_number=panel_serial,
+    )
+
+
+def device_info_for_entry(
+    coordinator: Elke27DataUpdateCoordinator,
+    entry: Elke27ConfigEntry,
+) -> DeviceInfo:
+    """Build device info for entities tied to a config entry."""
+    fields = panel_device_fields(coordinator, entry)
+    return DeviceInfo(
+        connections=fields.connections,
+        identifiers=fields.identifiers,
+        name=fields.name,
+        model=fields.model,
+        sw_version=fields.sw_version,
+        serial_number=fields.serial_number,
     )
 
 
@@ -120,7 +147,7 @@ def area_has_device(snapshot: PanelSnapshot | None, area_id: int | None) -> bool
     """
     Return True when this area gets its own device.
 
-    E2 Q2 (Architect default, pending Mitch's OK): every area the library
+    E2 Q2, approved by Mitch on Dec 11, 2026 (#263): every area the library
     reports in snapshot.areas gets a device, with no zone-count filter. Change
     this one function to filter areas differently.
     """
@@ -158,8 +185,8 @@ def zone_entity_name(zone_name: str, area_name: str | None) -> str:
     """
     Return the zone entity name shown under its device.
 
-    E2 Q3 (Architect default, pending Mitch's OK): keep the panel's zone name
-    verbatim; a leading area name is not stripped ("Garage Garage door").
+    E2 Q3, approved by Mitch on Dec 11, 2026 (#263): keep the panel's zone
+    name verbatim; a leading area name is not stripped ("Garage Garage door").
     Change this one function to strip it.
     """
     del area_name

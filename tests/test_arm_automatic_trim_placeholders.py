@@ -92,12 +92,13 @@ async def test_trim_does_not_suffix_a_key_without_one_or_other(
     hass: HomeAssistant,
 ) -> None:
     """A key with no _one/_other suffix stays unsuffixed after a two-to-one trim."""
+    key = "arm_automatic_key_without_a_count_suffix"
     leftover = _trim_one_leftover(
         hass,
-        translation_key="arm_automatic_not_armed_pin_required_named",
+        translation_key=key,
         translation_placeholders={"area_name": "House", "area_number": "1"},
     )
-    assert leftover.translation_key == "arm_automatic_not_armed_pin_required_named"
+    assert leftover.translation_key == key
     placeholders = leftover.translation_placeholders or {}
     assert placeholders.get("area_name") == "House"
     assert placeholders.get("still_bypassed_zones") == "Hall (17)"

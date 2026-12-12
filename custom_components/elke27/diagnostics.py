@@ -99,7 +99,7 @@ async def async_get_config_entry_diagnostics(
         # link state; client_ready is the library's ready signal for that.
         "client_present": coordinator.client is not None,
         "client_ready": coordinator.is_ready,
-        "last_update_success": coordinator.last_update_success,
+        "link_down_since": _to_jsonable(coordinator.link_down_since),
         "reconnect_attempts": supervisor.attempts,
         "repairs_issue_active": supervisor.issue_active,
         "reauth_requested": supervisor.reauth_requested,
@@ -108,7 +108,6 @@ async def async_get_config_entry_diagnostics(
         "stale_zone_ids": sorted(coordinator.stale_zone_ids),
         "fallback_refresh_count": coordinator.fallback_refresh_count,
         "last_fallback_at": _to_jsonable(coordinator.last_fallback_at),
-        # Soak aid: Architect default, pending Mitch's OK.
         "stale_auto_refresh_count": coordinator.stale_auto_refresh_count,
         "area_device_count": sum(
             1 for area_id in snapshot.areas if area_has_device(snapshot, area_id)

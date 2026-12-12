@@ -16,11 +16,15 @@ import logging
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
+from unittest.mock import patch
 
 from elke27_lib import AreaState, ZoneState
-from elke27_lib.errors import Elke27PanelError
+from elke27_lib.client import Result
+from elke27_lib.errors import Elke27AuthError, Elke27PanelError
 import pytest
+from pytest_homeassistant_custom_component.common import async_capture_events
 
+from custom_components.elke27 import coordinator as hub_module
 from custom_components.elke27.const import DOMAIN
 from custom_components.elke27.errors import code_rejected_error, command_error
 from custom_components.elke27.zone_notifications import zones_still_bypassed_issue_id
@@ -34,6 +38,7 @@ from tests.conftest import (
     command_result,
     entity_ids,
     panel_snapshot,
+    reauth_flows,
     snapshot_with,
 )
 
@@ -123,6 +128,18 @@ class ScriptedClient(FakeClient):
 
 # Scripted refusal: ScriptedClient raises its rejected_code panel error.
 REJECT = object()
+
+
+class ArmedAfterRefusalClient(ScriptedClient):
+    """Reports the area disarmed until an arm write was attempted, then armed."""
+
+    async def _execute(self, command_key: str, **params: Any) -> Any:
+        result = await super()._execute(command_key, **params)
+        if command_key == "area_get_status" and any(
+            kind == "arm" for kind, _ in self.calls
+        ):
+            return Result.success({"arm_state": "ARMED_AWAY"})
+        return result
 
 
 class TwoAreaArmRefusalClient(FakeClient):
@@ -288,16 +305,15 @@ def _arm_automatic_reports(
 
 
 @pytest.mark.parametrize(
-    ("outcomes", "stage", "zone_id", "bypassed", "rolled_back", "still"),
+    ("outcomes", "stage", "zone_id", "bypassed", "rolled_back", "still", "issue_count"),
     [
-        # Zone 1 bypassed, zone 2's bypass refused, zone 1 rolled back.
-        ([None, REJECT, None], "bypass", 2, [1], [1], []),
-        # Both bypassed, the arm refused, zone 2's rollback refused.
-        ([None, None, REJECT, REJECT, None], "arm", None, [1, 2], [1], [2]),
+        ([REJECT], "bypass", 1, [], [], [], 0),
+        ([None, REJECT, None], "bypass", 2, [1], [1], [], 0),
+        ([None, None, REJECT, REJECT, None], "arm", None, [1, 2], [1], [2], 1),
     ],
-    ids=["bypass_stage", "arm_stage_failed_rollback"],
+    ids=["nothing_bypassed", "bypass_stage_rolled_back", "arm_stage_failed_rollback"],
 )
-async def test_arm_automatic_rejected_code_still_notifies_and_fires_event(
+async def test_arm_automatic_rejected_code_fires_event_and_issues_only_leftovers(
     code_and_key: tuple[int, str],
     rejected_code: int,
     hass: HomeAssistant,
@@ -309,6 +325,7 @@ async def test_arm_automatic_rejected_code_still_notifies_and_fires_event(
     bypassed: list[int],
     rolled_back: list[int],
     still: list[int],
+    issue_count: int,
 ) -> None:
     client = ScriptedClient(outcomes, rejected_code)
     await setup(client)
@@ -337,9 +354,10 @@ async def test_arm_automatic_rejected_code_still_notifies_and_fires_event(
         for (_domain, issue_id), issue in ir.async_get(hass).issues.items()
         if issue_id.startswith("elke27_arm_automatic_")
     ]
-    assert len(issues) == 1
-    assert CODE not in str(issues[0].translation_placeholders)
-    assert CODE not in (issues[0].translation_key or "")
+    assert len(issues) == issue_count
+    for issue in issues:
+        assert CODE not in str(issue.translation_placeholders)
+        assert CODE not in (issue.translation_key or "")
     for record in caplog.records:
         assert CODE not in record.getMessage()
 
@@ -521,9 +539,7 @@ async def test_multi_area_mixed_user_refusals_combined_message(
     assert ph.get("failed_count") == "2"
     assert ph.get("total_count") == "2"
     names = ph.get("failed_area_names", "")
-    assert "House" in names
-    assert "Garage" in names
-    assert "not_ready" not in names
+    assert sorted(names.split(", ")) == ["Garage", "House"]
     assert CODE not in str(err.value)
 
 
@@ -549,10 +565,7 @@ async def test_multi_area_rejected_code_and_not_ready_combined_message(
     assert ph.get("failed_count") == "2"
     assert ph.get("total_count") == "2"
     names = ph.get("failed_area_names", "")
-    assert "House" in names
-    assert "Garage" in names
-    assert "code_rejected" not in names
-    assert "not_ready" not in names
+    assert sorted(names.split(", ")) == ["Garage", "House"]
     assert CODE not in str(err.value)
 
 
@@ -572,3 +585,75 @@ async def test_arm_away_not_allowed_armed_without_error_log(
     assert err.value.translation_key == "not_allowed_armed"
     await hass.async_block_till_done()
     _assert_no_error_logs(caplog)
+
+
+async def test_arm_automatic_client_11028_keeps_bypasses(
+    hass: HomeAssistant, setup: Setup
+) -> None:
+    """A client 11028 on arm keeps the bypasses and reports an uncertain arm."""
+    client = ScriptedClient([None, None, REJECT], 11028)
+    await setup(client)
+    with (
+        patch.object(hub_module, "ARM_STATUS_POLL_INTERVAL", 0.01),
+        patch.object(hub_module, "ARM_STATUS_POLL_TIMEOUT", 0.05),
+        pytest.raises(HomeAssistantError) as err,
+    ):
+        await hass.services.async_call(
+            "elke27",
+            "alarm_arm_automatic",
+            {"entity_id": ALARM, "mode": "away", ATTR_CODE: CODE},
+            blocking=True,
+        )
+    assert (
+        err.value.translation_key == "arm_automatic_uncertain_with_bypasses_named_other"
+    )
+    assert client.writes() == [
+        ("bypass", 1, True),
+        ("bypass", 2, True),
+        ("arm", None, None),
+    ]
+
+
+async def test_arm_automatic_client_11028_area_armed_after_refusal_is_no_op(
+    hass: HomeAssistant, setup: Setup
+) -> None:
+    """A client 11028 on arm with the area armed ends quietly, bypasses kept."""
+    client = ArmedAfterRefusalClient([None, None, REJECT], 11028)
+    await setup(client)
+    failures = async_capture_events(hass, "elke27_arm_automatic_failed")
+    with (
+        patch.object(hub_module, "ARM_STATUS_POLL_INTERVAL", 0.01),
+        patch.object(hub_module, "ARM_STATUS_POLL_TIMEOUT", 0.05),
+    ):
+        await hass.services.async_call(
+            "elke27",
+            "alarm_arm_automatic",
+            {"entity_id": ALARM, "mode": "away", ATTR_CODE: CODE},
+            blocking=True,
+        )
+    await hass.async_block_till_done()
+    assert client.writes() == [
+        ("bypass", 1, True),
+        ("bypass", 2, True),
+        ("arm", None, None),
+    ]
+    assert failures == []
+
+
+async def test_arm_automatic_bypass_auth_error_starts_reauth(
+    hass: HomeAssistant, setup: Setup
+) -> None:
+    """An auth error on the first bypass starts reauth and sends nothing else."""
+    client = ScriptedClient([Elke27AuthError("bad")], 11008)
+    await setup(client)
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            "elke27",
+            "alarm_arm_automatic",
+            {"entity_id": ALARM, "mode": "away", ATTR_CODE: CODE},
+            blocking=True,
+        )
+    assert err.value.translation_key == "arm_automatic_not_armed_zone_named"
+    await hass.async_block_till_done()
+    assert len(reauth_flows(hass)) == 1
+    assert client.writes() == [("bypass", 1, True)]

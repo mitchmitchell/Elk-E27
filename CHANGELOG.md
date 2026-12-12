@@ -5,6 +5,52 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+### Changed
+- Requires [`elke27` 0.7.0](https://github.com/mitchmitchell/elke27/releases/tag/v0.7.0)
+  (was 0.6.0), which HACS installs with the update. A single late keepalive reply no longer
+  drops the panel link: the library now sends a second probe and disconnects only after two
+  misses in a row. If the panel never answers the link while you set up or re-authenticate,
+  the form now says "Unable to connect to the panel" instead of "Unable to authenticate with
+  the panel". Part of
+  [#172](https://github.com/mitchmitchell/Elk-E27/issues/172).
+
+### Fixed
+- `elke27.alarm_arm_automatic` no longer leaves a Repairs issue that never clears after a
+  wrong code or a refusal that changed nothing. A Repairs issue now opens only while zones
+  the call bypassed may still be bypassed; the error and the
+  `elke27_arm_automatic_failed` event are unchanged on every failure. Issues that 0.5.1
+  already left behind with no zones listed clear after the upgrade
+  ([#231](https://github.com/mitchmitchell/Elk-E27/issues/231)).
+- Diagnostics downloaded during a panel link drop now say when the drop began: the new
+  `link_down_since` field gives its start time (UTC), or `null` while the link is up.
+  `client_ready` is unchanged
+  ([#258](https://github.com/mitchmitchell/Elk-E27/issues/258)).
+- Setting up with several discovered panels: **Rescan for panels** no longer asks for the
+  access code and passphrase. The select shows only the panel list, and the credentials
+  form ("Link credentials") appears after you pick a panel. A panel that already has an
+  entry stops the setup before the credentials form. A failed manual link now keeps the
+  host you typed along with the access code (never the passphrase)
+  ([#261](https://github.com/mitchmitchell/Elk-E27/issues/261)).
+- Zone Definitions are now read once and treated the same everywhere: a definition with
+  extra spaces or different capitalisation (for example `" fire "`) now gets its icon as
+  well as its device class, and an `UNDEFINED` zone is skipped whatever its spelling.
+  If your panel really reports such a spelling for an `UNDEFINED` zone, that zone's
+  existing entity becomes unavailable until you delete it. The `definition` attribute
+  still shows the panel's text unchanged
+  ([#260](https://github.com/mitchmitchell/Elk-E27/issues/260)).
+
+### Removed
+- Diagnostics field `last_update_success`; use `client_ready` and the new
+  `link_down_since`. Update scripts that parse diagnostics
+  ([#258](https://github.com/mitchmitchell/Elk-E27/issues/258)).
+
+### Docs
+- `elke27.zone_bypass` has no per-Home Assistant-user limit; the alarm user code is the
+  access control, as with Home Assistant's built-in alarm panels. The `!secret` note now
+  says to keep the code in a package or a separately included automation file, not the
+  UI-managed `automations.yaml`
+  ([#220](https://github.com/mitchmitchell/Elk-E27/issues/220)).
+
 ## [0.5.3] - 2026-12-06
 
 ### Upgrade
@@ -374,7 +420,6 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
    `binary_sensor.<panel>_<zone>` → `binary_sensor.<area>_<zone>`. Identical names get `_2`
    IDs. Update automations, dashboards and scripts. Zone names are used as the panel reports
    them, so "Garage Garage door" can appear.
-   <!-- PENDING MITCH: E2 Q2/Q3 defaults -->
 3. **New client ID per install:** the panel's Network Devices list shows a new 12-digit
    entry. <!-- PENDING MITCH: tell users to remove the old 0.1.x entry -->
 4. **Diagnostics changed:** new connection, reconnect, out-of-date-status, version and area
@@ -394,7 +439,7 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 - Diagnostics: `client_present`, `client_ready`, `last_update_success`, `reconnect_attempts`,
   `repairs_issue_active`, `reauth_requested`, `snapshot_stale`, `stale_area_ids`,
   `stale_zone_ids`, `fallback_refresh_count`, `last_fallback_at`, `stale_auto_refresh_count`
-  (soak counter, pending Mitch's OK), `elke27_version`, `integration_version`,
+  (soak counter), `elke27_version`, `integration_version`,
   `area_device_count`.
 - Area devices the panel no longer reports can be deleted from the device page; setup doesn't remove them.
 

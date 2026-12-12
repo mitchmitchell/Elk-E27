@@ -9,7 +9,7 @@
   "issue_tracker": "https://github.com/ElkProducts/Elk-E27/issues",
   "loggers": ["elke27_lib"],
   "requirements": [
-    "elke27==0.6.0"
+    "elke27==0.7.0"
   ],
   "version": "0.5.3"
 }

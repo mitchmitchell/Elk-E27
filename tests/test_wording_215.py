@@ -148,9 +148,9 @@ def test_m5_and_m8_strings_and_en_stay_in_sync_and_hold_issue_keys() -> None:
         "zones_still_bypassed_other",
         "zones_still_unbypassed_one",
         "zones_still_unbypassed_other",
-        "arm_automatic_not_armed_disconnected_rolled_back_named_one",
-        "arm_automatic_cancelled_named",
-        "arm_automatic_uncertain_named",
+        "arm_automatic_not_armed_disconnected_still_bypassed_named_one",
+        "arm_automatic_cancelled_bypasses_named_one",
+        "arm_automatic_uncertain_with_bypasses_named_one",
     ):
         assert key in STRINGS["issues"]
         assert key in EN["issues"]
@@ -235,7 +235,7 @@ async def test_m5_automatic_arming_does_not_create_a_persistent_notification(
     setup: Setup,
     issue_registry: IssueRegistry,
 ) -> None:
-    """M5: automatic arming failures raise a Repairs issue, not a notification."""
+    """M5: a failed arm with nothing changed raises no issue and no notification."""
     client = FakeClient(Elke27ConnectionError("the panel isn't connected"))
     await setup(client)
     with pytest.raises(HomeAssistantError):
@@ -255,8 +255,7 @@ async def test_m5_automatic_arming_does_not_create_a_persistent_notification(
         for (domain, issue_id), issue in issue_registry.issues.items()
         if domain == DOMAIN and issue_id.startswith("elke27_arm_automatic_")
     ]
-    assert len(issues) == 1
-    assert issues[0].translation_key in STRINGS["issues"]
+    assert issues == []
     assert not hass.data.get("persistent_notification")
 
 
@@ -302,15 +301,23 @@ def test_arm_automatic_issue_clears_when_area_is_reported_armed(
     hass: HomeAssistant,
     issue_registry: IssueRegistry,
 ) -> None:
-    """An empty leftover issue clears when the area is reported armed as requested."""
+    """A leftover issue clears when the area is reported armed as requested."""
     entry_id = "entry-arm"
     notify_arm_automatic_failure(
         hass,
         config_entry_id=entry_id,
         area_id=1,
-        translation_key="arm_automatic_not_armed_disconnected_named",
-        translation_placeholders={"area_name": "House", "area_number": "1"},
-        leftover_zones=(),
+        translation_key="arm_automatic_not_armed_disconnected_still_bypassed_named_one",
+        translation_placeholders={
+            "area_name": "House",
+            "area_number": "1",
+            "still_bypassed_zones": "Front door (16)",
+        },
+        leftover_zones=[
+            ZoneState(
+                zone_id=16, name="Front door", area_id=1, open=False, bypassed=True
+            )
+        ],
         requested_mode=ArmMode.ARMED_STAY.value,
     )
     issue_id = arm_automatic_issue_id(entry_id, 1)

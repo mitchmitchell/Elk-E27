@@ -332,8 +332,10 @@ Configuration happens entirely in the UI. There is no YAML.
 - If **one** panel is found, you only need to enter the **access code** and **passphrase**.
 - If **several** panels are found, pick one from the list. Each entry shows its name, model,
   MAC and IP, and panels you have already added are marked *(already configured)*. Then enter
-  the access code and passphrase.
-- Choose **Rescan for panels** if your panel isn't listed.
+  the access code and passphrase on the next form. Picking a panel that is already
+  configured stops the setup before that form.
+- Choose **Rescan for panels** if your panel isn't listed. Rescan needs no access code or
+  passphrase.
 - If no panels are found, you'll see *"No panels were discovered…"*. Rescan, or go back and
   use manual setup.
 
@@ -345,7 +347,8 @@ Configuration happens entirely in the UI. There is no YAML.
 | Access code | Linking access code from your installer (**not** a PIN) |
 | Passphrase | Linking passphrase from your installer |
 
-Manual setup always uses port 2101.
+Manual setup always uses port 2101. If linking fails, the form comes back with the host and
+access code you typed; the passphrase is always cleared.
 
 #### What happens next
 
@@ -459,8 +462,10 @@ made depends on whether the failure is definite:
 - **The arm result is unknown** (a timeout, a dropped connection, or another error where the
   panel may have acted): the bypasses are **left in place**, because the area may be armed
   and relying on them. The error, the Repairs issue and the event say the result is unknown
-  and list the bypassed zones. Check the area on the panel; if it is not armed, clear the
-  bypasses with [`elke27.zone_bypass`](#elke27zone_bypass) and `bypass: false`.
+  and list the bypassed zones. If the call had bypassed nothing, there is no Repairs issue;
+  the error and the event still report the unknown result. Check the area on the panel; if
+  it is not armed, clear the bypasses with [`elke27.zone_bypass`](#elke27zone_bypass) and
+  `bypass: false`.
 
 The rollback sends one un-bypass per zone, in reverse order, and never retries it. This
 matters because the panel only clears bypasses when an **armed** area is disarmed;
@@ -498,17 +503,18 @@ disarmed. Disarming an **armed** area clears its bypasses on the panel; if the a
 armed, the zones listed may still be bypassed, so clear any that are with
 `elke27.zone_bypass` and `bypass: false`. Nothing is retried.
 
-In each case Home Assistant raises an error, creates a Repairs issue for that area, and
-fires an [`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) event, so you
-can alert yourself. The issue goes away when the panel reports the leftover bypasses as
-no longer bypassed, or when the area is later armed as requested. A cancelled call that
-left no leftover bypasses does not raise an issue. If you want to retry, do it in your
-automation.
+In each case Home Assistant raises an error and fires an
+[`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) event, so you can alert
+yourself. It also creates a Repairs issue for that area, but only while zones this call
+bypassed may still be bypassed. A failure that changed nothing (a wrong code, or a refusal
+before any bypass) or whose rollback restored every zone leaves no issue. The issue goes
+away when the panel reports the leftover bypasses as no longer bypassed, or when the area
+is later armed as requested. If you want to retry, do it in your automation.
 
 **Several targets.** Each area is handled on its own, in entity ID order. A failure in one
 area doesn't stop the others, and areas armed earlier in the same call **stay armed**. Each
-failed area gets its own Repairs issue and event. The action reports an error if any area
-failed.
+failed area gets its own event, and its own Repairs issue only if it left zones bypassed.
+The action reports an error if any area failed.
 
 Use the standard `alarm_control_panel.alarm_arm_away` / `alarm_arm_home` actions when you
 want the panel's normal exit delay and auto-stay behavior without automatic bypasses.
@@ -577,12 +583,27 @@ action, rollback still runs. This replaces the old persistent notification.
 Disarming an armed area clears all bypasses (panel behavior); disarming an area that is
 already disarmed does not.
 
+**Who can call it.** The action has no per-user limit in Home Assistant: any user or
+automation that can call actions can call it. The alarm user code is the access control.
+The panel refuses a wrong code or a user that may not bypass zones. This is the same model
+as Home Assistant's built-in alarm panel integrations. To keep the code out of reach, store
+it in `secrets.yaml` (see the `!secret` note under [Examples](#examples)) and limit who can
+edit automations, scripts and dashboards.
+
 ---
 
 ## Examples
 
-`!secret` only works in YAML files (such as `automations.yaml` or a package), not in the UI
-automation editor. Store the code in `secrets.yaml`, for example `elk_alarm_code: "1234"`.
+`!secret` only works in YAML files that the UI does not manage: a
+[package](https://www.home-assistant.io/docs/configuration/packages/) or a separately
+included automation file, for example `automation secret: !include automations-secret.yaml`
+in `configuration.yaml` (see
+[Automation YAML](https://www.home-assistant.io/docs/automation/yaml/)). Don't use it in
+`automations.yaml` or `scripts.yaml`: Home Assistant then can't edit or view any of the YAML
+automations or scripts in the UI, not just the one that uses `!secret` (see
+[Secrets in automations and scripts](https://www.home-assistant.io/docs/configuration/secrets/#secrets-in-automations-and-scripts)).
+Store the code in `secrets.yaml`, for example
+`elk_alarm_code: "1234"` (see [Secrets](https://www.home-assistant.io/docs/configuration/secrets/)).
 
 ### Arm away when everyone leaves
 
@@ -800,10 +821,11 @@ example, wait until the area is `ready` and call the action again.
 **Rollback runs once.** When `elke27.alarm_arm_automatic` undoes its bypasses, each un-bypass
 is sent once and never retried.
 
-A failed `elke27.alarm_arm_automatic` also creates a Repairs issue and fires the
-[`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) event, which you can use
-to retry (see [the example](#retry-automatic-arming-after-a-failure)). The issue clears
-when leftover bypasses are reported as no longer bypassed, or when the area is later
+A failed `elke27.alarm_arm_automatic` fires the
+[`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) event on every failure,
+which you can use to retry (see [the example](#retry-automatic-arming-after-a-failure)).
+It creates a Repairs issue only when zones it bypassed may still be bypassed. The issue
+clears when leftover bypasses are reported as no longer bypassed, or when the area is later
 armed as requested.
 
 ---
@@ -847,7 +869,8 @@ Use **Download diagnostics** on the entry. Useful fields:
 
 | Field | What it tells you |
 |---|---|
-| `client_ready`, `last_update_success` | Whether the panel session is up and ready (the library's ready state), and whether the last refresh worked. |
+| `client_ready` | Whether the panel session is up and ready (the library's ready state). |
+| `link_down_since` | When the current link drop began (UTC), or `null` while the link is ready. |
 | `client_present` | Whether the integration holds a client object. It can be `true` while the link is down and the client waits to reconnect, so use `client_ready` for link state. |
 | `reconnect_attempts`, `repairs_issue_active`, `reauth_requested` | Reconnect progress after a link drop; a Repairs issue appears only after 3 consecutive non-network failures (a plain network outage raises none), and re-auth when the panel rejects the link keys. |
 | `snapshot_stale`, `stale_area_ids`, `stale_zone_ids` | Whether the library marks panel data stale; a snapshot stale for over 60 s while connected gets one automatic read. |
@@ -953,7 +976,8 @@ state before retrying.
 - **Uncertain arm result** (`stage: arm_uncertain`, `outcome: unknown`): after a timeout or
   dropped connection, the bypasses are deliberately left in place, because the area may be
   armed. Check the panel. If the area is armed, there's nothing to do. If it isn't, un-bypass
-  the listed zones.
+  the listed zones. With nothing bypassed there is no Repairs issue, only the error and the
+  event.
 - **Cancelled by a disarm** (`stage: cancelled`): if the area never armed, the listed zones may
   still be bypassed. Clear any that are.
 

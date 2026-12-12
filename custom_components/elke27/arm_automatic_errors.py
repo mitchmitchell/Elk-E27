@@ -359,18 +359,6 @@ def arm_automatic_multi_failed_error(
     return _translated_error(key, placeholders)
 
 
-def arm_automatic_pin_required_issue(
-    area_id: int,
-    snapshot: PanelSnapshot | None,
-    *,
-    entity_name: str | None,
-) -> tuple[str, dict[str, str]]:
-    """Return the no-list pin-required issue key and placeholders."""
-    area = area_automatic_phrase(area_id, snapshot, entity_name=entity_name)
-    key = f"arm_automatic_not_armed_pin_required_{'named' if area.named else 'unnamed'}"
-    return key, _area_placeholders(area)
-
-
 def zone_bypass_failed_pin_required(err: ZoneBypassFailedError) -> bool:
     """Return True when a bypass failure is missing a user code."""
     return err.pin_required or err.reason == PIN_REQUIRED_REASON
