@@ -13,6 +13,10 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   the form now says "Unable to connect to the panel" instead of "Unable to authenticate with
   the panel". Part of
   [#172](https://github.com/mitchmitchell/Elk-E27/issues/172).
+- The "Panel connection lost" warning now says why the link dropped. It ends with the
+  reason `elke27` reports, for example `Panel connection lost: Keepalive timed out`, and
+  keeps the old wording when the library gives no reason. It is still one warning per drop
+  ([#177](https://github.com/mitchmitchell/Elk-E27/issues/177)).
 
 ### Fixed
 - `elke27.alarm_arm_automatic` no longer leaves a Repairs issue that never clears after a

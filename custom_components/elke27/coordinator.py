@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, is_dataclass
 from datetime import timedelta
 import itertools
 import logging
@@ -1541,7 +1540,7 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
                 self._schedule_refresh_after_connect()
             else:
                 self._connection_epoch += 1
-                self._log_unavailable(_event_err_msg(event))
+                self._log_unavailable(event.err_msg)
                 # Push the snapshot (one listener update per drop, shared with
                 # the link listener): every entity re-reads is_ready and goes
                 # unavailable together, instead of showing stale state.
@@ -1703,12 +1702,6 @@ def _log_command_failure(
         )
     else:
         _LOGGER.warning("%s %s %s failed: %s", kind, target_id, action, err)
-
-
-def _event_err_msg(event: ConnectionStateChanged) -> str | None:
-    """Return the library's disconnect reason, or None if it exposes none."""
-    value = asdict(event).get("err_msg") if is_dataclass(event) else None
-    return value if isinstance(value, str) else None
 
 
 def _connection_state(event: Elke27Event) -> bool | None:

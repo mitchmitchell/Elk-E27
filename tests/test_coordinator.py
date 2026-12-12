@@ -19,7 +19,13 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
-from tests.conftest import ClientHarness, connection_event, link_event, reauth_flows
+from tests.conftest import (
+    ClientHarness,
+    connection_event,
+    connection_link_event,
+    link_event,
+    reauth_flows,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -484,27 +490,38 @@ def _lost_records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
     ]
 
 
+def _emit_disconnect(
+    mock_client: ClientHarness, path: str, err_msg: str | None
+) -> None:
+    if path == "typed":
+        mock_client.emit(connection_event(connected=False, err_msg=err_msg))
+    else:
+        mock_client.emit_link(connection_link_event(connected=False, err_msg=err_msg))
+
+
 @pytest.mark.usefixtures("fast_backoff")
+@pytest.mark.parametrize("path", ["typed", "link"])
 async def test_warning_includes_err_msg(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
     caplog: pytest.LogCaptureFixture,
+    path: str,
 ) -> None:
     """The library's err_msg appears in the lost-connection WARNING (#177)."""
     caplog.set_level(logging.DEBUG, logger="custom_components.elke27")
     await _setup_blocked(hass, mock_config_entry, mock_client)
     mock_client.client.is_ready = False
-    mock_client.emit(connection_event(connected=False, err_msg="2 missed keepalives"))
+    _emit_disconnect(mock_client, path, "Keepalive timed out")
     await _settle()
     lost = _lost_records(caplog)
     assert [r.levelno for r in lost] == [logging.WARNING]
-    assert lost[0].getMessage() == "Panel connection lost: 2 missed keepalives"
+    assert lost[0].getMessage() == "Panel connection lost: Keepalive timed out"
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 
 
 @pytest.mark.usefixtures("fast_backoff")
-@pytest.mark.parametrize("order", ["typed_first", "raw_first"])
+@pytest.mark.parametrize("order", ["typed_first", "link_first"])
 async def test_single_warning_with_reason_in_either_event_order(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
@@ -512,40 +529,42 @@ async def test_single_warning_with_reason_in_either_event_order(
     caplog: pytest.LogCaptureFixture,
     order: str,
 ) -> None:
-    """Typed and raw disconnect events in either order log one WARNING (#177)."""
+    """Typed and link events in either order log one WARNING (#177)."""
     caplog.set_level(logging.DEBUG, logger="custom_components.elke27")
     await _setup_blocked(hass, mock_config_entry, mock_client)
     mock_client.client.is_ready = False
-    reason = "2 missed keepalives"
+    reason = "Keepalive timed out"
     typed = connection_event(connected=False, err_msg=reason)
-    raw = link_event(connected=False, err_msg=reason)
+    link = connection_link_event(connected=False, err_msg=reason)
     if order == "typed_first":
         mock_client.emit(typed)
-        mock_client.emit_link(raw)
+        mock_client.emit_link(link)
     else:
-        mock_client.emit_link(raw)
+        mock_client.emit_link(link)
         mock_client.emit(typed)
     await _settle()
     lost = _lost_records(caplog)
     assert [r.levelno for r in lost] == [logging.WARNING]
-    assert reason in lost[0].getMessage()
+    assert lost[0].getMessage() == f"Panel connection lost: {reason}"
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 
 
 @pytest.mark.usefixtures("fast_backoff")
+@pytest.mark.parametrize("path", ["typed", "link"])
 @pytest.mark.parametrize("err_msg", [None, "", "   "])
 async def test_warning_falls_back_without_err_msg(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
     caplog: pytest.LogCaptureFixture,
+    path: str,
     err_msg: str | None,
 ) -> None:
     """An empty or missing err_msg keeps the original text (#177)."""
     caplog.set_level(logging.DEBUG, logger="custom_components.elke27")
     await _setup_blocked(hass, mock_config_entry, mock_client)
     mock_client.client.is_ready = False
-    mock_client.emit(connection_event(connected=False, err_msg=err_msg))
+    _emit_disconnect(mock_client, path, err_msg)
     await _settle()
     lost = _lost_records(caplog)
     assert [r.getMessage() for r in lost] == ["Panel connection lost"]
@@ -858,7 +877,7 @@ async def test_raw_ready_after_typed_only_drop_restores_entities(
     mock_client: ClientHarness,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A raw READY after a typed-only drop brings entities back without a log."""
+    """A raw READY after a typed-only drop restores entities and logs one pair."""
     caplog.set_level(logging.DEBUG, logger="custom_components.elke27")
     await _setup_blocked(hass, mock_config_entry, mock_client)
     refresh = mock_client.client.async_refresh_csm
@@ -874,5 +893,8 @@ async def test_raw_ready_after_typed_only_drop_restores_entities(
         await hass.async_block_till_done()
         assert hass.states.get(ALARM).state == "disarmed"
         assert refresh.await_count == 1
-    assert _connection_log(caplog) == []
+    assert _connection_log(caplog) == [
+        (logging.WARNING, "Panel connection lost"),
+        (logging.INFO, "Panel connection restored"),
+    ]
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
