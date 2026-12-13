@@ -220,11 +220,8 @@ async def test_diagnostics_elke27_version_none_when_not_installed(
 _DROP_AT = datetime(2026, 12, 9, 18, 0, tzinfo=UTC)
 
 
-async def _loaded(
-    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
-) -> None:
-    """Set up the added entry and diagnostics with the clock frozen at _DROP_AT."""
-    freezer.move_to(_DROP_AT)
+async def _loaded(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Set up the added entry and diagnostics; callers freeze the clock at _DROP_AT."""
     assert await async_setup_component(hass, "diagnostics", {})
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -240,14 +237,13 @@ async def _typed_drop(hass: HomeAssistant, mock_client: ClientHarness) -> None:
 @pytest.mark.freeze_time(_DROP_AT)
 async def test_diagnostics_healthy_link_has_no_drop_time(
     hass: HomeAssistant,
-    freezer: FrozenDateTimeFactory,
     hass_client: ClientSessionGenerator,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
 ) -> None:
     """A ready link reports client_ready true, no drop time, no last_update_success."""
     mock_config_entry.add_to_hass(hass)
-    await _loaded(hass, mock_config_entry, freezer)
+    await _loaded(hass, mock_config_entry)
 
     result = await get_diagnostics_for_config_entry(
         hass, hass_client, mock_config_entry
@@ -261,14 +257,13 @@ async def test_diagnostics_healthy_link_has_no_drop_time(
 @pytest.mark.freeze_time(_DROP_AT)
 async def test_diagnostics_link_drop_reports_when_it_began(
     hass: HomeAssistant,
-    freezer: FrozenDateTimeFactory,
     hass_client: ClientSessionGenerator,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
 ) -> None:
     """A drop reports client_ready false and its UTC start as an ISO string."""
     mock_config_entry.add_to_hass(hass)
-    await _loaded(hass, mock_config_entry, freezer)
+    await _loaded(hass, mock_config_entry)
     await _typed_drop(hass, mock_client)
 
     result = await get_diagnostics_for_config_entry(
@@ -291,7 +286,7 @@ async def test_diagnostics_repeat_drop_event_keeps_drop_time(
 ) -> None:
     """Further disconnect events in the same drop do not move link_down_since."""
     mock_config_entry.add_to_hass(hass)
-    await _loaded(hass, mock_config_entry, freezer)
+    await _loaded(hass, mock_config_entry)
     await _typed_drop(hass, mock_client)
     freezer.tick(timedelta(seconds=30))
     mock_client.emit(connection_event(connected=False))
@@ -307,14 +302,13 @@ async def test_diagnostics_repeat_drop_event_keeps_drop_time(
 @pytest.mark.freeze_time(_DROP_AT)
 async def test_diagnostics_disconnect_while_ready_sets_no_drop_time(
     hass: HomeAssistant,
-    freezer: FrozenDateTimeFactory,
     hass_client: ClientSessionGenerator,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
 ) -> None:
     """A disconnect event that runs while the client is ready again is not a drop."""
     mock_config_entry.add_to_hass(hass)
-    await _loaded(hass, mock_config_entry, freezer)
+    await _loaded(hass, mock_config_entry)
     mock_client.emit(connection_event(connected=False))
     await hass.async_block_till_done()
 
@@ -336,7 +330,7 @@ async def test_diagnostics_typed_reconnect_clears_drop_time(
 ) -> None:
     """ConnectionStateChanged(connected=True) ends the drop; a new drop restamps."""
     mock_config_entry.add_to_hass(hass)
-    await _loaded(hass, mock_config_entry, freezer)
+    await _loaded(hass, mock_config_entry)
     await _typed_drop(hass, mock_client)
     mock_client.client.is_ready = True
     mock_client.emit(connection_event(connected=True))
@@ -359,14 +353,13 @@ async def test_diagnostics_typed_reconnect_clears_drop_time(
 @pytest.mark.freeze_time(_DROP_AT)
 async def test_diagnostics_raw_ready_clears_drop_time(
     hass: HomeAssistant,
-    freezer: FrozenDateTimeFactory,
     hass_client: ClientSessionGenerator,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
 ) -> None:
     """A raw READY on the current link ends the drop without a typed event."""
     mock_config_entry.add_to_hass(hass)
-    await _loaded(hass, mock_config_entry, freezer)
+    await _loaded(hass, mock_config_entry)
     await _typed_drop(hass, mock_client)
     mock_client.client.is_ready = True
     mock_client.emit_link(link_event(connected=True))
@@ -390,7 +383,7 @@ async def test_diagnostics_supervisor_reconnect_clears_drop_time(
 ) -> None:
     """A raw drop is stamped while the supervisor retries and cleared on reconnect."""
     mock_config_entry.add_to_hass(hass)
-    await _loaded(hass, mock_config_entry, freezer)
+    await _loaded(hass, mock_config_entry)
     mock_client.client.async_connect.side_effect = OSError("panel unreachable")
     mock_client.client.is_ready = False
     mock_client.emit_link(link_event(connected=False))
@@ -417,7 +410,6 @@ async def test_diagnostics_supervisor_reconnect_clears_drop_time(
 @pytest.mark.freeze_time(_DROP_AT)
 async def test_diagnostics_drop_keeps_secrets_redacted(
     hass: HomeAssistant,
-    freezer: FrozenDateTimeFactory,
     hass_client: ClientSessionGenerator,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
@@ -440,7 +432,7 @@ async def test_diagnostics_drop_keeps_secrets_redacted(
             "access_code": access_code,
         },
     )
-    await _loaded(hass, mock_config_entry, freezer)
+    await _loaded(hass, mock_config_entry)
     mock_client.client.async_execute.return_value = Result.success(
         {"arm_state": "DISARMED"}
     )
