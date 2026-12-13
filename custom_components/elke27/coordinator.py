@@ -1327,9 +1327,8 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         """
         Return the automatic stale-snapshot reads since this entry loaded.
 
-        D5 soak counter, approved by Mitch on Dec 11, 2026 (#263). It counts
-        only the automatic reads and is reported in diagnostics as
-        stale_auto_refresh_count.
+        D5 soak counter (#263). It counts only the automatic reads and is
+        reported in diagnostics as stale_auto_refresh_count.
         """
         return self._stale_auto_refresh_count
 

@@ -147,9 +147,9 @@ def area_has_device(snapshot: PanelSnapshot | None, area_id: int | None) -> bool
     """
     Return True when this area gets its own device.
 
-    E2 Q2, approved by Mitch on Dec 11, 2026 (#263): every area the library
-    reports in snapshot.areas gets a device, with no zone-count filter. Change
-    this one function to filter areas differently.
+    E2 Q2 (#263): every area the library reports in snapshot.areas gets a
+    device, with no zone-count filter. Change this one function to filter
+    areas differently.
     """
     if snapshot is None or area_id is None or area_id == 0:
         return False
@@ -185,9 +185,8 @@ def zone_entity_name(zone_name: str, area_name: str | None) -> str:
     """
     Return the zone entity name shown under its device.
 
-    E2 Q3, approved by Mitch on Dec 11, 2026 (#263): keep the panel's zone
-    name verbatim; a leading area name is not stripped ("Garage Garage door").
-    Change this one function to strip it.
+    E2 Q3 (#263): keep the panel's zone name verbatim; a leading area name is
+    not stripped ("Garage Garage door"). Change this one function to strip it.
     """
     del area_name
     return zone_name

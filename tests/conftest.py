@@ -97,8 +97,8 @@ def reauth_flows(
         flow
         for flow in hass.config_entries.flow.async_progress()
         if flow["handler"] == DOMAIN
-        and flow["context"].get("source") == SOURCE_REAUTH
-        and (entry is None or flow["context"].get("entry_id") == entry.entry_id)
+        and flow["context"]["source"] == SOURCE_REAUTH
+        and (entry is None or flow["context"]["entry_id"] == entry.entry_id)
     ]
 
 

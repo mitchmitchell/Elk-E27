@@ -11,7 +11,8 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   drops the panel link: the library now sends a second probe and disconnects only after two
   misses in a row. If the panel never answers the link while you set up or re-authenticate,
   the form now says "Unable to connect to the panel" instead of "Unable to authenticate with
-  the panel". Part of
+  the panel". A link timeout during startup now retries setup instead of opening a
+  re-authenticate flow. Part of
   [#172](https://github.com/mitchmitchell/Elk-E27/issues/172).
 - The "Panel connection lost" warning now says why the link dropped. It ends with the
   reason `elke27` reports, for example `Panel connection lost: Keepalive timed out`, and

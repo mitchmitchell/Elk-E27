@@ -265,7 +265,7 @@ def _zone_definition_text(zone_definition: ZoneDefinition | None) -> str | None:
     """
     if zone_definition is None or not zone_definition.definition:
         return None
-    return str(zone_definition.definition)
+    return zone_definition.definition
 
 
 def _zone_definition_value(zone_definition: ZoneDefinition | None) -> str | None:

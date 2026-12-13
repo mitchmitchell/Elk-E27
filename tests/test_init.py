@@ -16,6 +16,7 @@ from elke27_lib.errors import (
     Elke27ConnectionError,
     Elke27CryptoError,
     Elke27LinkRequiredError,
+    Elke27LinkTimeoutError,
     Elke27ProtocolError,
     Elke27TimeoutError,
 )
@@ -313,12 +314,9 @@ async def test_reauth_flows_skips_other_sources(
 ) -> None:
     """reauth_flows ignores an Elke27 flow that is not a reauth."""
     mock_config_entry.add_to_hass(hass)
-    user = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}
-    )
+    await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     reauth = await mock_config_entry.start_reauth_flow(hass)
     assert [flow["flow_id"] for flow in reauth_flows(hass)] == [reauth["flow_id"]]
-    assert user["flow_id"] != reauth["flow_id"]
 
 
 async def test_reauth_flows_skips_other_integrations(hass: HomeAssistant) -> None:
@@ -384,6 +382,12 @@ _TRANSIENT_ERRORS = [
         ),
         ("connect", Elke27ProtocolError("garbled")),
         ("refresh_csm", Elke27ProtocolError("garbled")),
+        (
+            "connect",
+            Elke27LinkTimeoutError(
+                "Link timed out.", phase="link", total_timeout_s=15.0
+            ),
+        ),
     ],
 )
 async def test_setup_transient_errors_retry(

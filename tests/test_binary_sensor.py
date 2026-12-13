@@ -482,20 +482,24 @@ async def test_show_as_on_padded_definition_uses_home_assistant_state_icons(
     assert _attributes(hass, window)["device_class"] == "opening"
 
 
-@pytest.mark.parametrize("raw", ["BURG 24HR", " panic "])
+@pytest.mark.parametrize(
+    ("raw", "icon"),
+    [("BURG 24HR", "mdi:shield-alert"), (" panic ", "mdi:alert-octagon")],
+)
 async def test_show_as_on_zone_without_default_class_drops_icon(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
     raw: str,
+    icon: str,
 ) -> None:
     """Show as on a zone with no default class still hands the icon to HA."""
     _apply_definitions(mock_client, {1: raw})
     await _setup(hass, mock_config_entry)
     zone = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
     assert entity_registry.async_get(zone).original_device_class is None
-    assert _attributes(hass, zone)["icon"] in {"mdi:shield-alert", "mdi:alert-octagon"}
+    assert _attributes(hass, zone)["icon"] == icon
     entity_registry.async_update_entity(zone, device_class="safety")
     await hass.async_block_till_done()
     assert "icon" not in _attributes(hass, zone)
