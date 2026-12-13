@@ -11,7 +11,8 @@ into a check, so CI catches it before review does:
 - strict xfails without ``raises=`` or a linked issue;
 - docstrings that promise retry behaviour without a test pinning it;
 - ``getattr``/``hasattr`` with a literal name instead of a typed member;
-- new ``noqa`` escapes for broad ``except`` (BLE001).
+- new ``noqa`` escapes for broad ``except`` (BLE001);
+- tests that build ``AreaState``, ``ZoneState`` or ``PanelSnapshot`` by hand (#249).
 
 Legacy code is listed explicitly. The lists may only shrink: when you fix one,
 lower or remove its entry (the equality checks fail until you do).
@@ -398,6 +399,113 @@ def test_getattr_literal_names_do_not_grow() -> None:
         )
     }
     assert counts == GETATTR_LITERAL_CEILING
+
+
+HAND_BUILT_STATE_BUILDERS = frozenset(
+    {"AreaState", "ZoneState", "PanelSnapshot", "snapshot_with"}
+)
+
+HAND_BUILT_STATE_CEILING: dict[str, int] = {
+    "tests/conftest.py": 3,
+    "tests/test_alarm_services.py": 11,
+    "tests/test_area_devices.py": 13,
+    "tests/test_arm_automatic_issue_events.py": 30,
+    "tests/test_arm_automatic_targets.py": 5,
+    "tests/test_arm_automatic_trim_placeholders.py": 6,
+    "tests/test_arm_night.py": 4,
+    "tests/test_arm_outcome_unknown.py": 5,
+    "tests/test_binary_sensor.py": 2,
+    "tests/test_climate_native_temperature.py": 1,
+    "tests/test_climate_services.py": 1,
+    "tests/test_code_rejected_arming.py": 4,
+    "tests/test_command_errors.py": 1,
+    "tests/test_commands.py": 12,
+    "tests/test_coordinator_client.py": 3,
+    "tests/test_coordinator_fallback_races.py": 3,
+    "tests/test_empty_snapshot.py": 3,
+    "tests/test_entities.py": 19,
+    "tests/test_entity_id_stability.py": 3,
+    "tests/test_exception_translations.py": 8,
+    "tests/test_init.py": 2,
+    "tests/test_legacy_migration.py": 2,
+    "tests/test_light_services.py": 4,
+    "tests/test_services.py": 10,
+    "tests/test_user_condition_errors.py": 9,
+    "tests/test_wording_215.py": 25,
+    "tests/test_zone_bypass_service.py": 37,
+    "tests/test_zone_notifications.py": 9,
+}
+
+
+def _call_name(call: ast.Call) -> str | None:
+    func = call.func
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return None
+
+
+def _is_empty_snapshot(call: ast.Call) -> bool:
+    func = call.func
+    if not (isinstance(func, ast.Attribute) and func.attr == "empty"):
+        return False
+    owner = func.value
+    if isinstance(owner, ast.Name):
+        return owner.id == "PanelSnapshot"
+    return isinstance(owner, ast.Attribute) and owner.attr == "PanelSnapshot"
+
+
+def _hand_built_state_sites(path: Path) -> int:
+    """Count the calls that build panel state by hand in one test file."""
+    return sum(
+        1
+        for node in ast.walk(_tree(path))
+        if isinstance(node, ast.Call)
+        and (_call_name(node) in HAND_BUILT_STATE_BUILDERS or _is_empty_snapshot(node))
+    )
+
+
+def test_hand_built_panel_state_does_not_grow() -> None:
+    """
+    Tests build panel state through the library, so hand-built sites only shrink.
+
+    Counts calls to ``AreaState``, ``ZoneState``, ``PanelSnapshot``,
+    ``PanelSnapshot.empty`` and ``snapshot_with`` per test file by AST call name
+    (#249). The count must equal ``HAND_BUILT_STATE_CEILING`` exactly, so it fails
+    when a file gains a site and when it loses one without the ceiling being
+    lowered. ``dataclasses.replace`` on a snapshot always starts from one of these
+    calls, so it is not counted.
+    """
+    counts = {
+        _rel(path): n
+        for path in _test_modules()
+        if (n := _hand_built_state_sites(path))
+    }
+    assert counts == HAND_BUILT_STATE_CEILING, (
+        "Build panel state through the elke27 library, not by hand. If you "
+        "removed a hand-built site, lower HAND_BUILT_STATE_CEILING."
+    )
+
+
+def test_hand_built_state_counts_every_builder_form(tmp_path: Path) -> None:
+    """Direct, qualified and ``empty()`` calls count; other calls do not."""
+    module = tmp_path / "test_sample.py"
+    module.write_text(
+        "AreaState(id=1)\n"
+        "models.ZoneState(id=1)\n"
+        "PanelSnapshot(areas={})\n"
+        "PanelSnapshot.empty()\n"
+        "lib.PanelSnapshot.empty()\n"
+        "snapshot_with(snap, areas={})\n"
+        "_snapshot_with_zone_status(snap, 'x')\n"
+        "Other.empty()\n"
+        "replace(snap, areas={})\n"
+        "state = AreaState\n",
+        encoding="utf-8",
+    )
+    expected = 6
+    assert _hand_built_state_sites(module) == expected
 
 
 WORKFLOWS = ROOT / ".github" / "workflows"
