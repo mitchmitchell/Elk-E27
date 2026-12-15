@@ -42,7 +42,6 @@ ALIASED_CALLS = SLEEP_CALLS | CLOCK_CALLS
 SLEEP_CEILING: dict[str, int] = {
     "tests/conftest.py": 3,
     "tests/test_coordinator.py": 19,
-    "tests/test_coordinator_client.py": 2,
     "tests/test_coordinator_d3.py": 1,
     "tests/test_coordinator_d4.py": 1,
     "tests/test_reconnect.py": 2,
