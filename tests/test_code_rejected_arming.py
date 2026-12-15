@@ -10,12 +10,21 @@ number only and never replaces the refusal.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
-from typing import Any
-from unittest.mock import MagicMock
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any
 
-from elke27_lib import AreaState, ZoneState
+from elke27_lib import AreaState, PanelSnapshot, ZoneState
 from elke27_lib.errors import Elke27PanelError
+from elke27_lib.events import (
+    UNSET_AT,
+    UNSET_CLASSIFICATION,
+    UNSET_ROUTE,
+    UNSET_SEQ,
+    UNSET_SESSION_ID,
+    ZoneStatusUpdated,
+)
 import pytest
 
 from custom_components.elke27.const import DOMAIN, ISSUE_ZONES_STILL_BYPASSED
@@ -24,7 +33,16 @@ from homeassistant.const import ATTR_CODE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
-from tests.conftest import FakeClient, Setup, command_result, snapshot_with
+from tests.conftest import (
+    ClientHarness,
+    FakeClient,
+    Setup,
+    command_result,
+    snapshot_with,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 ALARM = "alarm_control_panel.house"
 CODE = "1234"
@@ -50,6 +68,7 @@ class ScriptedClient(FakeClient):
         super().__init__(command_result(refresh=True))
         self.rejected_code = rejected_code
         self.outcomes = list(outcomes)
+        self.on_arm_refused: Callable[[], None] | None = None
         self.snapshot = snapshot_with(
             self.snapshot,
             areas={1: AreaState(area_id=1, name="House", ready=False)},
@@ -63,6 +82,8 @@ class ScriptedClient(FakeClient):
         self.calls.append((kind, params))
         outcome = self.outcomes.pop(0) if self.outcomes else None
         if outcome is REJECT:
+            if kind == "arm" and self.on_arm_refused is not None:
+                self.on_arm_refused()
             raise Elke27PanelError(self.rejected_code, "not authorized")
         if outcome is not None:
             raise outcome
@@ -203,6 +224,38 @@ async def test_rollback_failure_still_raises_code_rejected(
         assert "Back Door" not in message
 
 
+def _unbypassed(snapshot: PanelSnapshot, zone_ids: list[int]) -> PanelSnapshot:
+    zones = {
+        zone_id: (
+            dataclasses.replace(zone, bypassed=False) if zone_id in zone_ids else zone
+        )
+        for zone_id, zone in snapshot.zones.items()
+    }
+    return dataclasses.replace(snapshot, zones=MappingProxyType(zones))
+
+
+def _zone_report(zone_id: int) -> ZoneStatusUpdated:
+    return ZoneStatusUpdated(
+        kind=ZoneStatusUpdated.KIND,
+        at=UNSET_AT,
+        seq=UNSET_SEQ,
+        classification=UNSET_CLASSIFICATION,
+        route=UNSET_ROUTE,
+        session_id=UNSET_SESSION_ID,
+        zone_id=zone_id,
+        changed_fields=(),
+        status_confirmed=True,
+    )
+
+
+def _arm_automatic_issues(hass: HomeAssistant) -> list[ir.Issue]:
+    return [
+        issue
+        for (_domain, issue_id), issue in ir.async_get(hass).issues.items()
+        if issue_id.startswith("elke27_arm_automatic_")
+    ]
+
+
 def _arm_automatic_reports(
     hass: HomeAssistant,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -226,6 +279,7 @@ async def test_arm_automatic_rejected_code_fires_event_and_issues_only_leftovers
     rejected_code: int,
     hass: HomeAssistant,
     setup: Setup,
+    mock_client: ClientHarness,
     caplog: pytest.LogCaptureFixture,
     outcomes: list[BaseException | None],
     stage: str,
@@ -236,9 +290,14 @@ async def test_arm_automatic_rejected_code_fires_event_and_issues_only_leftovers
     issue_count: int,
 ) -> None:
     client = ScriptedClient(outcomes, rejected_code)
-    coordinator = await setup(client)
-    stamp = MagicMock(wraps=coordinator.note_arm_automatic_issue)
-    coordinator.note_arm_automatic_issue = stamp
+    await setup(client)
+
+    def report_before_failure() -> None:
+        client.snapshot = _unbypassed(client.snapshot, still)
+        for still_id in still:
+            mock_client.emit(_zone_report(still_id))
+
+    client.on_arm_refused = report_before_failure
     caplog.set_level(logging.DEBUG, logger="custom_components.elke27")
     events, _ = _arm_automatic_reports(hass)
     with pytest.raises(ServiceValidationError) as err:
@@ -259,19 +318,16 @@ async def test_arm_automatic_rejected_code_fires_event_and_issues_only_leftovers
     assert data["rolled_back_zone_ids"] == rolled_back
     assert data["still_bypassed_zone_ids"] == still
     assert CODE not in str(data)
-    issues = [
-        issue
-        for (_domain, issue_id), issue in ir.async_get(hass).issues.items()
-        if issue_id.startswith("elke27_arm_automatic_")
-    ]
+    issues = _arm_automatic_issues(hass)
     assert len(issues) == issue_count
     for issue in issues:
         assert CODE not in str(issue.translation_placeholders)
         assert CODE not in (issue.translation_key or "")
-    assert stamp.call_count == issue_count
-    for call in stamp.call_args_list:
-        assert call.args[0] == 1
-        assert list(call.args[1]) == still
+    if issues:
+        for still_id in still:
+            mock_client.emit(_zone_report(still_id))
+        await hass.async_block_till_done()
+        assert _arm_automatic_issues(hass) == []
     for record in caplog.records:
         assert CODE not in record.getMessage()
 
