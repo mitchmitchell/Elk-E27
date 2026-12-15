@@ -1,4 +1,4 @@
-# ruff: noqa: S101, TC001
+# ruff: noqa: S101 -- asserts are the contract under test
 """Tests for Elke27 hub use of the elke27 0.3.8 client API."""
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ import asyncio
 import dataclasses
 from datetime import UTC, datetime
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 from elke27_lib import ArmMode, Elke27Event, EventType, PanelInfo
@@ -23,13 +23,14 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.elke27 import coordinator as hub_module
 from custom_components.elke27.const import CONF_PANEL, DOMAIN
-from custom_components.elke27.coordinator import (
-    Elke27DataUpdateCoordinator,
-    _connection_state,
-)
-from homeassistant.core import HomeAssistant
+from custom_components.elke27.coordinator import _connection_state
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from tests.conftest import HOST, INTEGRATION_ID, PANEL_MAC, ClientHarness, setup_entry
+from tests.conftest import HOST, INTEGRATION_ID, PANEL_MAC, setup_entry
+
+if TYPE_CHECKING:
+    from custom_components.elke27.coordinator import Elke27DataUpdateCoordinator
+    from homeassistant.core import HomeAssistant
+    from tests.conftest import ClientHarness
 
 HUB_LOGGER = "custom_components.elke27.coordinator"
 
