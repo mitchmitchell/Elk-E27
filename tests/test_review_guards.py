@@ -135,7 +135,6 @@ def test_no_new_noqa_for_private_access_or_broad_except() -> None:
 LEGACY_PRIVATE_IMPORTS: dict[str, int] = {
     "tests/test_area_devices.py": 1,
     "tests/test_arming.py": 1,
-    "tests/test_coordinator_client.py": 1,
     "tests/test_entities.py": 1,
     "tests/test_init.py": 1,
 }
@@ -1221,7 +1220,6 @@ PRIVATE_REACH_CEILING: dict[str, int] = {
     "tests/test_area_devices.py": 1,
     "tests/test_arming.py": 1,
     "tests/test_config_flow.py": 1,
-    "tests/test_coordinator_client.py": 1,
     "tests/test_coordinator_d3.py": 4,
     "tests/test_entities.py": 1,
     "tests/test_init.py": 1,

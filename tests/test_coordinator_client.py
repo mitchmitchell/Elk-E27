@@ -14,6 +14,7 @@ from elke27_lib import ArmMode, Elke27Event, EventType, PanelInfo
 from elke27_lib.client import Result
 from elke27_lib.errors import (
     Elke27AuthError,
+    Elke27ConnectionError,
     Elke27PinRequiredError,
     Elke27ProtocolError,
 )
@@ -23,11 +24,22 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.elke27 import coordinator as hub_module
 from custom_components.elke27.const import CONF_PANEL, DOMAIN
-from custom_components.elke27.coordinator import _connection_state
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from tests.conftest import HOST, INTEGRATION_ID, PANEL_MAC, setup_entry
+from tests.conftest import (
+    HOST,
+    INTEGRATION_ID,
+    PANEL_MAC,
+    connection_link_event,
+    disconnect_link,
+    link_event,
+    script_connect,
+    settle,
+    setup_entry,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
     from custom_components.elke27.coordinator import Elke27DataUpdateCoordinator
     from homeassistant.core import HomeAssistant
     from tests.conftest import ClientHarness
@@ -43,6 +55,20 @@ async def hub(
     await setup_entry(hass, mock_config_entry)
     mock_client.client.reset_mock()
     return mock_config_entry.runtime_data.coordinator
+
+
+@pytest.fixture
+async def lost_link_hub(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+) -> AsyncIterator[Elke27DataUpdateCoordinator]:
+    """Return the coordinator after the link dropped and the reconnect is waiting."""
+    await setup_entry(hass, mock_config_entry)
+    coordinator = mock_config_entry.runtime_data.coordinator
+    script_connect(mock_client, [Elke27ConnectionError("Link down.")])
+    await disconnect_link(mock_client)
+    assert coordinator.client is None
+    yield coordinator
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 
 
 async def _hub_named(
@@ -134,20 +160,26 @@ class TestHubPanelName:
         )
         entry, coordinator = await _hub_named(hass, mock_config_entry, "Configured")
         assert coordinator.panel_name == "Configured"
-        assert await hass.config_entries.async_unload(entry.entry_id)
+        script_connect(mock_client, [Elke27ConnectionError("Link down.")])
+        await disconnect_link(mock_client)
+        assert coordinator.client is None
         assert coordinator.panel_name == "Configured"
+        assert await hass.config_entries.async_unload(entry.entry_id)
 
     async def test_get_snapshot_uses_public_api(
         self,
         hass: HomeAssistant,
-        hub: Elke27DataUpdateCoordinator,
         mock_config_entry: MockConfigEntry,
         mock_client: ClientHarness,
     ) -> None:
-        """get_snapshot calls the public client method."""
-        assert hub.get_snapshot() is mock_client.snapshot
+        """get_snapshot calls the public client method; a lost link leaves none."""
+        await setup_entry(hass, mock_config_entry)
+        coordinator = mock_config_entry.runtime_data.coordinator
+        assert coordinator.get_snapshot() is mock_client.snapshot
+        script_connect(mock_client, [Elke27ConnectionError("Link down.")])
+        await disconnect_link(mock_client)
+        assert coordinator.get_snapshot() is None
         assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
-        assert hub.get_snapshot() is None
 
 
 class TestHubZoneBypass:
@@ -173,8 +205,9 @@ class TestHubZoneBypass:
         """Missing or non-numeric PINs never reach the panel."""
         with pytest.raises(Elke27PinRequiredError):
             await hub.async_set_zone_bypass(5, bypassed=True, pin=None)
-        with pytest.raises(HomeAssistantError):
+        with pytest.raises(HomeAssistantError) as err:
             await hub.async_set_zone_bypass(5, bypassed=True, pin="12a4")
+        assert err.value.translation_key == "code_not_numeric"
         mock_client.client.async_set_zone_bypass.assert_not_called()
 
     async def test_bypass_library_error_becomes_ha_error(
@@ -184,8 +217,9 @@ class TestHubZoneBypass:
         mock_client.client.async_set_zone_bypass.side_effect = Elke27AuthError(
             "Not allowed."
         )
-        with pytest.raises(HomeAssistantError):
+        with pytest.raises(HomeAssistantError) as err:
             await hub.async_set_zone_bypass(5, bypassed=True, pin="1234")
+        assert err.value.translation_key == "panel_error"
 
     async def test_bypass_rejected_code_is_validation_error(
         self,
@@ -261,14 +295,10 @@ class TestHubZoneBypass:
             await hub.async_set_zone_bypass(5, bypassed=True, pin="1234")
 
     async def test_bypass_without_client_returns_false(
-        self,
-        hass: HomeAssistant,
-        hub: Elke27DataUpdateCoordinator,
-        mock_config_entry: MockConfigEntry,
+        self, lost_link_hub: Elke27DataUpdateCoordinator
     ) -> None:
-        """Without a client the bypass is reported as not done."""
-        assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
-        assert not await hub.async_set_zone_bypass(5, bypassed=True, pin="1")
+        """With the link lost the bypass is reported as not done."""
+        assert not await lost_link_hub.async_set_zone_bypass(5, bypassed=True, pin="1")
 
 
 class TestHubCommand:
@@ -552,29 +582,51 @@ class TestHubCommand:
             await hub.async_set_lock(1, locked=True)
 
     async def test_commands_without_client_return_false(
+        self, lost_link_hub: Elke27DataUpdateCoordinator
+    ) -> None:
+        """With the link lost nothing is sent."""
+        assert not await lost_link_hub.async_set_output(1, state=True)
+        assert not await lost_link_hub.async_set_light(1, state=True)
+        assert not await lost_link_hub.async_set_lock(1, locked=True)
+        assert not await lost_link_hub.async_set_tstat_status(1, mode="OFF")
+
+
+class TestConnectionEvents:
+    """Test which client connection events start the reconnect."""
+
+    @pytest.mark.parametrize(
+        ("event", "reconnects"),
+        [
+            (link_event(connected=False), True),
+            (connection_link_event(connected=False), True),
+            (link_event(connected=True), False),
+            (connection_link_event(connected=True), False),
+            (_event(EventType.CONNECTION, {"connected": "no"}), False),
+            (_event(EventType.AREA, {}), False),
+        ],
+        ids=[
+            "disconnected",
+            "connection_false",
+            "ready",
+            "connection_true",
+            "connection_not_a_bool",
+            "other_event",
+        ],
+    )
+    async def test_connection_events(
         self,
         hass: HomeAssistant,
-        hub: Elke27DataUpdateCoordinator,
         mock_config_entry: MockConfigEntry,
+        mock_client: ClientHarness,
+        event: Elke27Event,
+        *,
+        reconnects: bool,
     ) -> None:
-        """Without a client nothing is sent."""
+        """Only a disconnect drops the client and starts the reconnect loop."""
+        await setup_entry(hass, mock_config_entry)
+        coordinator = mock_config_entry.runtime_data.coordinator
+        script_connect(mock_client, [Elke27ConnectionError("Link down.")])
+        mock_client.emit_link(event)
+        await settle()
+        assert (coordinator.client is None) is reconnects
         assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
-        assert not await hub.async_set_output(1, state=True)
-        assert not await hub.async_set_light(1, state=True)
-        assert not await hub.async_set_lock(1, locked=True)
-        assert not await hub.async_set_tstat_status(1, mode="OFF")
-
-
-class TestConnectionState:
-    """Test mapping of client connection events."""
-
-    def test_connection_state(self) -> None:
-        """READY/DISCONNECTED/CONNECTION events map to True/False."""
-        assert _connection_state(_event(EventType.READY, {"connected": True}))
-        assert _connection_state(_event(EventType.DISCONNECTED, {})) is False
-        assert (
-            _connection_state(_event(EventType.CONNECTION, {"connected": False}))
-            is False
-        )
-        assert _connection_state(_event(EventType.CONNECTION, {"connected": True}))
-        assert _connection_state(_event(EventType.AREA, {})) is None
