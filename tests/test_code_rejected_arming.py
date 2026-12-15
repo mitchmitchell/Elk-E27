@@ -323,7 +323,7 @@ async def test_arm_automatic_rejected_code_fires_event_and_issues_only_leftovers
     for issue in issues:
         assert CODE not in str(issue.translation_placeholders)
         assert CODE not in (issue.translation_key or "")
-    if issues:
+    if issue_count:
         for still_id in still:
             mock_client.emit(_zone_report(still_id))
         await hass.async_block_till_done()
