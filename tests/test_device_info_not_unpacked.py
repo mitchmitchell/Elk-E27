@@ -114,22 +114,23 @@ async def test_setup_raises_no_device_info_frame_warning(
     assert offenders == []
 
 
-@pytest.mark.parametrize("source", ["snapshot", "entry"])
+@pytest.mark.parametrize(
+    ("entry_mac", "snapshot_mac"),
+    [(None, RAW_MAC), (RAW_MAC, None)],
+    ids=["snapshot", "entry"],
+)
 async def test_a_raw_panel_mac_registers_in_formatted_form(
     hass: HomeAssistant,
     mock_client: ClientHarness,
     mock_config_entry: MockConfigEntry,
-    source: str,
+    entry_mac: str | None,
+    snapshot_mac: str | None,
 ) -> None:
     """A raw panel MAC, from the snapshot or the entry, registers formatted."""
-    data = dict(mock_config_entry.data)
-    panel_mac: str | None = RAW_MAC
-    if source == "entry":
-        data[CONF_PANEL_MAC] = RAW_MAC
-        panel_mac = None
+    data = {**mock_config_entry.data, CONF_PANEL_MAC: entry_mac}
     snapshot = mock_client.snapshot
     mock_client.snapshot = dataclasses.replace(
-        snapshot, panel=dataclasses.replace(snapshot.panel, mac=panel_mac)
+        snapshot, panel=dataclasses.replace(snapshot.panel, mac=snapshot_mac)
     )
     entry = MockConfigEntry(
         domain=DOMAIN,
