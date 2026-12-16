@@ -597,23 +597,13 @@ class TestConnectionEvents:
     """Test which client connection events drop the link and which restore it."""
 
     @pytest.mark.parametrize(
-        ("dropped_by", "then", "state"),
+        ("dropped_by", "state"),
         [
-            (link_event(connected=False), None, STATE_UNAVAILABLE),
-            (connection_link_event(connected=False), None, STATE_UNAVAILABLE),
-            (_event(EventType.CONNECTION, {"connected": "no"}), None, "disarmed"),
-            (
-                link_event(connected=False),
-                _event(EventType.AREA, {}),
-                STATE_UNAVAILABLE,
-            ),
+            (link_event(connected=False), STATE_UNAVAILABLE),
+            (connection_link_event(connected=False), STATE_UNAVAILABLE),
+            (_event(EventType.CONNECTION, {"connected": "no"}), "disarmed"),
         ],
-        ids=[
-            "disconnected",
-            "connection_false",
-            "connection_not_a_bool",
-            "other_event",
-        ],
+        ids=["disconnected", "connection_false", "connection_not_a_bool"],
     )
     async def test_connection_events(
         self,
@@ -621,7 +611,6 @@ class TestConnectionEvents:
         mock_config_entry: MockConfigEntry,
         mock_client: ClientHarness,
         dropped_by: Elke27Event,
-        then: Elke27Event | None,
         state: str,
     ) -> None:
         """A disconnect makes the panel unavailable and the reconnect keeps it so."""
@@ -630,10 +619,25 @@ class TestConnectionEvents:
         mock_client.client.is_ready = False
         mock_client.emit_link(dropped_by)
         await settle()
-        if then is not None:
-            mock_client.emit_link(then)
-            await settle()
         assert hass.states.get(ALARM).state == state
+        assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+    async def test_unrelated_event_does_not_restore_the_panel(
+        self,
+        hass: HomeAssistant,
+        mock_config_entry: MockConfigEntry,
+        mock_client: ClientHarness,
+    ) -> None:
+        """An event that is not a connection event leaves the panel unavailable."""
+        await setup_entry(hass, mock_config_entry)
+        with patch("custom_components.elke27.reconnect.ReconnectSupervisor.start"):
+            mock_client.client.is_ready = False
+            mock_client.emit_link(link_event(connected=False))
+            await settle()
+            mock_client.client.is_ready = True
+            mock_client.emit_link(_event(EventType.AREA, {}))
+            await settle()
+        assert hass.states.get(ALARM).state == STATE_UNAVAILABLE
         assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 
     @pytest.mark.parametrize(
