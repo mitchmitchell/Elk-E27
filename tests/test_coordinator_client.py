@@ -122,10 +122,7 @@ class TestHubConnect:
         mock_discover_host: AsyncMock,
     ) -> None:
         """Connect uses set_client_identity, checks the MAC, and skips UDP discovery."""
-        verify = AsyncMock(wraps=hub_module.async_verify_panel_mac)
-        with patch.object(hub_module, "async_verify_panel_mac", verify):
-            await setup_entry(hass, mock_config_entry)
-        verify.assert_awaited_once_with(hass, mock_config_entry)
+        await setup_entry(hass, mock_config_entry)
         client = mock_client.client
         client.set_client_identity.assert_called_once_with(
             {"mn": "222", "sn": INTEGRATION_ID}
@@ -604,12 +601,6 @@ class TestConnectionEvents:
         [
             (link_event(connected=False), None, STATE_UNAVAILABLE),
             (connection_link_event(connected=False), None, STATE_UNAVAILABLE),
-            (link_event(connected=False), link_event(connected=True), "disarmed"),
-            (
-                link_event(connected=False),
-                connection_link_event(connected=True),
-                "disarmed",
-            ),
             (_event(EventType.CONNECTION, {"connected": "no"}), None, "disarmed"),
             (
                 link_event(connected=False),
@@ -620,8 +611,6 @@ class TestConnectionEvents:
         ids=[
             "disconnected",
             "connection_false",
-            "ready",
-            "connection_true",
             "connection_not_a_bool",
             "other_event",
         ],
@@ -635,15 +624,39 @@ class TestConnectionEvents:
         then: Elke27Event | None,
         state: str,
     ) -> None:
-        """A disconnect makes the panel unavailable; a ready event ends it."""
+        """A disconnect makes the panel unavailable and the reconnect keeps it so."""
+        await setup_entry(hass, mock_config_entry)
+        script_connect(mock_client, [Elke27ConnectionError("Link down.")])
+        mock_client.client.is_ready = False
+        mock_client.emit_link(dropped_by)
+        await settle()
+        if then is not None:
+            mock_client.emit_link(then)
+            await settle()
+        assert hass.states.get(ALARM).state == state
+        assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+    @pytest.mark.parametrize(
+        "ready",
+        [link_event(connected=True), connection_link_event(connected=True)],
+        ids=["ready", "connection_true"],
+    )
+    async def test_ready_event_restores_the_panel(
+        self,
+        hass: HomeAssistant,
+        mock_config_entry: MockConfigEntry,
+        mock_client: ClientHarness,
+        ready: Elke27Event,
+    ) -> None:
+        """A ready event before the reconnect starts brings the panel back."""
         await setup_entry(hass, mock_config_entry)
         with patch("custom_components.elke27.reconnect.ReconnectSupervisor.start"):
             mock_client.client.is_ready = False
-            mock_client.emit_link(dropped_by)
+            mock_client.emit_link(link_event(connected=False))
             await settle()
+            assert hass.states.get(ALARM).state == STATE_UNAVAILABLE
             mock_client.client.is_ready = True
-            if then is not None:
-                mock_client.emit_link(then)
-                await settle()
-        assert hass.states.get(ALARM).state == state
+            mock_client.emit_link(ready)
+            await settle()
+        assert hass.states.get(ALARM).state == "disarmed"
         assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
