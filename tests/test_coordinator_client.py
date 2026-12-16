@@ -8,7 +8,7 @@ import dataclasses
 from datetime import UTC, datetime
 import logging
 from typing import TYPE_CHECKING, Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from elke27_lib import ArmMode, Elke27Event, EventType, PanelInfo
 from elke27_lib.client import Result
@@ -24,6 +24,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.elke27 import coordinator as hub_module
 from custom_components.elke27.const import CONF_PANEL, DOMAIN
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from tests.conftest import (
     HOST,
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from tests.conftest import ClientHarness
 
+ALARM = "alarm_control_panel.house"
 HUB_LOGGER = "custom_components.elke27.coordinator"
 
 
@@ -117,10 +119,13 @@ class TestHubConnect:
         hass: HomeAssistant,
         mock_config_entry: MockConfigEntry,
         mock_client: ClientHarness,
-        mock_discover_host: Any,
+        mock_discover_host: AsyncMock,
     ) -> None:
-        """Connect uses set_client_identity and never runs UDP discovery."""
-        await setup_entry(hass, mock_config_entry)
+        """Connect uses set_client_identity, checks the MAC, and skips UDP discovery."""
+        verify = AsyncMock(wraps=hub_module.async_verify_panel_mac)
+        with patch.object(hub_module, "async_verify_panel_mac", verify):
+            await setup_entry(hass, mock_config_entry)
+        verify.assert_awaited_once_with(hass, mock_config_entry)
         client = mock_client.client
         client.set_client_identity.assert_called_once_with(
             {"mn": "222", "sn": INTEGRATION_ID}
@@ -592,17 +597,25 @@ class TestHubCommand:
 
 
 class TestConnectionEvents:
-    """Test which client connection events start the reconnect."""
+    """Test which client connection events drop the link and which restore it."""
 
     @pytest.mark.parametrize(
-        ("event", "reconnects"),
+        ("dropped_by", "then", "state"),
         [
-            (link_event(connected=False), True),
-            (connection_link_event(connected=False), True),
-            (link_event(connected=True), False),
-            (connection_link_event(connected=True), False),
-            (_event(EventType.CONNECTION, {"connected": "no"}), False),
-            (_event(EventType.AREA, {}), False),
+            (link_event(connected=False), None, STATE_UNAVAILABLE),
+            (connection_link_event(connected=False), None, STATE_UNAVAILABLE),
+            (link_event(connected=False), link_event(connected=True), "disarmed"),
+            (
+                link_event(connected=False),
+                connection_link_event(connected=True),
+                "disarmed",
+            ),
+            (_event(EventType.CONNECTION, {"connected": "no"}), None, "disarmed"),
+            (
+                link_event(connected=False),
+                _event(EventType.AREA, {}),
+                STATE_UNAVAILABLE,
+            ),
         ],
         ids=[
             "disconnected",
@@ -618,15 +631,19 @@ class TestConnectionEvents:
         hass: HomeAssistant,
         mock_config_entry: MockConfigEntry,
         mock_client: ClientHarness,
-        event: Elke27Event,
-        *,
-        reconnects: bool,
+        dropped_by: Elke27Event,
+        then: Elke27Event | None,
+        state: str,
     ) -> None:
-        """Only a disconnect drops the client and starts the reconnect loop."""
+        """A disconnect makes the panel unavailable; a ready event ends it."""
         await setup_entry(hass, mock_config_entry)
-        coordinator = mock_config_entry.runtime_data.coordinator
-        script_connect(mock_client, [Elke27ConnectionError("Link down.")])
-        mock_client.emit_link(event)
-        await settle()
-        assert (coordinator.client is None) is reconnects
+        with patch("custom_components.elke27.reconnect.ReconnectSupervisor.start"):
+            mock_client.client.is_ready = False
+            mock_client.emit_link(dropped_by)
+            await settle()
+            mock_client.client.is_ready = True
+            if then is not None:
+                mock_client.emit_link(then)
+                await settle()
+        assert hass.states.get(ALARM).state == state
         assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
