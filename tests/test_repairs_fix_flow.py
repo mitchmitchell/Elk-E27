@@ -1,4 +1,4 @@
-# ruff: noqa: S101
+# ruff: noqa: S101 -- asserts are the contract under test
 """async_create_fix_flow picks the flow from the issue's stored data."""
 
 from __future__ import annotations

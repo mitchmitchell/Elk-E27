@@ -1,4 +1,4 @@
-# ruff: noqa: S101
+# ruff: noqa: S101 -- asserts are the contract under test
 """No elke27 private attribute is referenced from the integration (D4/D5)."""
 
 from __future__ import annotations

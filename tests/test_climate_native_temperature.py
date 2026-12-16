@@ -1,16 +1,19 @@
 # ruff: noqa: S101 -- assert statements in pytest tests
-# ruff: noqa: TC001 -- Home Assistant typing imports at runtime
-# ruff: noqa: TC002 -- pytest HA plugin imports at runtime
 """Climate thermostat temperature reporting through Home Assistant state."""
 
 from __future__ import annotations
 
-from elke27_lib import ThermostatState
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from typing import TYPE_CHECKING
 
-from homeassistant.core import HomeAssistant
+from elke27_lib import ThermostatState
+
 from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
 from tests.conftest import ClientHarness, entity_ids, snapshot_with
+
+if TYPE_CHECKING:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from homeassistant.core import HomeAssistant
 
 _PANEL_CURRENT_F = 70
 _PANEL_HEAT_SETPOINT_F = 68

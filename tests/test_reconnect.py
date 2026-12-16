@@ -1,10 +1,10 @@
-# ruff: noqa: S101, TC001, ARG001, PLR2004, PT018, TC003
+# ruff: noqa: S101 -- asserts are the contract under test
 """Direct tests for ReconnectSupervisor (ADR-0125 D2)."""
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from elke27_lib.errors import (
@@ -16,19 +16,29 @@ import pytest
 
 from custom_components.elke27.const import DOMAIN, ISSUE_RECONNECT_FAILED
 from custom_components.elke27.reconnect import ReconnectSupervisor
-from homeassistant.core import HomeAssistant
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from homeassistant.core import HomeAssistant
 
 MODULE = "custom_components.elke27.reconnect"
 ISSUE_ID = f"{ISSUE_RECONNECT_FAILED}_entry1"
+TRANSPORT_FAILURE_STREAK = 10
+AUTH_REFUSAL_RUNS = 2
 
 
 class _Harness:
-    """A supervisor with a fake connect and a fake client that must stay idle."""
+    """
+    A supervisor with a fake connect and a fake client that must stay idle.
+
+    Any call on the fake client would be a command replay.
+    """
 
     def __init__(self, hass: HomeAssistant, errors: list[BaseException | None]) -> None:
         self.errors = list(errors)
         self.stopping = False
-        self.client = MagicMock()  # any command call on this would be a replay
+        self.client = MagicMock()
         self.connect = AsyncMock(side_effect=self._connect)
         self.on_reconnected = MagicMock()
         self.entry = MagicMock()
@@ -47,9 +57,9 @@ class _Harness:
         )
 
     async def _connect(self) -> None:
+        """Raise the next scripted error; the last one also stops the loop."""
         err = self.errors.pop(0) if self.errors else None
         if not self.errors and err is not None:
-            # Stop after the last scripted failure so the loop ends.
             self.stopping = True
         if err is not None:
             raise err
@@ -93,7 +103,8 @@ async def test_start_twice_creates_one_task(hass: HomeAssistant) -> None:
     assert h.entry.async_create_background_task.call_count == 1
     gate.set()
     await hass.async_block_till_done()
-    assert first is not None and first.done()
+    assert first is not None
+    assert first.done()
 
 
 async def test_start_while_stopping_does_nothing(hass: HomeAssistant) -> None:
@@ -108,13 +119,13 @@ async def test_start_while_stopping_does_nothing(hass: HomeAssistant) -> None:
 async def test_backoff_bounds_and_cap(hass: HomeAssistant, ir_mock: MagicMock) -> None:
     """Base delay is min(60, 2**n), jitter scales it, the cap is 60 * 1.2 (#79)."""
     h = _Harness(hass, [])
-    # Ten transport failures, then success.
-    h.connect.side_effect = [Elke27ConnectionError("down")] * 10 + [None]
+    failures = [Elke27ConnectionError("down")] * TRANSPORT_FAILURE_STREAK
+    h.connect.side_effect = [*failures, None]
     with patch(f"{MODULE}.random.uniform", return_value=1.2) as uniform:
         await _run(h)
     uniform.assert_called_with(0.8, 1.2)
     delays = [c.args[0] for c in ir_mock.sleep.await_args_list]
-    expected = [min(60, 2**n) * 1.2 for n in range(1, 11)]
+    expected = [min(60, 2**n) * 1.2 for n in range(1, TRANSPORT_FAILURE_STREAK + 1)]
     assert delays == pytest.approx(expected)
     assert max(delays) == pytest.approx(60 * 1.2)
     assert h.supervisor.attempts == 0
@@ -167,10 +178,10 @@ async def test_transport_failures_never_raise_issue(
     hass: HomeAssistant, ir_mock: MagicMock
 ) -> None:
     """Ten transport failures in a row raise no Repairs issue."""
-    h = _Harness(hass, [Elke27ConnectionError("down")] * 10)
+    h = _Harness(hass, [Elke27ConnectionError("down")] * TRANSPORT_FAILURE_STREAK)
     await _run(h)
     ir_mock.create.assert_not_called()
-    assert h.supervisor.attempts == 10
+    assert h.supervisor.attempts == TRANSPORT_FAILURE_STREAK
 
 
 async def test_transport_failure_does_not_reset_streak(
@@ -197,14 +208,14 @@ async def test_auth_deletes_issue_before_reauth_once(
     h = _Harness(hass, [])
     h.entry.async_start_reauth = ir_mock.reauth
     h.connect.side_effect = Elke27AuthError("bad")
-    await _run(h)
-    await _run(h)
+    for _ in range(AUTH_REFUSAL_RUNS):
+        await _run(h)
     ordered = [c for c in ir_mock.mock_calls if c[0] in ("delete", "reauth")]
     assert ordered[:2] == [call.delete(hass, DOMAIN, ISSUE_ID), call.reauth(hass)]
     assert ir_mock.reauth.call_count == 1
     assert h.supervisor.reauth_requested
     assert h.supervisor.attempts == 0
-    assert h.connect.await_count == 2
+    assert h.connect.await_count == AUTH_REFUSAL_RUNS
 
 
 async def test_success_clears_issue_and_notifies_once(
@@ -249,20 +260,21 @@ async def test_async_stop_leaves_no_pending_task(hass: HomeAssistant) -> None:
         for _ in range(5):
             await asyncio.sleep(0)
         await h.supervisor.async_stop()
-    assert task is not None and task.done()
+    assert task is not None
+    assert task.done()
     assert h.supervisor.task is None
 
 
-async def test_connect_is_the_only_side_effect(
-    hass: HomeAssistant, ir_mock: MagicMock
-) -> None:
+@pytest.mark.usefixtures("ir_mock")
+async def test_connect_is_the_only_side_effect(hass: HomeAssistant) -> None:
     """The supervisor never sends commands: it only calls connect (invariant 1)."""
     h = _Harness(hass, [])
-    h.connect.side_effect = [
+    outcomes = [
         Elke27ConnectionError("down"),
         Elke27ProtocolError("p"),
         None,
     ]
+    h.connect.side_effect = outcomes
     await _run(h)
-    assert h.connect.await_count == 3
+    assert h.connect.await_count == len(outcomes)
     assert h.client.mock_calls == []
