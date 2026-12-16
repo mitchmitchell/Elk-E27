@@ -1,4 +1,4 @@
-# ruff: noqa: S101 -- assert statements in pytest tests
+# ruff: noqa: S101 -- asserts are the contract under test
 """Climate thermostat temperature reporting through Home Assistant state."""
 
 from __future__ import annotations

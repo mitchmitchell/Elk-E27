@@ -98,7 +98,7 @@ async def test_diagnostics_elke27_version_no_blocking_io(
 
 
 @pytest.mark.real_discover_host
-@pytest.mark.usefixtures("hass", "socket_enabled", "production_loop_guards")
+@pytest.mark.usefixtures("socket_enabled", "production_loop_guards")
 async def test_discover_panel_mac_no_blocking_io(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
