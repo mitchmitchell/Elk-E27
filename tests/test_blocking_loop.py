@@ -1,4 +1,4 @@
-# ruff: noqa: S101, ARG001 -- asserts are the contract under test; fixtures are injected for their side effects
+# ruff: noqa: S101 -- asserts are the contract under test
 """Regression tests for Home Assistant event-loop blocking detection."""
 
 from __future__ import annotations
@@ -81,10 +81,10 @@ async def production_loop_guards(hass: HomeAssistant) -> AsyncGenerator[None]:
         setattr(obj, name, previous)
 
 
+@pytest.mark.usefixtures("production_loop_guards")
 async def test_diagnostics_elke27_version_no_blocking_io(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
-    production_loop_guards: None,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Diagnostics must resolve elke27_version off the event loop."""
@@ -98,10 +98,8 @@ async def test_diagnostics_elke27_version_no_blocking_io(
 
 
 @pytest.mark.real_discover_host
+@pytest.mark.usefixtures("socket_enabled", "production_loop_guards")
 async def test_discover_panel_mac_no_blocking_io(
-    hass: HomeAssistant,
-    socket_enabled: None,
-    production_loop_guards: None,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Unicast discovery must not import or block on the Home Assistant loop."""

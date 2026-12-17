@@ -1,4 +1,4 @@
-# ruff: noqa: S101
+# ruff: noqa: S101 -- asserts are the contract under test
 """Service tests that load the config entry and call the public service."""
 
 from __future__ import annotations
