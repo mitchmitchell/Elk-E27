@@ -6,4 +6,4 @@ elke27==0.7.0
 mypy>=2.4.1
 diff-cover==11.0.4
 markdown-it-py==4.3.0
-linkify-it-py==2.2.0
+linkify-it-py==2.2.1
