@@ -747,3 +747,93 @@ def test_allowlist_entry_whose_file_is_gone_must_be_dropped(notes: Path) -> None
             "allowlist; the file is gone"
         )
     ]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        pytest.param(
+            "https://github.com/MITCHMITCHELL/ELK-E27/blob/main/README.md",
+            id="mitchmitchell-elk-e27-upper",
+        ),
+        pytest.param(
+            "https://github.com/MitchMitchell/Elk-E27.git/blob/main/README.md",
+            id="mitchmitchell-elk-e27-mixed-git",
+        ),
+        pytest.param(
+            "https://github.com/MITCHMITCHELL/ELK-E27.GIT/blob/main/README.md",
+            id="mitchmitchell-elk-e27-upper-git",
+        ),
+        pytest.param(
+            "https://github.com/mitchmitchell/HACS-Elk-E27/blob/main/README.md",
+            id="mitchmitchell-hacs-mixed",
+        ),
+        pytest.param(
+            "https://github.com/MITCHMITCHELL/HACS-ELK-E27/blob/main/README.md",
+            id="mitchmitchell-hacs-upper",
+        ),
+        pytest.param(
+            "https://github.com/MitchMitchell/HACS-Elk-E27.git/blob/main/README.md",
+            id="mitchmitchell-hacs-mixed-git",
+        ),
+        pytest.param(
+            "https://github.com/ElkProducts/Elk-E27/blob/main/README.md",
+            id="elkproducts-elk-e27-mixed",
+        ),
+        pytest.param(
+            "https://github.com/ELKPRODUCTS/ELK-E27/blob/main/README.md",
+            id="elkproducts-elk-e27-upper",
+        ),
+        pytest.param(
+            "https://github.com/ElkProducts/Elk-E27.git/blob/main/README.md",
+            id="elkproducts-elk-e27-mixed-git",
+        ),
+        pytest.param(
+            "https://raw.githubusercontent.com/ElkProducts/Elk-E27.git/main/README.md",
+            id="elkproducts-raw-git",
+        ),
+    ],
+)
+def test_repo_aliases_and_git_suffix_must_be_pinned(notes: Path, url: str) -> None:
+    """Official mirror, former name, mixed/upper case and .git URLs require a tag."""
+    _write(notes, "v0.5.1.md", f"See [doc]({url}).\n")
+    assert tool.repo_file_target(url) == "main"
+    assert tool.check_tree(notes, allowlist=frozenset()) == [
+        f"docs/release-notes/v0.5.1.md:1: '{url}' is not pinned to v0.5.1"
+    ]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/MITCHMITCHELL/ELK-E27.git/blob/v0.5.1/README.md",
+        "https://github.com/MitchMitchell/HACS-Elk-E27.git/blob/v0.5.1/README.md",
+        "https://github.com/ElkProducts/Elk-E27.git/blob/v0.5.1/README.md",
+        "https://raw.githubusercontent.com/ElkProducts/Elk-E27/v0.5.1/README.md",
+    ],
+)
+def test_repo_aliases_pinned_to_matching_tag_pass(notes: Path, url: str) -> None:
+    """Mirror, former name and .git URLs pass when pinned to the file's tag."""
+    _write(notes, "v0.5.1.md", f"See [doc]({url}).\n")
+    assert tool.repo_file_target(url) == "v0.5.1"
+    assert tool.check_tree(notes, allowlist=frozenset()) == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/other/elk-e27/blob/main/README.md",
+        "https://github.com/other/hacs-elk-e27/blob/main/README.md",
+        "https://raw.githubusercontent.com/other/elk-e27/main/README.md",
+        "https://github.com/mitchmitchell/other-repo/blob/main/README.md",
+        "https://github.com/elkproducts/other-repo/blob/main/README.md",
+        "https://github.com/elkproducts/hacs-elk-e27/blob/main/README.md",
+    ],
+)
+def test_unrelated_owner_or_repo_is_not_treated_as_this_repo(
+    notes: Path, url: str
+) -> None:
+    """An unrelated owner/repo pair is not checked for tag pinning."""
+    _write(notes, "v0.5.1.md", f"See [doc]({url}).\n")
+    assert tool.repo_file_target(url) is None
+    assert tool.check_tree(notes, allowlist=frozenset()) == []
