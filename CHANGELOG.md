@@ -5,6 +5,18 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
+### Upgrade
+- **Update in the Marketplace or HACS and restart Home Assistant.** No re-link, no delete
+  and re-add. Entity IDs, registry IDs, areas, automations, dashboards and history are
+  kept, except for garage door covers (see Removed). Minimum Home Assistant is unchanged
+  (2026.10.0).
+- Uses `elke27` 0.7.0 (was 0.6.0), which the Marketplace or HACS installs with the update.
+- **Garage doors:** the `cover` (garage door) platform is intentionally left out of this
+  release until opening and closing a real garage door has been verified on hardware. See
+  [Garage doors](README.md#garage-doors).
+
 ### Changed
 - Requires [`elke27` 0.7.0](https://github.com/mitchmitchell/elke27/releases/tag/v0.7.0)
   (was 0.6.0), which HACS installs with the update. A single late keepalive reply no longer

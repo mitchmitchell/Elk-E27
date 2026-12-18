@@ -245,6 +245,7 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
+| 0.6.0 | [0.7.0](https://pypi.org/project/elke27/0.7.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage door covers left out until verified on hardware) |
 | 0.5.3 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
 | 0.5.2 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 5 at `c167ae9` (install and restart only) | Docs-only release: installed on TEST hardware Dec 5 at `c167ae9` with elke27 0.6.0, entities and registry unchanged; no arm or disarm run; garage doors waived (not hardware-tested) |
 | 0.5.1 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 4 at `77a0125` (TEST Home Assistant 2026.10.2) | Arm Stay, Arm night (Stay Instant), `elke27.alarm_arm_automatic`, `elke27.zone_bypass`, reconnect and re-link passed on TEST hardware Dec 4 at `77a0125` with elke27 0.6.0; unknown arm outcome and partial bypass rollback simulator-only; garage doors waived (not hardware-tested) |
@@ -1063,6 +1064,16 @@ whole °F, so setpoints you set in °C are rounded.
 ---
 
 ## Upgrading
+
+### To 0.6.0
+
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and
+re-add. Entity IDs stay the same, except for garage door covers. This release uses `elke27`
+0.7.0, which is installed with the update. The `cover` (garage door) platform is left out
+until opening and closing a real garage door has been verified on hardware. If you upgrade
+from 0.2.1 through 0.5.3, existing garage door cover entities are no longer provided and
+show as unavailable; remove them if you no longer want them, and check any automations or
+dashboards that used them. See [Garage doors](#garage-doors).
 
 ### To 0.5.3
 
