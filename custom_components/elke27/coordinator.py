@@ -110,8 +110,8 @@ STALE_CHECK_INTERVAL = timedelta(seconds=10)
 _monotonic = time.monotonic
 
 # Domains whose config is read during setup.
-# Barriers, like lights and locks, keep their device list outside the CSM,
-# so without this snapshot.barriers stays empty.
+# Barriers, like lights and locks, keep their device list outside the CSM.
+# Barrier priming is kept for diagnostics and to ease restoring the cover platform.
 PRIMED_DOMAINS = ("barrier", "light", "lock", "tstat")
 
 

@@ -768,7 +768,7 @@ These are by design or limits of the panel.
   - HVAC *action* (heating/cooling/off) is inferred from the selected mode. It does not
     show whether the equipment is actually running.
   - Only Auto and On fan modes are supported.
-- **Garage doors:** garage door covers are left out of this release until opening and closing a real door has been tested on hardware; see [Garage doors](#garage-doors).
+- **Garage doors:** garage door covers are left out of this release until opening and closing a real door has been verified on hardware; see [Garage doors](#garage-doors).
 - **Setup**
   - Manual setup always uses port 2101.
   - There is no options or reconfigure flow (see
@@ -834,7 +834,7 @@ armed as requested.
 
 Garage door covers are not included in this release. The `cover` (garage door) platform, added in 0.2.1, is intentionally left out until opening and closing a real garage door has been verified on hardware. No garage door cover entities are created, and Home Assistant can't open or close a garage door through this integration.
 
-If you upgraded from a release that included garage door covers (0.2.1 through 0.5.3), their entities are no longer provided and show as unavailable or missing. Remove them in Home Assistant if you no longer want them, and check any automations or dashboards that used them.
+If you upgraded from a release that included garage door covers (0.2.1 through 0.5.3), their entities are no longer provided and show as unavailable. Remove them in Home Assistant if you no longer want them, and check any automations or dashboards that used them.
 
 ---
 
@@ -1040,7 +1040,7 @@ single command or a refused request is not retried. See [Retries and errors](#re
 **Can I bypass a zone?** Yes, one or more, with [`elke27.zone_bypass`](#elke27zone_bypass).
 Disarming an armed area clears bypasses.
 
-**Can I control a garage door?** Not in this release. Garage door covers are left out until opening and closing a real door has been tested on hardware; see
+**Can I control a garage door?** Not in this release. Garage door covers are left out until opening and closing a real door has been verified on hardware; see
 [Garage doors](#garage-doors).
 
 **Does it support Celsius?** For display, yes: Home Assistant converts. The panel works in

@@ -47,7 +47,9 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 ### Removed
 - Garage door covers: the `cover` platform is left out of this release until opening and
   closing a real garage door has been verified on hardware. No garage door cover entities
-  are created. See [Garage doors](README.md#garage-doors).
+  are created. If you upgraded from 0.2.1 through 0.5.3, existing garage door cover
+  entities are no longer provided and show as unavailable; remove them if you no
+  longer want them. See [Garage doors](README.md#garage-doors).
 - Diagnostics field `last_update_success`; use `client_ready` and the new
   `link_down_since`. Update scripts that parse diagnostics
   ([#258](https://github.com/mitchmitchell/Elk-E27/issues/258)).
