@@ -43,8 +43,13 @@ if TYPE_CHECKING:
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 NOTES_DIR = Path("docs") / "release-notes"
-REPO_OWNER = "mitchmitchell"
-REPO_NAME = "elk-e27"
+REPO_NAMES = frozenset(
+    {
+        ("mitchmitchell", "elk-e27"),
+        ("mitchmitchell", "hacs-elk-e27"),
+        ("elkproducts", "elk-e27"),
+    }
+)
 GITHUB_HOSTS = frozenset({"github.com"})
 RAW_HOSTS = frozenset({"raw.githubusercontent.com", "raw.github.com"})
 GITHUB_FILE_KINDS = frozenset({"blob", "tree", "raw", "blame"})
@@ -258,10 +263,7 @@ def _canonical_host(hostname: str) -> str:
 
 def _is_this_repo(owner: str, repo: str) -> bool:
     """Return True when owner and repo name this repository, ignoring case."""
-    return (
-        owner.casefold() == REPO_OWNER
-        and repo.casefold().removesuffix(".git") == REPO_NAME
-    )
+    return (owner.casefold(), repo.casefold().removesuffix(".git")) in REPO_NAMES
 
 
 _GITHUB_FILE_PARTS = 4

@@ -1264,8 +1264,8 @@ again with the same linking credentials.
   on **host:port**, and devices and entities are keyed on the **config entry ID**. An IP change
   counts as a new panel: **re-link can't change the address** (it reuses stored host and port),
   so delete the entry and add it again at the new address.
-- The integration serial used for E27 linking identifies Home Assistant, not the panel, and is
-  never used as config or entity identity.
+- The integration's client ID used for E27 linking identifies Home Assistant, not the panel, and
+  is never used as config or entity identity.
 - **Entity unique IDs and entity IDs may change**; review dashboards, automations, and scripts
   after re-adding.
 - **Requires** [elke27 0.3.12](https://pypi.org/project/elke27/0.3.12/) ([release notes](https://github.com/mitchmitchell/elke27/releases/tag/v0.3.12)) (#54). Reconnect policy (#53): auth failures
