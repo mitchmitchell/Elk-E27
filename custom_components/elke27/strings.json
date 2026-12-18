@@ -87,11 +87,6 @@
         "name": "Thermostat"
       }
     },
-    "cover": {
-      "garage_door": {
-        "name": "Garage door {barrier_id}"
-      }
-    },
     "light": {
       "light": {
         "name": "Light"
@@ -138,15 +133,6 @@
     },
     "auth_failed": {
       "message": "The panel no longer accepts the stored link. Select Reconfigure and enter the access code and passphrase."
-    },
-    "barrier_not_connected": {
-      "message": "The panel isn't connected. The garage door command wasn't sent."
-    },
-    "barrier_outcome_unknown": {
-      "message": "The garage door command may or may not have reached the panel. Check the door before retrying."
-    },
-    "barrier_permission_denied": {
-      "message": "The panel refused the garage door command. The configured Elk user may lack automation authority."
     },
     "cannot_connect": {
       "message": "Unable to connect to the panel at {host}:{port}."

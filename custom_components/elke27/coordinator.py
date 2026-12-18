@@ -111,7 +111,7 @@ _monotonic = time.monotonic
 
 # Domains whose config is read during setup.
 # Barriers, like lights and locks, keep their device list outside the CSM,
-# so without this snapshot.barriers stays empty and no covers are created.
+# so without this snapshot.barriers stays empty.
 PRIMED_DOMAINS = ("barrier", "light", "lock", "tstat")
 
 
@@ -585,50 +585,6 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
             self._note_command_error(err)
             raise command_homeassistant_error(err) from err
         return True
-
-    async def async_set_barrier(self, barrier_id: int, *, open_: bool) -> None:
-        """
-        Open or close a garage door (barrier). Sent at most once, never retried.
-
-        An unknown outcome raises a HomeAssistantError telling the user to check
-        the door, then one status read resyncs the state. A panel refusal says
-        the configured user may lack automation authority.
-        """
-        client = self._client
-        if client is None:
-            raise homeassistant_error(translation_key="barrier_not_connected")
-        try:
-            await client.async_set_barrier(barrier_id, open=open_)
-        except AUTH_ERRORS as err:
-            self.start_reauth_once()
-            _log_command_failure("Barrier", barrier_id, "set", err)
-            raise command_homeassistant_error(err) from err
-        except COMMAND_ERRORS as err:
-            _log_command_failure("Barrier", barrier_id, "set", err)
-            self._note_command_error(err)
-            if _is_outcome_unknown(err):
-                await self.async_refresh_barrier(barrier_id)
-                raise homeassistant_error(
-                    translation_key="barrier_outcome_unknown"
-                ) from err
-            if _is_permission_error(err):
-                raise homeassistant_error(
-                    translation_key="barrier_permission_denied"
-                ) from err
-            raise command_homeassistant_error(err) from err
-        await self.async_refresh_barrier(barrier_id)
-
-    async def async_refresh_barrier(self, barrier_id: int) -> None:
-        """Read one barrier's status and push the snapshot; failures are logged."""
-        client = self._client
-        if client is None:
-            return
-        try:
-            await client.async_refresh_barrier(barrier_id)
-        except COMMAND_ERRORS as err:
-            _LOGGER.debug("Barrier %s status read failed: %s", barrier_id, err)
-            return
-        self._set_snapshot(client.get_snapshot())
 
     async def async_set_light(
         self, light_id: int, *, state: bool, level: int | None = None
@@ -1678,11 +1634,6 @@ def _is_outcome_unknown(err: BaseException) -> bool:
     return any(
         cls.__name__ == "Elke27CommandOutcomeUnknownError" for cls in type(err).__mro__
     )
-
-
-def _is_permission_error(err: BaseException) -> bool:
-    """Return True for a panel permission refusal."""
-    return any(cls.__name__ == "Elke27PermissionError" for cls in type(err).__mro__)
 
 
 def _log_command_failure(

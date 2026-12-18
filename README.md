@@ -768,7 +768,7 @@ These are by design or limits of the panel.
   - HVAC *action* (heating/cooling/off) is inferred from the selected mode. It does not
     show whether the equipment is actually running.
   - Only Auto and On fan modes are supported.
-- **Garage doors:** added in 0.2.1 but not yet tested on hardware; see [Garage doors](#garage-doors).
+- **Garage doors:** garage door covers are left out of this release until opening and closing a real door has been tested on hardware; see [Garage doors](#garage-doors).
 - **Setup**
   - Manual setup always uses port 2101.
   - There is no options or reconfigure flow (see
@@ -832,34 +832,11 @@ armed as requested.
 
 ## Garage doors
 
-Added in Elk E27 Alarm Engine Integration 0.2.1, but not yet tested on hardware: opening and closing a real door was not verified for this release. It requires elke27 0.3.15, which Home Assistant installs for you. This is an added feature: updating from 0.2.0 needs no delete and re-add, and your existing entities don't change.
+Garage door covers are not included in this release. The `cover` (garage door) platform, added in 0.2.1, is intentionally left out until opening and closing a real garage door has been verified on hardware. No garage door cover entities are created, and Home Assistant can't open or close a garage door through this integration.
 
-Each garage door set up on your panel appears in Home Assistant as a garage door cover on the panel device. It uses the name set on the panel, or "Garage door <number>" if the panel has none.
+If you upgraded from a release that included garage door covers (0.2.1 through 0.5.3), their entities are no longer provided and show as unavailable or missing. Remove them in Home Assistant if you no longer want them, and check any automations or dashboards that used them.
 
-**Supported**
-- Open the door.
-- Close the door.
-- See whether the door is open or closed.
-
-**Not supported**
-- Stop: you can't stop the door partway.
-- Position: you can't set or see how far open it is.
-- "Opening" and "Closing" states: the integration doesn't guess that a door is moving.
-- A door the panel reports as stopped, or in any other state than open or closed, shows as **unknown**.
-
-**Before you start**
-- The user code the integration signs in with must belong to a panel user with automation permission. Without it, the panel refuses open and close commands and Home Assistant shows: "The panel refused the garage door command; the configured Elk user may lack automation authority".
-
-**Things to know**
-- Closing from Home Assistant works the same as pressing your opener's remote. There is no extra warning and no setting to turn off remote closing, so check that the doorway is clear before you close it from an automation or while away.
-- Each command is sent once. If the integration can't tell whether the panel received it, you see "Garage door command may or may not have reached the panel; check the door before retrying", and the integration reads the door's status once; it never resends the command.
-- After each command the integration reads the door's status once.
-- If the panel is disconnected, the cover shows as unavailable and commands aren't queued ("Not connected to the panel; the garage door command was not sent.").
-
-**Not yet verified on hardware**
-- Opening and closing a real door.
-- Whether door changes show up right away or only after a refresh.
-- Hardware confirmation of the error messages and of status after open/close.
+---
 
 ## Troubleshooting
 
@@ -1063,7 +1040,7 @@ single command or a refused request is not retried. See [Retries and errors](#re
 **Can I bypass a zone?** Yes, one or more, with [`elke27.zone_bypass`](#elke27zone_bypass).
 Disarming an armed area clears bypasses.
 
-**Can I control a garage door?** Since 0.2.1 (open, close and open/closed state), not yet tested on hardware; see
+**Can I control a garage door?** Not in this release. Garage door covers are left out until opening and closing a real door has been tested on hardware; see
 [Garage doors](#garage-doors).
 
 **Does it support Celsius?** For display, yes: Home Assistant converts. The panel works in

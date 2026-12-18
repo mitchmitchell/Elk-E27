@@ -78,7 +78,6 @@ PLATFORMS: list[Platform] = [
     Platform.ALARM_CONTROL_PANEL,
     Platform.BINARY_SENSOR,
     Platform.CLIMATE,
-    Platform.COVER,
     Platform.LIGHT,
     Platform.LOCK,
     Platform.SENSOR,

@@ -302,19 +302,6 @@ DOCSTRING_CLAIMS: dict[str, tuple[str, ...] | str] = {
     "custom_components/elke27/repairs.py::BlockedUpgradeFlow.async_step_retry_manual": (
         "tests/test_legacy_migration.py::test_blocked_flow_with_only_unowned_lists_them_and_retries",
     ),
-    "custom_components/elke27/coordinator.py::Elke27DataUpdateCoordinator"
-    ".async_set_barrier": (
-        "tests/test_cover.py::test_command_sent_once_then_status_read",
-        "tests/test_cover.py::test_outcome_unknown_not_retried",
-    ),
-    "custom_components/elke27/cover.py::Elke27BarrierCover.async_open_cover": (
-        "tests/test_cover.py::test_command_sent_once_then_status_read",
-        "tests/test_cover.py::test_outcome_unknown_not_retried",
-    ),
-    "custom_components/elke27/cover.py::Elke27BarrierCover.async_close_cover": (
-        "tests/test_cover.py::test_command_sent_once_then_status_read",
-        "tests/test_cover.py::test_outcome_unknown_not_retried",
-    ),
     "custom_components/elke27/errors.py::is_reconnect_retryable": (
         "tests/test_reconnect.py::test_transport_failures_never_raise_issue",
         "tests/test_reconnect.py::test_non_transport_issue_on_third_failure",
