@@ -5,6 +5,13 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+### Changed
+- Requires [`elke27` 0.8.0](https://github.com/mitchmitchell/elke27/releases/tag/v0.8.0)
+  (was 0.7.0), which HACS installs with the update. The library's panel state refresh now
+  returns as soon as the panel has answered, instead of waiting up to 5 seconds when no
+  panel table changed, so setup and refreshes finish sooner. Part of
+  [#249](https://github.com/mitchmitchell/Elk-E27/issues/249).
+
 ## [0.6.0] - 2026-12-18
 
 ### Upgrade
