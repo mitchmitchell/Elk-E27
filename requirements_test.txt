@@ -2,7 +2,7 @@
 # and pytest; keep it matched to the homeassistant version in requirements.txt.
 -r requirements.txt
 pytest-homeassistant-custom-component==0.13.375
-elke27==0.7.0
+elke27==0.8.0
 mypy>=2.4.1
 diff-cover==12.0.0
 markdown-it-py==4.3.0
