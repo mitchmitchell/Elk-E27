@@ -25,6 +25,7 @@ from elke27_lib import (
 )
 from elke27_lib.client import Elke27Client, Result
 from elke27_lib.events import ConnectionStateChanged
+from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
@@ -183,6 +184,26 @@ class ClientHarness:
         """Send a connection event to the client.subscribe listeners."""
         for call in list(self.client.subscribe.call_args_list):
             call.args[0](event)
+
+
+@pytest.fixture
+def panel_simulator() -> Generator[SimulatedPanel]:
+    """
+    Yield a SimulatedPanel whose areas and zones mirror panel_snapshot().
+
+    Area 1 "House" and zone 1 "Front Door", so tests moved onto the simulator
+    keep their entity ids. Every client the hub creates is a real elke27 client
+    connected to this panel. mock_config_entry is unchanged.
+    """
+    panel = SimulatedPanel(
+        areas={1: SimulatedArea(name="House")},
+        zones={1: SimulatedZone(name="Front Door")},
+    )
+    with patch(
+        "custom_components.elke27.coordinator.Elke27Client",
+        side_effect=panel.make_client,
+    ):
+        yield panel
 
 
 @pytest.fixture
