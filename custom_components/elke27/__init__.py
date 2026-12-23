@@ -7,7 +7,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from homeassistant.const import Platform
-from homeassistant.core import callback
+from homeassistant.core import SupportsResponse, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryError
 from homeassistant.helpers import (
     config_validation as cv,
@@ -66,7 +66,7 @@ from .zone_notifications import (
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from homeassistant.core import HomeAssistant, ServiceCall
+    from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse
     from homeassistant.helpers.typing import ConfigType
 
 _LOGGER = logging.getLogger(__name__)
@@ -89,14 +89,17 @@ async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
     """Set up the Elke27 domain services."""
     if not hass.services.has_service(DOMAIN, SERVICE_ALARM_ARM_AUTOMATIC):
 
-        async def _handle_alarm_arm_automatic(call: ServiceCall) -> None:
-            await _async_handle_alarm_arm_automatic(hass, call)
+        async def _handle_alarm_arm_automatic(
+            call: ServiceCall,
+        ) -> ServiceResponse:
+            return await _async_handle_alarm_arm_automatic(hass, call)
 
         hass.services.async_register(
             DOMAIN,
             SERVICE_ALARM_ARM_AUTOMATIC,
             _handle_alarm_arm_automatic,
             schema=SERVICE_ALARM_ARM_AUTOMATIC_SCHEMA,
+            supports_response=SupportsResponse.OPTIONAL,
         )
     if not hass.services.has_service(DOMAIN, SERVICE_ZONE_BYPASS):
 

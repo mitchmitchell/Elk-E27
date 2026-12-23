@@ -5,6 +5,16 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+### Added
+- `elke27.alarm_arm_automatic` can return optional response data listing the zones it
+  bypassed, so an automation can pass them to a notification. Set a response variable on
+  the action to receive it; automations that don't are unaffected. The response gives the
+  requested mode, whether any zone was bypassed, the bypassed zone labels, the bypassed
+  zones, and a per-area result (`armed` or `already_armed`). If any area fails, the action
+  still raises an error and returns no response data. See
+  [Response data](README.md#response-data-zones-bypassed-while-arming).
+  ([#299](https://github.com/mitchmitchell/Elk-E27/issues/299))
+
 ### Changed
 - Requires [`elke27` 0.8.0](https://github.com/mitchmitchell/elke27/releases/tag/v0.8.0)
   (was 0.7.0), which HACS installs with the update. The library's panel state refresh now

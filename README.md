@@ -529,6 +529,86 @@ data:
   code: !secret elk_alarm_code
 ```
 
+#### Response data: zones bypassed while arming
+
+`elke27.alarm_arm_automatic` can return response data that lists the zones it bypassed,
+so an automation can pass them to a notification. The response is optional: it is only
+returned when the action sets a **response variable**. Automations that don't set one
+work exactly as before.
+
+The response is returned only when every targeted area succeeds (armed, or already
+armed). If any area fails, the action raises an error as before, returns no response
+data, and fires [`elke27_arm_automatic_failed`](#elke27_arm_automatic_failed-event) for
+each failed area.
+
+| Field | Description |
+|---|---|
+| `mode` | The requested mode, `away` or `home` |
+| `any_bypassed` | `true` if this call bypassed any zone |
+| `bypassed_zone_labels` | Labels of the zones this call bypassed, for example `Front door (16)`, or `16` when the zone has no name |
+| `bypassed_zones` | The zones this call bypassed, across all targeted areas, in the order the areas were processed |
+| `areas` | One entry per targeted area, always a list, in the order the areas were processed |
+
+Each entry in `bypassed_zones` (and in `areas[].bypassed_zones`) has:
+
+| Field | Description |
+|---|---|
+| `zone_id` | Elk zone number |
+| `name` | Zone name, or `null` when the zone has no name |
+| `label` | Zone label, for example `Front door (16)`, or `16` when unnamed |
+| `entity_id` | The zone's `binary_sensor` entity, or `null` if it has none |
+| `area_id` | Elk area number the zone belongs to |
+| `area_entity_id` | Alarm control panel entity of that area |
+
+Each entry in `areas` has:
+
+| Field | Description |
+|---|---|
+| `entity_id` | Alarm control panel entity of the area |
+| `area_id` | Elk area number |
+| `name` | Area name, or `null` when the area has no name |
+| `result` | `armed` (this call armed the area) or `already_armed` (the area was already armed or arming and was left unchanged) |
+| `bypassed_zones` | The zones this call bypassed in this area |
+
+Only zones bypassed **by this call** are listed. Zones that were already bypassed before
+the call are not. An area that was already armed or in its exit delay is reported as
+`already_armed` with `bypassed_zones: []`. If the panel reports the area is already armed
+(error 11028) while this call is bypassing or arming, the area is also reported as
+`already_armed`, and any zones this call had already bypassed are still listed, because
+they stay bypassed.
+
+Example: arm away when everyone leaves, then notify which zones were bypassed.
+
+```yaml
+alias: Arm away when everyone leaves
+triggers:
+  - trigger: state
+    entity_id: zone.home
+    to: "0"
+actions:
+  - action: elke27.alarm_arm_automatic
+    target:
+      entity_id: alarm_control_panel.main_floor   # example entity ID
+    data:
+      mode: away
+      code: !secret elk_alarm_code
+    response_variable: arm_result
+  - action: notify.send_message
+    target:
+      entity_id: notify.my_phone                 # example notify entity
+    data:
+      message: >-
+        {% if arm_result.any_bypassed %}
+          Armed away. Bypassed zones: {{ arm_result.bypassed_zone_labels | join(', ') }}
+        {% else %}
+          Armed away. No zones were bypassed.
+        {% endif %}
+```
+
+In the UI Automation Editor, add the **Arm automatic** action, open its menu and choose
+**Response variable**, then give the variable a name (for example `arm_result`). Later
+actions can use that variable in templates, as in the example above.
+
 #### `elke27_arm_automatic_failed` event
 
 Fired once for each area that `elke27.alarm_arm_automatic` could not arm (0.1.7+). The event

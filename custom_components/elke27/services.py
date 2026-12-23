@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import logging
-from typing import TYPE_CHECKING, NoReturn, cast
+from typing import TYPE_CHECKING, Literal, NoReturn, cast
 
 from elke27_lib import ArmMode, PanelSnapshot, ZoneState
 from elke27_lib.errors import Elke27PinRequiredError
@@ -50,6 +51,7 @@ from .bypass_undo import (
     async_undo_zone_bypass,
 )
 from .const import DOMAIN
+from .entity import build_unique_id, unique_base
 from .errors import (
     ZONE_BYPASS_PIN_ACTION,
     arm_mode_not_supported_validation,
@@ -67,10 +69,11 @@ from .zone_notifications import (
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Sequence
 
-    from homeassistant.core import HomeAssistant, ServiceCall
+    from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse
+    from homeassistant.util.json import JsonObjectType, JsonValueType
 
     from .coordinator import Elke27DataUpdateCoordinator
-    from .models import Elke27RuntimeData
+    from .models import Elke27ConfigEntry, Elke27RuntimeData
 
 _LOGGER = logging.getLogger(__package__)
 
@@ -122,6 +125,24 @@ OUTCOME_NOT_ARMED = "not_armed"
 OUTCOME_UNKNOWN = "unknown"
 
 
+type _ArmAutomaticResult = Literal["armed", "already_armed"]
+
+
+RESULT_ARMED: _ArmAutomaticResult = "armed"
+
+
+RESULT_ALREADY_ARMED: _ArmAutomaticResult = "already_armed"
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class _ArmAutomaticAreaOutcome:
+    """What automatic arming did for one area that ended armed."""
+
+    area_id: int
+    result: _ArmAutomaticResult
+    bypassed_zones: tuple[ZoneState, ...]
+
+
 def _numeric_service_code(value: str) -> str:
     """Validate a service user code is numeric and not all zeros."""
     code = cv.string(value).strip()
@@ -158,7 +179,7 @@ SERVICE_ZONE_BYPASS_SCHEMA = cv.make_entity_service_schema(
 
 async def _async_handle_alarm_arm_automatic(
     hass: HomeAssistant, call: ServiceCall
-) -> None:
+) -> ServiceResponse:
     """Handle the Elke27 automation arming service."""
     mode_name = call.data[ATTR_MODE]
     code = call.data[ATTR_CODE]
@@ -174,14 +195,16 @@ async def _async_handle_alarm_arm_automatic(
     # are never retried; within a failed area, its own bypasses are undone.
     failures: list[HomeAssistantError] = []
     failed_entity_ids: list[str] = []
+    outcomes: list[tuple[str, _ArmAutomaticAreaOutcome]] = []
     for entity_id in entity_ids:
         try:
-            await _async_arm_automatic_entity(
+            outcome = await _async_arm_automatic_entity(
                 hass,
                 entity_id,
                 mode_name,
                 code,
             )
+            outcomes.append((entity_id, outcome))
         except HomeAssistantError as err:
             failures.append(err)
             failed_entity_ids.append(entity_id)
@@ -197,6 +220,140 @@ async def _async_handle_alarm_arm_automatic(
             len(failures),
             len(entity_ids),
         ) from failures[0]
+    if not call.return_response:
+        return None
+    try:
+        return _arm_automatic_response(hass, mode_name, outcomes)
+    except Exception:
+        _LOGGER.exception(
+            "Automatic arming succeeded, but its response data could not be built"
+        )
+        return _empty_arm_automatic_response(mode_name)
+
+
+def _empty_arm_automatic_response(mode_name: str) -> JsonObjectType:
+    """Return a response that reports no bypassed zones."""
+    return {
+        "mode": mode_name,
+        "any_bypassed": False,
+        "bypassed_zone_labels": [],
+        "bypassed_zones": [],
+        "areas": [],
+    }
+
+
+def _arm_automatic_area_context(
+    hass: HomeAssistant, entity_id: str
+) -> tuple[er.RegistryEntry | None, Elke27ConfigEntry | None]:
+    """Return the registry entry and config entry of a targeted alarm area."""
+    entity_entry = er.async_get(hass).async_get(entity_id)
+    if entity_entry is None or entity_entry.config_entry_id is None:
+        return entity_entry, None
+    return entity_entry, hass.config_entries.async_get_entry(
+        entity_entry.config_entry_id
+    )
+
+
+def _arm_automatic_area_name(
+    entry: Elke27ConfigEntry | None,
+    entity_entry: er.RegistryEntry | None,
+    area_id: int,
+) -> str | None:
+    """Return the panel area name, falling back to the entity name."""
+    if entry is not None and entry.state is ConfigEntryState.LOADED:
+        snapshot = entry.runtime_data.coordinator.get_snapshot()
+        area = snapshot.areas.get(area_id) if snapshot is not None else None
+        if area is not None and (area.name or "").strip():
+            return (area.name or "").strip()
+    if entity_entry is not None:
+        name = (entity_entry.name or entity_entry.original_name or "").strip()
+        if name:
+            return name
+    return None
+
+
+def _arm_automatic_zone_base(
+    entry: Elke27ConfigEntry | None,
+) -> str | None:
+    """Return the unique ID base used by the entry's zone entities."""
+    if entry is None or entry.state is not ConfigEntryState.LOADED:
+        return None
+    return unique_base(entry.runtime_data.coordinator, entry)
+
+
+def _arm_automatic_zone_response(
+    hass: HomeAssistant,
+    zone: ZoneState,
+    *,
+    area_id: int,
+    area_entity_id: str,
+    base: str | None,
+) -> JsonObjectType:
+    """Describe one zone that this call bypassed."""
+    entity_id = None
+    if base is not None:
+        try:
+            entity_id = er.async_get(hass).async_get_entity_id(
+                Platform.BINARY_SENSOR, DOMAIN, build_unique_id(base, zone.zone_id)
+            )
+        except Exception:
+            _LOGGER.debug(
+                "Could not look up the entity of bypassed zone %s",
+                zone.zone_id,
+                exc_info=True,
+            )
+    name = (zone.name or "").strip() or None
+    return {
+        "zone_id": zone.zone_id,
+        "name": name,
+        "label": zone_bypass_label(zone),
+        "entity_id": entity_id,
+        "area_id": zone.area_id if zone.area_id is not None else area_id,
+        "area_entity_id": area_entity_id,
+    }
+
+
+def _arm_automatic_response(
+    hass: HomeAssistant,
+    mode_name: str,
+    outcomes: Sequence[tuple[str, _ArmAutomaticAreaOutcome]],
+) -> JsonObjectType:
+    """Build the optional response of a successful automatic arming call."""
+    areas: list[JsonValueType] = []
+    all_zones: list[JsonValueType] = []
+    labels: list[JsonValueType] = []
+    for entity_id, outcome in outcomes:
+        entity_entry, entry = _arm_automatic_area_context(hass, entity_id)
+        area_id = outcome.area_id
+        base = _arm_automatic_zone_base(entry)
+        zones: list[JsonValueType] = [
+            _arm_automatic_zone_response(
+                hass,
+                zone,
+                area_id=area_id,
+                area_entity_id=entity_id,
+                base=base,
+            )
+            for zone in outcome.bypassed_zones
+        ]
+        areas.append(
+            {
+                "entity_id": entity_id,
+                "area_id": area_id,
+                "name": _arm_automatic_area_name(entry, entity_entry, area_id),
+                "result": outcome.result,
+                "bypassed_zones": zones,
+            }
+        )
+        all_zones.extend(zones)
+        labels.extend(zone_bypass_label(zone) for zone in outcome.bypassed_zones)
+    return {
+        "mode": mode_name,
+        "any_bypassed": bool(all_zones),
+        "bypassed_zone_labels": labels,
+        "bypassed_zones": all_zones,
+        "areas": areas,
+    }
 
 
 def _validate_alarm_panel_targets(
@@ -271,7 +428,7 @@ async def _async_arm_automatic_entity(
     entity_id: str,
     mode_name: str,
     code: str,
-) -> None:
+) -> _ArmAutomaticAreaOutcome:
     """Handle the automatic arming service for one entity."""
     entity_entry, runtime_data, _config_id = _entity_runtime_data(
         hass, entity_id, Platform.ALARM_CONTROL_PANEL
@@ -281,14 +438,14 @@ async def _async_arm_automatic_entity(
     attempted: list[ZoneState] = []
     arm_sent: list[bool] = []
 
-    async def _run() -> None:
+    async def _run() -> _ArmAutomaticAreaOutcome:
         # Serialize the whole bypass, arm and rollback sequence for this area so
         # a concurrent call cannot roll back bypasses another call relies on.
         area_lock = coordinator.area_arm_lock(area_id)
         lock_was_contended = area_lock.locked()
         # No await may be added between locked() and async with below.
         async with area_lock:
-            await _async_arm_automatic_locked(
+            return await _async_arm_automatic_locked(
                 hass,
                 entity_entry,
                 runtime_data,
@@ -307,7 +464,7 @@ async def _async_arm_automatic_entity(
     task = asyncio.create_task(_run(), name=f"elke27 arm automatic area {area_id}")
     coordinator.register_arm_automatic(area_id, task)
     try:
-        await asyncio.shield(task)
+        return await asyncio.shield(task)
     except asyncio.CancelledError:
         if not coordinator.cancelled_by_disarm(task):
             task.cancel()
@@ -351,7 +508,7 @@ async def _async_arm_automatic_locked(
     attempted: list[ZoneState],
     arm_sent: list[bool],
     lock_was_contended: bool,
-) -> None:
+) -> _ArmAutomaticAreaOutcome:
     """Bypass, arm and (on a definitive refusal) roll back one area."""
     coordinator = runtime_data.coordinator
 
@@ -454,7 +611,7 @@ async def _async_arm_automatic_locked(
 
     async def _already_armed(
         reason: str, bypassed: Sequence[ZoneState], cause: Exception
-    ) -> None:
+    ) -> _ArmAutomaticAreaOutcome:
         # Poll until the panel reports armed; never trust the cache on a failed read.
         _fresh, armed = await coordinator.async_poll_until_area_armed(
             area_id, gate=_gate
@@ -465,7 +622,9 @@ async def _async_arm_automatic_locked(
                 area_id,
                 reason,
             )
-            return
+            return _ArmAutomaticAreaOutcome(
+                area_id, RESULT_ALREADY_ARMED, tuple(bypassed)
+            )
         _uncertain(reason, bypassed, cause)
 
     # area_get_status can lag after a queued call armed this area; poll only then.
@@ -474,7 +633,7 @@ async def _async_arm_automatic_locked(
         _LOGGER.debug(
             "Area %s is already armed or arming; automatic arming skipped", area_id
         )
-        return
+        return _ArmAutomaticAreaOutcome(area_id, RESULT_ALREADY_ARMED, ())
     if snapshot is None:
         await _fail("arm", ARM_NOT_SENT_REASON, cause=None)
     try:
@@ -490,8 +649,7 @@ async def _async_arm_automatic_locked(
         if is_already_armed_refusal(err):
             # 11028: the area is armed after all (a stale snapshot). Never roll
             # back here: an armed area may rely on every bypass.
-            await _already_armed(err.reason, err.bypassed_zones, err)
-            return
+            return await _already_armed(err.reason, err.bypassed_zones, err)
         await _fail(
             "bypass", err.reason, zone=err.zone, bypassed=err.bypassed_zones, cause=err
         )
@@ -515,14 +673,14 @@ async def _async_arm_automatic_locked(
             await _fail("arm", str(rejected), bypassed=bypassed, cause=err)
         # "Already armed" means the area may rely on these bypasses: keep them.
         if is_already_armed_refusal(err):
-            await _already_armed(str(err), bypassed, err)
-            return
+            return await _already_armed(str(err), bypassed, err)
         if not is_definitive_refusal(err):
             _uncertain(str(err), bypassed, err)
         await _fail("arm", str(err), bypassed=bypassed, cause=err)
     if not sent:
         # False means the command was never sent (no client), so it is definitive.
         await _fail("arm", ARM_NOT_SENT_REASON, bypassed=bypassed, cause=None)
+    return _ArmAutomaticAreaOutcome(area_id, RESULT_ARMED, tuple(bypassed))
 
 
 @callback

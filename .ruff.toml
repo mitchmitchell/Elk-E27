@@ -44,6 +44,9 @@ ignore = [
     "S101",  # assertions are the contract under test
     "TRY003",  # long exception messages in structured bypass stubs
 ]
+"tests/test_arm_automatic_response.py" = [
+    "S101",
+]
 "tests/test_simulated_panel_setup.py" = [
     "S101",  # assertions are the contract under test
 ]
