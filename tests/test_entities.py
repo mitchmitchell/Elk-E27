@@ -2,17 +2,22 @@
 """
 Tests for Elke27 entities.
 
-The area and zone tests named in #249 Phase 1d (state mapping, ready_status,
+The area and zone tests named in #249 Phase 1d (ready_status,
 area-scoped attributes, zone definition) run on a loaded entry against the
 in-process SimulatedPanel (entities_panel) and assert on Home Assistant state.
 
-test_state_mapping keeps its arm_mode=None and triggered cases hand-built,
-because SimulatedPanel in elke27 0.8.0 cannot report a missing arm state or an
-active alarm. The missing-field tests (test_missing_area,
+Arm-state mapping, including an unknown arm mode (unknown arm_state strings)
+and triggered, is covered through Home Assistant in tests/test_alarm_services.py.
+The missing-field tests (test_missing_area,
 test_missing_area_attributes, test_unknown_open_state, test_no_zone_definition)
 stay hand-built because SimulatedPanel always reports every configured area and
 zone with a known open state and a definition. The delay tests stay hand-built
 until the simulator can script ee_timer and a lagging arm_cmd_state (#249).
+test_definition_name_wins_over_zone_name and
+test_faulted_zone_definition_name_wins_over_zone_name stay hand-built because
+SimulatedPanel gives each zone definition the zone's own name, so the names
+cannot differ there; they use stand-in zone objects so they add no hand-built
+ZoneState.
 """
 
 from __future__ import annotations
@@ -22,7 +27,7 @@ import dataclasses
 import importlib.util
 from pathlib import Path
 import sys
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 from typing import TYPE_CHECKING, Any
 import unittest
 from unittest.mock import AsyncMock, MagicMock
@@ -73,7 +78,7 @@ if _HAS_DEPS:
     from homeassistant.components.binary_sensor import BinarySensorDeviceClass
     from homeassistant.helpers import entity_registry as er
     from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, format_mac
-    from tests.conftest import setup_entry, simulated_panel_client
+    from tests.conftest import settle_panel, setup_entry, simulated_panel_client
 
     if TYPE_CHECKING:
         from collections.abc import Iterator
@@ -242,12 +247,6 @@ class AlarmEntityTest(unittest.IsolatedAsyncioTestCase):
             "faulted_zone_ids": None,
             "faulted_zones": None,
         }
-
-    def test_state_mapping(self) -> None:
-        """A missing arm mode maps to None and an active alarm maps to TRIGGERED."""
-        assert _area_state_to_ha(AreaState(area_id=1, arm_mode=None)) is None
-        triggered = AreaState(area_id=1, arm_mode=ArmMode.ARMED_AWAY, alarm_active=True)
-        assert _area_state_to_ha(triggered) is AlarmControlPanelState.TRIGGERED
 
     def test_exit_delay_shows_arming(self) -> None:
         """Exit delay (disarmed with pending arm) maps to ARMING."""
@@ -428,6 +427,39 @@ class ClimateEntityTest(unittest.TestCase):
 class ZoneEntityTest(unittest.TestCase):
     """Test the zone binary sensor."""
 
+    def test_definition_name_wins_over_zone_name(self) -> None:
+        """The zone entity is named from its ZoneDefinition, not the raw zone name."""
+        zone = SimpleNamespace(
+            zone_id=7, name="Raw", area_id=1, open=True, bypassed=False, trouble=False
+        )
+        definition = ZoneDefinition(
+            zone_id=7, name="Kitchen Window", definition="BURG PERIM INST"
+        )
+        snapshot = _snapshot(zones={7: zone}, zone_definitions={7: definition})
+        entity = Elke27ZoneBinarySensor(
+            _bound(_hub(), snapshot), _entry(), 7, zone, definition
+        )
+        assert entity.name == "Kitchen Window"
+
+    def test_faulted_zone_definition_name_wins_over_zone_name(self) -> None:
+        """Area faulted_zones list the ZoneDefinition name, not the raw zone name."""
+        base = _two_area_snapshot()
+        zones = dict(base.zones)
+        zones[1] = SimpleNamespace(
+            zone_id=1, name="Front Raw", area_id=1, open=True, bypassed=False
+        )
+        snapshot = _snapshot(
+            areas=dict(base.areas),
+            zones=zones,
+            zone_definitions={
+                1: ZoneDefinition(
+                    zone_id=1, name="Entry Door", definition="BURG PERIM INST"
+                )
+            },
+        )
+        attrs = _area_entity(snapshot, _hub()).extra_state_attributes
+        assert attrs["faulted_zones"] == ["Entry Door", "Back Door"]
+
     def _perimeter_zone(self, *, open_state: bool) -> Any:
         zone = ZoneState(zone_id=3, name="Patio", open=open_state)
         definition = ZoneDefinition(
@@ -569,37 +601,6 @@ def _state(hass: HomeAssistant, entity_id: str) -> str:
     return state.state
 
 
-@pytest.mark.parametrize(
-    ("arm_state", "expected"),
-    [
-        ("DISARMED", "disarmed"),
-        ("ARMED_STAY", "armed_home"),
-        ("ARMED_NIGHT", "armed_night"),
-        ("ARMED_AWAY", "armed_away"),
-        ("ARMED_VACATION", "armed_vacation"),
-    ],
-)
-async def test_state_mapping_from_panel(
-    hass: HomeAssistant,
-    mock_config_entry: MockConfigEntry,
-    entities_panel: SimulatedPanel,
-    arm_state: str,
-    expected: str,
-) -> None:
-    """Arm modes reported by the panel map to Home Assistant alarm states."""
-    entities_panel.set_area(1, arm_state=arm_state)
-    await setup_entry(hass, mock_config_entry)
-    assert _state(hass, AREA) == expected
-
-    entities_panel.set_area(1, arm_state="DISARMED")
-    await entities_panel.settled()
-    await hass.async_block_till_done()
-    entities_panel.set_area(1, arm_state=arm_state)
-    await entities_panel.settled()
-    await hass.async_block_till_done()
-    assert _state(hass, AREA) == expected
-
-
 async def test_ready_status_attribute(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
@@ -615,8 +616,7 @@ async def test_ready_status_attribute(
     assert garage["ready_status"] == "RDY_AWAY"
 
     entities_panel.set_area(1, ready=True)
-    await entities_panel.settled()
-    await hass.async_block_till_done()
+    await settle_panel(hass, entities_panel)
     house = _attrs(hass, AREA)
     assert house["ready"] is True
     assert house["ready_status"] == "RDY_AWAY"
@@ -637,8 +637,7 @@ async def test_attributes_are_area_scoped(
     assert garage["faulted_zones"] == ["Garage Door"]
 
     entities_panel.set_zone(2, open=False)
-    await entities_panel.settled()
-    await hass.async_block_till_done()
+    await settle_panel(hass, entities_panel)
     assert _attrs(hass, AREA)["faulted_zone_ids"] == [1]
     assert _attrs(hass, GARAGE)["faulted_zone_ids"] == [4]
 
@@ -656,6 +655,7 @@ async def test_definition_and_device_class_from_zone_definition(
     assert front["device_class"] == "opening"
     assert front["icon"] == "mdi:window-open"
     assert front["bypassed"] is False
+    assert front["trouble"] is None
     assert front["friendly_name"] == "House Front Door"
 
     back = _attrs(hass, "binary_sensor.house_back_door")
@@ -665,15 +665,14 @@ async def test_definition_and_device_class_from_zone_definition(
     closed = _attrs(hass, CLOSED)
     assert _state(hass, CLOSED) == "off"
     assert closed["icon"] == "mdi:window-closed"
+    assert closed["trouble"] is False
 
     entities_panel.set_zone(6, open=True)
-    await entities_panel.settled()
-    await hass.async_block_till_done()
+    await settle_panel(hass, entities_panel)
     assert _state(hass, CLOSED) == "on"
 
     entities_panel.set_zone(1, open=False)
-    await entities_panel.settled()
-    await hass.async_block_till_done()
+    await settle_panel(hass, entities_panel)
     assert _state(hass, FRONT_DOOR) == "off"
 
 

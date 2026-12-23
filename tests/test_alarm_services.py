@@ -32,6 +32,7 @@ from tests.conftest import (
     FakeClient,
     Setup,
     command_result,
+    settle_panel,
     setup_entry,
     simulated_panel_client,
     snapshot_with,
@@ -48,11 +49,6 @@ CODE = "1234"
 
 def _area(**kw: Any) -> AreaState:
     return AreaState(area_id=1, name="House", ready=kw.pop("ready", True), **kw)
-
-
-async def _settle(hass: HomeAssistant, panel: SimulatedPanel) -> None:
-    await panel.settled()
-    await hass.async_block_till_done()
 
 
 def _state(hass: HomeAssistant, entity_id: str = ALARM) -> str:
@@ -122,6 +118,7 @@ async def test_alarm_state_published_to_hass(
         ("ARMED_AWAY", "armed_away"),
         ("ARMED_STAY", "armed_home"),
         ("ARMED_STAY_INST", "armed_night"),
+        ("ARMED_NIGHT", "armed_night"),
         ("ARMED_VACATION", "armed_vacation"),
         ("ALARM_MEM", "unknown"),
         ("ARMED_SOMETHING_NEW", "unknown"),
@@ -147,6 +144,7 @@ async def test_alarm_state_from_panel_published_to_hass(
         ("ARMED_STAY", "armed_home"),
         ("ARMED_AWAY", "armed_away"),
         ("ARMED_STAY_INST", "armed_night"),
+        ("ARMED_NIGHT", "armed_night"),
         ("ARMED_VACATION", "armed_vacation"),
         ("ALARM_MEM", "unknown"),
         ("ARMED_SOMETHING_NEW", "unknown"),
@@ -162,7 +160,7 @@ async def test_every_doc_arm_state_string_reaches_hass(
     """Each documented area_get_status arm_state, mapped by the real library."""
     await setup_entry(hass, mock_config_entry)
     panel_simulator.set_area(1, arm_state=arm_state)
-    await _settle(hass, panel_simulator)
+    await settle_panel(hass, panel_simulator)
     assert _state(hass) == expected
 
 
@@ -229,7 +227,7 @@ async def test_custom_bypass_service_bypasses_open_zone_then_arms(
 
     unsub = hass.bus.async_listen(EVENT_STATE_CHANGED, _changed)
     await _call(hass, "alarm_arm_custom_bypass")
-    await _settle(hass, open_zone_panel)
+    await settle_panel(hass, open_zone_panel)
     unsub()
 
     bypassed_at = next(
@@ -257,7 +255,7 @@ async def test_custom_bypass_rejects_non_numeric_code_before_send(
     await setup_entry(hass, mock_config_entry)
     with pytest.raises(ServiceValidationError):
         await _call(hass, "alarm_arm_custom_bypass", "12ab")
-    await _settle(hass, panel_simulator)
+    await settle_panel(hass, panel_simulator)
     assert _state(hass) == "disarmed"
     assert _bypassed(hass, FRONT_DOOR) is False
 
@@ -277,7 +275,7 @@ async def test_disarm_of_bypassed_armed_area_follows_panel_state(
     assert _bypassed(hass, FRONT_DOOR) is True
 
     await _call(hass, "alarm_disarm")
-    await _settle(hass, panel_simulator)
+    await settle_panel(hass, panel_simulator)
 
     assert _state(hass) == "disarmed"
 
@@ -294,12 +292,12 @@ async def test_all_zero_code_rejected_before_send(
 ) -> None:
     await setup_entry(hass, mock_config_entry)
     await _call(hass, "alarm_arm_away")
-    await _settle(hass, panel_simulator)
+    await settle_panel(hass, panel_simulator)
     assert _state(hass) == "armed_away"
 
     with pytest.raises(ServiceValidationError):
         await _call(hass, "alarm_disarm", code)
-    await _settle(hass, panel_simulator)
+    await settle_panel(hass, panel_simulator)
     assert _state(hass) == "armed_away"
 
 
@@ -310,11 +308,11 @@ async def test_padded_numeric_code_is_stripped(
 ) -> None:
     await setup_entry(hass, mock_config_entry)
     await _call(hass, "alarm_arm_away")
-    await _settle(hass, panel_simulator)
+    await settle_panel(hass, panel_simulator)
     assert _state(hass) == "armed_away"
 
     await _call(hass, "alarm_disarm", " 1234 ")
-    await _settle(hass, panel_simulator)
+    await settle_panel(hass, panel_simulator)
     assert _state(hass) == "disarmed"
 
 
@@ -329,7 +327,7 @@ async def test_disarm_after_link_drop_sends_nothing(
     panel = panel_simulator
     await setup_entry(hass, mock_config_entry)
     await _call(hass, "alarm_arm_away")
-    await _settle(hass, panel)
+    await settle_panel(hass, panel)
     assert _state(hass) == "armed_away"
 
     unavailable = asyncio.Event()
@@ -354,7 +352,7 @@ async def test_disarm_after_link_drop_sends_nothing(
     assert _state(hass) == STATE_UNAVAILABLE
 
     await reconnected.wait()
-    await _settle(hass, panel)
+    await settle_panel(hass, panel)
     unsub()
     assert _state(hass) == "armed_away"
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)

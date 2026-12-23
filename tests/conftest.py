@@ -214,6 +214,12 @@ def simulated_panel_client(panel: SimulatedPanel) -> Iterator[None]:
         yield
 
 
+async def settle_panel(hass: HomeAssistant, panel: SimulatedPanel) -> None:
+    """Wait for the panel's queued reports to be dispatched and applied in hass."""
+    await panel.settled()
+    await hass.async_block_till_done()
+
+
 @pytest.fixture
 def mock_client() -> Generator[ClientHarness]:
     """Patch the elke27 client the hub creates."""
