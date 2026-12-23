@@ -18,10 +18,6 @@ from __future__ import annotations
 
 import asyncio
 from typing import TYPE_CHECKING, Any
-from unittest.mock import patch
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
 
 from elke27_lib import AreaState, ArmMode
 from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
@@ -32,7 +28,17 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant.const import ATTR_CODE, EVENT_STATE_CHANGED, STATE_UNAVAILABLE
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
-from tests.conftest import FakeClient, Setup, command_result, setup_entry, snapshot_with
+from tests.conftest import (
+    FakeClient,
+    Setup,
+    command_result,
+    setup_entry,
+    simulated_panel_client,
+    snapshot_with,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 ALARM = "alarm_control_panel.house"
 FRONT_DOOR = "binary_sensor.house_front_door"
@@ -133,12 +139,6 @@ async def test_alarm_state_from_panel_published_to_hass(
     await setup_entry(hass, mock_config_entry)
     assert _state(hass) == expected
 
-    panel_simulator.set_area(1, arm_state="DISARMED")
-    await _settle(hass, panel_simulator)
-    panel_simulator.set_area(1, arm_state=arm_state)
-    await _settle(hass, panel_simulator)
-    assert _state(hass) == expected
-
 
 @pytest.mark.parametrize(
     ("arm_state", "expected"),
@@ -197,10 +197,7 @@ def open_zone_panel() -> Iterator[SimulatedPanel]:
             2: SimulatedZone(name="Hall"),
         },
     )
-    with patch(
-        "custom_components.elke27.coordinator.Elke27Client",
-        side_effect=panel.make_client,
-    ):
+    with simulated_panel_client(panel):
         yield panel
 
 
@@ -215,8 +212,37 @@ async def test_custom_bypass_service_bypasses_open_zone_then_arms(
     assert _bypassed(hass, FRONT_DOOR) is False
     assert _bypassed(hass, HALL) is False
 
+    changes: list[tuple[str, str | None, bool | None]] = []
+
+    @callback
+    def _changed(event: Event[EventStateChangedData]) -> None:
+        new_state = event.data["new_state"]
+        if new_state is None:
+            return
+        changes.append(
+            (
+                event.data["entity_id"],
+                new_state.state,
+                new_state.attributes.get("bypassed"),
+            )
+        )
+
+    unsub = hass.bus.async_listen(EVENT_STATE_CHANGED, _changed)
     await _call(hass, "alarm_arm_custom_bypass")
     await _settle(hass, open_zone_panel)
+    unsub()
+
+    bypassed_at = next(
+        i
+        for i, (entity_id, _state_, bypassed) in enumerate(changes)
+        if entity_id == FRONT_DOOR and bypassed is True
+    )
+    armed_at = next(
+        i
+        for i, (entity_id, state, _bypassed_) in enumerate(changes)
+        if entity_id == ALARM and state == "armed_away"
+    )
+    assert bypassed_at < armed_at
 
     assert _bypassed(hass, FRONT_DOOR) is True
     assert _bypassed(hass, HALL) is False

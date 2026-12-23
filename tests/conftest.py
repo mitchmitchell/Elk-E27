@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Generator, Iterator
+from contextlib import contextmanager
 import dataclasses
 from datetime import UTC, datetime
 from types import MappingProxyType
@@ -199,11 +200,18 @@ def panel_simulator() -> Generator[SimulatedPanel]:
         areas={1: SimulatedArea(name="House")},
         zones={1: SimulatedZone(name="Front Door")},
     )
+    with simulated_panel_client(panel):
+        yield panel
+
+
+@contextmanager
+def simulated_panel_client(panel: SimulatedPanel) -> Iterator[None]:
+    """Make every client the hub creates a real elke27 client on `panel`."""
     with patch(
         "custom_components.elke27.coordinator.Elke27Client",
         side_effect=panel.make_client,
     ):
-        yield panel
+        yield
 
 
 @pytest.fixture

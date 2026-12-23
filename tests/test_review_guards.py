@@ -407,7 +407,7 @@ HAND_BUILT_STATE_CEILING: dict[str, int] = {
     "tests/test_commands.py": 12,
     "tests/test_coordinator_fallback_races.py": 3,
     "tests/test_empty_snapshot.py": 3,
-    "tests/test_entities.py": 19,
+    "tests/test_entities.py": 18,
     "tests/test_entity_id_stability.py": 3,
     "tests/test_exception_translations.py": 8,
     "tests/test_init.py": 2,
