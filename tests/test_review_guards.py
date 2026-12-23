@@ -392,7 +392,7 @@ HAND_BUILT_STATE_BUILDERS = frozenset(
 
 HAND_BUILT_STATE_CEILING: dict[str, int] = {
     "tests/conftest.py": 3,
-    "tests/test_alarm_services.py": 11,
+    "tests/test_alarm_services.py": 3,
     "tests/test_area_devices.py": 13,
     "tests/test_arm_automatic_issue_events.py": 30,
     "tests/test_arm_automatic_targets.py": 5,

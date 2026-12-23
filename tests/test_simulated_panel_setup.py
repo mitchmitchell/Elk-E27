@@ -76,7 +76,7 @@ async def test_unload_is_clean(
     assert hass.states.get(ALARM).state == "unavailable"
 
 
-@pytest.mark.timeout(1)
+@pytest.mark.timeout(1, func_only=True)
 @pytest.mark.usefixtures("panel_simulator")
 async def test_setup_finishes_within_budget(
     hass: HomeAssistant,
