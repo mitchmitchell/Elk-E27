@@ -413,33 +413,40 @@ async def test_response_build_error_never_fails_a_successful_arm(
     assert client.keys({"bypass", "arm"}) == ["bypass", "arm"]
     assert response == {
         "mode": "away",
-        "any_bypassed": False,
+        "any_bypassed": True,
         "bypassed_zone_labels": [],
         "bypassed_zones": [],
         "areas": [],
     }
 
 
-async def test_entity_lookup_error_reports_null_entity_id(
+async def test_response_build_error_keeps_labels_when_they_can_be_built(
     hass: HomeAssistant, setup: Setup
 ) -> None:
-    """A failing entity lookup reports entity_id null."""
+    """A build error after the labels still reports the bypassed zone labels."""
     client = ResponseClient(_one_area_open_snapshot())
     await setup(client)
     with patch.object(
         er.EntityRegistry, "async_get_entity_id", side_effect=RuntimeError("boom")
     ):
         response = await _call(hass, [ALARM])
-    assert response["areas"][0]["result"] == "armed"
-    assert response["bypassed_zones"][0]["entity_id"] is None
+    assert client.keys({"bypass", "arm"}) == ["bypass", "arm"]
+    assert response == {
+        "mode": "away",
+        "any_bypassed": True,
+        "bypassed_zone_labels": ["Front Door (1)"],
+        "bypassed_zones": [],
+        "areas": [],
+    }
 
 
-async def test_missing_registry_entry_still_reports_the_area(
-    hass: HomeAssistant, setup: Setup
+async def test_alarm_registry_entry_removed_after_arming_keeps_response(
+    hass: HomeAssistant, setup: Setup, mock_config_entry: Any
 ) -> None:
-    """If the alarm entity leaves the registry, the response still lists the area."""
+    """The response uses data captured while arming, not a later registry lookup."""
     client = ResponseClient(_one_area_open_snapshot())
     await setup(client)
+    front = _zone_entity(hass, 1, mock_config_entry.entry_id)
     real_get = er.EntityRegistry.async_get
 
     def _get(self: er.EntityRegistry, entity_id: str) -> Any:
@@ -449,18 +456,17 @@ async def test_missing_registry_entry_still_reports_the_area(
 
     with patch.object(er.EntityRegistry, "async_get", _get):
         response = await _call(hass, [ALARM])
+    zone = _zone(1, "Front Door", "Front Door (1)", front, 1, ALARM)
     assert response["areas"] == [
         {
             "entity_id": ALARM,
             "area_id": 1,
-            "name": None,
+            "name": "House",
             "result": "armed",
-            "bypassed_zones": [
-                _zone(1, "Front Door", "Front Door (1)", None, 1, ALARM)
-            ],
+            "bypassed_zones": [zone],
         }
     ]
-    assert response["any_bypassed"] is True
+    assert response["bypassed_zones"] == [zone]
 
 
 async def test_unnamed_panel_area_without_entity_name_reports_null(

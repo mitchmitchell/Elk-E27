@@ -141,6 +141,8 @@ class _ArmAutomaticAreaOutcome:
     area_id: int
     result: _ArmAutomaticResult
     bypassed_zones: tuple[ZoneState, ...]
+    area_name: str | None = None
+    zone_base: str = ""
 
 
 def _numeric_service_code(value: str) -> str:
@@ -228,57 +230,41 @@ async def _async_handle_alarm_arm_automatic(
         _LOGGER.exception(
             "Automatic arming succeeded, but its response data could not be built"
         )
-        return _empty_arm_automatic_response(mode_name)
+        return _fallback_arm_automatic_response(mode_name, outcomes)
 
 
-def _empty_arm_automatic_response(mode_name: str) -> JsonObjectType:
-    """Return a response that reports no bypassed zones."""
+def _fallback_arm_automatic_response(
+    mode_name: str,
+    outcomes: Sequence[tuple[str, _ArmAutomaticAreaOutcome]],
+) -> JsonObjectType:
+    """Report the bypassed zones from the outcomes after a response build error."""
+    zones = [
+        zone for _entity_id, outcome in outcomes for zone in outcome.bypassed_zones
+    ]
+    labels: list[JsonValueType] = []
+    with contextlib.suppress(Exception):
+        labels.extend(zone_bypass_label(zone) for zone in zones)
     return {
         "mode": mode_name,
-        "any_bypassed": False,
-        "bypassed_zone_labels": [],
+        "any_bypassed": bool(zones),
+        "bypassed_zone_labels": labels,
         "bypassed_zones": [],
         "areas": [],
     }
 
 
-def _arm_automatic_area_context(
-    hass: HomeAssistant, entity_id: str
-) -> tuple[er.RegistryEntry | None, Elke27ConfigEntry | None]:
-    """Return the registry entry and config entry of a targeted alarm area."""
-    entity_entry = er.async_get(hass).async_get(entity_id)
-    if entity_entry is None or entity_entry.config_entry_id is None:
-        return entity_entry, None
-    return entity_entry, hass.config_entries.async_get_entry(
-        entity_entry.config_entry_id
-    )
-
-
 def _arm_automatic_area_name(
-    entry: Elke27ConfigEntry | None,
-    entity_entry: er.RegistryEntry | None,
+    coordinator: Elke27DataUpdateCoordinator,
+    entity_entry: er.RegistryEntry,
     area_id: int,
 ) -> str | None:
     """Return the panel area name, falling back to the entity name."""
-    if entry is not None and entry.state is ConfigEntryState.LOADED:
-        snapshot = entry.runtime_data.coordinator.get_snapshot()
-        area = snapshot.areas.get(area_id) if snapshot is not None else None
-        if area is not None and (area.name or "").strip():
-            return (area.name or "").strip()
-    if entity_entry is not None:
-        name = (entity_entry.name or entity_entry.original_name or "").strip()
-        if name:
-            return name
-    return None
-
-
-def _arm_automatic_zone_base(
-    entry: Elke27ConfigEntry | None,
-) -> str | None:
-    """Return the unique ID base used by the entry's zone entities."""
-    if entry is None or entry.state is not ConfigEntryState.LOADED:
-        return None
-    return unique_base(entry.runtime_data.coordinator, entry)
+    snapshot = coordinator.get_snapshot()
+    area = snapshot.areas.get(area_id) if snapshot is not None else None
+    if area is not None and (area.name or "").strip():
+        return (area.name or "").strip()
+    name = (entity_entry.name or entity_entry.original_name or "").strip()
+    return name or None
 
 
 def _arm_automatic_zone_response(
@@ -287,28 +273,20 @@ def _arm_automatic_zone_response(
     *,
     area_id: int,
     area_entity_id: str,
-    base: str | None,
+    base: str,
+    label: str,
 ) -> JsonObjectType:
     """Describe one zone that this call bypassed."""
-    entity_id = None
-    if base is not None:
-        try:
-            entity_id = er.async_get(hass).async_get_entity_id(
-                Platform.BINARY_SENSOR, DOMAIN, build_unique_id(base, zone.zone_id)
-            )
-        except Exception:
-            _LOGGER.debug(
-                "Could not look up the entity of bypassed zone %s",
-                zone.zone_id,
-                exc_info=True,
-            )
+    entity_id = er.async_get(hass).async_get_entity_id(
+        Platform.BINARY_SENSOR, DOMAIN, build_unique_id(base, zone.zone_id)
+    )
     name = (zone.name or "").strip() or None
     return {
         "zone_id": zone.zone_id,
         "name": name,
-        "label": zone_bypass_label(zone),
+        "label": label,
         "entity_id": entity_id,
-        "area_id": zone.area_id if zone.area_id is not None else area_id,
+        "area_id": area_id,
         "area_entity_id": area_entity_id,
     }
 
@@ -323,30 +301,30 @@ def _arm_automatic_response(
     all_zones: list[JsonValueType] = []
     labels: list[JsonValueType] = []
     for entity_id, outcome in outcomes:
-        entity_entry, entry = _arm_automatic_area_context(hass, entity_id)
         area_id = outcome.area_id
-        base = _arm_automatic_zone_base(entry)
+        area_labels = [zone_bypass_label(zone) for zone in outcome.bypassed_zones]
         zones: list[JsonValueType] = [
             _arm_automatic_zone_response(
                 hass,
                 zone,
                 area_id=area_id,
                 area_entity_id=entity_id,
-                base=base,
+                base=outcome.zone_base,
+                label=label,
             )
-            for zone in outcome.bypassed_zones
+            for zone, label in zip(outcome.bypassed_zones, area_labels, strict=True)
         ]
         areas.append(
             {
                 "entity_id": entity_id,
                 "area_id": area_id,
-                "name": _arm_automatic_area_name(entry, entity_entry, area_id),
+                "name": outcome.area_name,
                 "result": outcome.result,
                 "bypassed_zones": zones,
             }
         )
         all_zones.extend(zones)
-        labels.extend(zone_bypass_label(zone) for zone in outcome.bypassed_zones)
+        labels.extend(area_labels)
     return {
         "mode": mode_name,
         "any_bypassed": bool(all_zones),
@@ -430,11 +408,15 @@ async def _async_arm_automatic_entity(
     code: str,
 ) -> _ArmAutomaticAreaOutcome:
     """Handle the automatic arming service for one entity."""
-    entity_entry, runtime_data, _config_id = _entity_runtime_data(
+    entity_entry, runtime_data, config_id = _entity_runtime_data(
         hass, entity_id, Platform.ALARM_CONTROL_PANEL
     )
     area_id = _area_id_from_unique_id(entity_entry.unique_id, entity_id=entity_id)
     coordinator = runtime_data.coordinator
+    zone_base = unique_base(
+        coordinator,
+        cast("Elke27ConfigEntry", hass.config_entries.async_get_entry(config_id)),
+    )
     attempted: list[ZoneState] = []
     arm_sent: list[bool] = []
 
@@ -464,7 +446,7 @@ async def _async_arm_automatic_entity(
     task = asyncio.create_task(_run(), name=f"elke27 arm automatic area {area_id}")
     coordinator.register_arm_automatic(area_id, task)
     try:
-        return await asyncio.shield(task)
+        outcome = await asyncio.shield(task)
     except asyncio.CancelledError:
         if not coordinator.cancelled_by_disarm(task):
             task.cancel()
@@ -494,6 +476,11 @@ async def _async_arm_automatic_entity(
         ) from None
     finally:
         coordinator.unregister_arm_automatic(area_id, task)
+    return dataclasses.replace(
+        outcome,
+        area_name=_arm_automatic_area_name(coordinator, entity_entry, area_id),
+        zone_base=zone_base,
+    )
 
 
 async def _async_arm_automatic_locked(
