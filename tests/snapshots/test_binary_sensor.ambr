@@ -39,12 +39,12 @@
 # name: test_zone_device_classes[binary_sensor.house_basement_door-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'BURG INTERIOR',
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'motion',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Basement Door',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:motion-sensor',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_basement_door',
@@ -94,12 +94,12 @@
 # name: test_zone_device_classes[binary_sensor.house_co-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'CARBON MONOXIDE',
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'carbon_monoxide',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House CO',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:molecule-co',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_co',
@@ -149,12 +149,12 @@
 # name: test_zone_device_classes[binary_sensor.house_front_door-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'BURG EE DELAY',
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'opening',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Front Door',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:door-closed-lock',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_front_door',
@@ -204,12 +204,12 @@
 # name: test_zone_device_classes[binary_sensor.house_front_door_2-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'WATER',
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'moisture',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Front Door',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:water',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_front_door_2',
@@ -259,12 +259,12 @@
 # name: test_zone_device_classes[binary_sensor.house_garage_window-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'BURG EE DELAY',
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'opening',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Garage Window',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:door-closed-lock',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_garage_window',
@@ -314,12 +314,12 @@
 # name: test_zone_device_classes[binary_sensor.house_hall_motion-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'BURG INTERIOR',
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'motion',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Hall Motion',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:motion-sensor',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_hall_motion',
@@ -369,12 +369,12 @@
 # name: test_zone_device_classes[binary_sensor.house_hall_motion_pir-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'FIRE',
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'smoke',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Hall Motion PIR',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:fire',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_hall_motion_pir',
@@ -424,12 +424,12 @@
 # name: test_zone_device_classes[binary_sensor.house_interior-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'BURG INTERIOR',
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'motion',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Interior',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:motion-sensor',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_interior',
@@ -479,12 +479,12 @@
 # name: test_zone_device_classes[binary_sensor.house_kitchen_window-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'BURG PERIM INST',
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'opening',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Kitchen Window',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-closed',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_kitchen_window',
@@ -534,11 +534,11 @@
 # name: test_zone_device_classes[binary_sensor.house_lid-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'BURG BOX TAMPER',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Lid',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:shield-off-outline',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_lid',
@@ -588,11 +588,11 @@
 # name: test_zone_device_classes[binary_sensor.house_lights-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'AUTOMATION',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Lights',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:home-automation',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_lights',
@@ -642,11 +642,11 @@
 # name: test_zone_device_classes[binary_sensor.house_living_room_pir-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'BURG 24HR',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Living Room PIR',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:shield-alert',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_living_room_pir',
@@ -696,12 +696,12 @@
 # name: test_zone_device_classes[binary_sensor.house_motion-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'BURG PERIM INST',
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'opening',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Motion',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:window-closed',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_motion',
@@ -751,10 +751,10 @@
 # name: test_zone_device_classes[binary_sensor.house_odd-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'SOMETHING NEW',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Odd',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_odd',
@@ -804,11 +804,11 @@
 # name: test_zone_device_classes[binary_sensor.house_panic-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'PANIC',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Panic',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:alert-octagon',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_panic',
@@ -858,12 +858,12 @@
 # name: test_zone_device_classes[binary_sensor.house_smoke-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      'bypassed': None,
+      'bypassed': False,
       'definition': 'FIRE',
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'smoke',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'House Smoke',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:fire',
-      'trouble': None,
+      'trouble': False,
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.house_smoke',

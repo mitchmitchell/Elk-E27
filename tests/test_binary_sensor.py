@@ -1,12 +1,27 @@
 # ruff: noqa: S101, TC001, TC002
-"""Zone device classes through the binary_sensor platform (#101, #102)."""
+"""
+Zone device classes through the binary_sensor platform (#101, #102).
+
+The tests run on a loaded entry against an in-process SimulatedPanel (zones_panel
+or a panel built by _definition_panel) and assert on Home Assistant state and the
+entity registry. The entry stores the discovery MAC so unique ids keep the panel
+MAC key, because SimulatedPanel reports no MAC.
+test_device_class_stays_fixed_mid_session
+and test_zone_turning_undefined_stays_until_reload stay hand-built because
+SimulatedPanel in elke27 0.8.0 has no way to change a zone's definition while a
+client is connected, and the coordinator does not re-read definitions on a zone
+status report. The simulator reports no zone_type, so the misleading zone types
+in ZONES are not sent to the panel; names are still misleading.
+"""
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 import dataclasses
 import json
 from pathlib import Path
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from elke27_lib import ZoneDefinition, ZoneState
@@ -18,6 +33,7 @@ from elke27_lib.events import (
     UNSET_SESSION_ID,
     ZoneStatusUpdated,
 )
+from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -26,11 +42,20 @@ from pytest_homeassistant_custom_component.common import (
 from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
 from syrupy.assertion import SnapshotAssertion
 
+from custom_components.elke27.const import CONF_PANEL_MAC
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from tests.conftest import ClientHarness
+from tests.conftest import (
+    PANEL_MAC,
+    ClientHarness,
+    settle_panel,
+    simulated_panel_client,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Mapping
 
 # (name, definition, zone_type). The class comes from the definition only;
 # names and zone types are deliberately misleading to prove they are ignored.
@@ -74,29 +99,41 @@ EXPECTED = {
 }
 
 
-def _apply_zones(mock_client: ClientHarness) -> None:
-    mock_client.snapshot = dataclasses.replace(
-        mock_client.snapshot,
-        zones=MappingProxyType(
-            {
-                zid: ZoneState(zone_id=zid, name=name, area_id=1, open=False)
-                for zid, (name, _, _) in ZONES.items()
-            }
-        ),
-        zone_definitions=MappingProxyType(
-            {
-                zid: ZoneDefinition(
-                    zone_id=zid, name=name, definition=definition, zone_type=zone_type
-                )
-                for zid, (name, definition, zone_type) in ZONES.items()
-            }
-        ),
+@pytest.fixture
+def zones_panel() -> Iterator[SimulatedPanel]:
+    """Yield a SimulatedPanel with the ZONES table, all zones closed."""
+    panel = SimulatedPanel(
+        areas={1: SimulatedArea(name="House")},
+        zones={
+            zid: SimulatedZone(name=name, definition=definition)
+            for zid, (name, definition, _) in ZONES.items()
+        },
+    )
+    with simulated_panel_client(panel):
+        yield panel
+
+
+def _definition_panel(
+    definitions: Mapping[int, str | None], *, open_zones: tuple[int, ...] = ()
+) -> SimulatedPanel:
+    """Return a panel whose zones Z<n> carry the given definitions."""
+    return SimulatedPanel(
+        areas={1: SimulatedArea(name="House")},
+        zones={
+            zid: SimulatedZone(
+                name=f"Z{zid}", definition=definition, open=zid in open_zones
+            )
+            for zid, definition in definitions.items()
+        },
     )
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     with patch("custom_components.elke27.PLATFORMS", [Platform.BINARY_SENSOR]):
         entry.add_to_hass(hass)
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_PANEL_MAC: PANEL_MAC.replace(":", "")}
+        )
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
 
@@ -111,15 +148,14 @@ def _entity_id_by_zone(
     }
 
 
+@pytest.mark.usefixtures("zones_panel")
 async def test_zone_device_classes(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     snapshot: SnapshotAssertion,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
 ) -> None:
     """Pin each zone's device class, name and state."""
-    _apply_zones(mock_client)
     await _setup(hass, mock_config_entry)
     await snapshot_platform(
         hass,
@@ -129,14 +165,13 @@ async def test_zone_device_classes(
     )
 
 
+@pytest.mark.usefixtures("zones_panel")
 async def test_device_class_follows_definition_only(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
 ) -> None:
     """Each definition maps to its class; names and zone types never matter."""
-    _apply_zones(mock_client)
     await _setup(hass, mock_config_entry)
     ids = _entity_id_by_zone(entity_registry, mock_config_entry)
     assert set(ids) == set(EXPECTED)
@@ -150,14 +185,13 @@ async def test_device_class_follows_definition_only(
         assert state.attributes.get("device_class") == expected, zid
 
 
+@pytest.mark.usefixtures("zones_panel")
 async def test_name_does_not_change_device_class(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
 ) -> None:
     """The same definition gets the same class whatever the zone is called."""
-    _apply_zones(mock_client)
     await _setup(hass, mock_config_entry)
     ids = _entity_id_by_zone(entity_registry, mock_config_entry)
 
@@ -176,14 +210,13 @@ async def test_name_does_not_change_device_class(
     assert cls(11) == "moisture"
 
 
+@pytest.mark.usefixtures("zones_panel")
 async def test_user_device_class_override_survives_reload(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
 ) -> None:
     """Motion is only the default: a 'Show as' override survives a reload."""
-    _apply_zones(mock_client)
     await _setup(hass, mock_config_entry)
     entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[3]
     entity_registry.async_update_entity(entity_id, device_class="window")
@@ -230,6 +263,36 @@ async def _panel_reports_open(
     await hass.async_block_till_done()
 
 
+@pytest.fixture
+def use_panel() -> Iterator[Callable[[SimulatedPanel], SimulatedPanel]]:
+    """Return a function that connects the hub to a panel for this test."""
+    with ExitStack() as stack:
+
+        def use(panel: SimulatedPanel) -> SimulatedPanel:
+            stack.enter_context(simulated_panel_client(panel))
+            return panel
+
+        yield use
+
+
+async def _panel_opens(
+    hass: HomeAssistant, panel: SimulatedPanel, *zone_ids: int
+) -> None:
+    """Open the zones on the simulated panel and let the reports reach hass."""
+    for zone_id in zone_ids:
+        panel.set_zone(zone_id, open=True)
+    await settle_panel(hass, panel)
+
+
+async def _reload_on(
+    hass: HomeAssistant, entry: MockConfigEntry, panel: SimulatedPanel
+) -> None:
+    """Reload the entry against `panel`, as after the panel was reprogrammed."""
+    with simulated_panel_client(panel):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
 def _attributes(hass: HomeAssistant, entity_id: str) -> dict:
     state = hass.states.get(entity_id)
     assert state is not None
@@ -240,10 +303,9 @@ async def test_show_as_device_class_uses_home_assistant_state_icons(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    zones_panel: SimulatedPanel,
 ) -> None:
     """After 'Show as' Door the state carries no icon, so HA's door icons show."""
-    _apply_zones(mock_client)
     await _setup(hass, mock_config_entry)
     ids = _entity_id_by_zone(entity_registry, mock_config_entry)
     door, window = ids[1], ids[2]
@@ -254,7 +316,7 @@ async def test_show_as_device_class_uses_home_assistant_state_icons(
     assert "icon" not in _attributes(hass, door)
     assert _attributes(hass, door)["device_class"] == "door"
 
-    await _panel_reports_open(hass, mock_client, 1, 2)
+    await _panel_opens(hass, zones_panel, 1, 2)
     assert hass.states.get(door).state == "on"
     assert "icon" not in _attributes(hass, door)
     assert hass.states.get(window).state == "on"
@@ -269,11 +331,10 @@ async def test_every_show_as_device_class_drops_the_zone_icon(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    zones_panel: SimulatedPanel,
     device_class: str,
 ) -> None:
     """Every 'Show as' choice clears the icon, closed and open, not only Door."""
-    _apply_zones(mock_client)
     await _setup(hass, mock_config_entry)
     door = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
     entity_registry.async_update_entity(door, device_class=device_class)
@@ -282,7 +343,7 @@ async def test_every_show_as_device_class_drops_the_zone_icon(
     assert "icon" not in _attributes(hass, door)
     assert _attributes(hass, door)["device_class"] == device_class
 
-    await _panel_reports_open(hass, mock_client, 1)
+    await _panel_opens(hass, zones_panel, 1)
     assert hass.states.get(door).state == "on"
     assert "icon" not in _attributes(hass, door)
     assert _attributes(hass, door)["device_class"] == device_class
@@ -300,19 +361,18 @@ async def test_definition_icon_follows_zone_state(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    zones_panel: SimulatedPanel,
     zone_id: int,
     closed_icon: str,
     open_icon: str,
 ) -> None:
     """Fire, Water and Panic zones show their own icon for clear and tripped."""
-    _apply_zones(mock_client)
     await _setup(hass, mock_config_entry)
     entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[zone_id]
     assert hass.states.get(entity_id).state == "off"
     assert _attributes(hass, entity_id)["icon"] == closed_icon
 
-    await _panel_reports_open(hass, mock_client, zone_id)
+    await _panel_opens(hass, zones_panel, zone_id)
     assert hass.states.get(entity_id).state == "on"
     assert _attributes(hass, entity_id)["icon"] == open_icon
 
@@ -356,17 +416,17 @@ async def test_padded_or_lower_case_fire_matches_canonical(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
     raw: str,
 ) -> None:
     """Each spelling of FIRE gets the smoke class and the fire icons."""
-    _apply_definitions(mock_client, {1: raw})
+    panel = use_panel(_definition_panel({1: raw}))
     await _setup(hass, mock_config_entry)
     entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
     assert entity_registry.async_get(entity_id).original_device_class == "smoke"
     assert _attributes(hass, entity_id)["device_class"] == "smoke"
     assert _attributes(hass, entity_id)["icon"] == "mdi:fire"
-    await _panel_reports_open(hass, mock_client, 1)
+    await _panel_opens(hass, panel, 1)
     assert _attributes(hass, entity_id)["icon"] == "mdi:fire-alert"
 
 
@@ -375,17 +435,17 @@ async def test_padded_or_lower_case_entry_delay_matches_canonical(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
     raw: str,
 ) -> None:
     """A multi-word definition gets the same class and both icons in any spelling."""
-    _apply_definitions(mock_client, {1: raw})
+    panel = use_panel(_definition_panel({1: raw}))
     await _setup(hass, mock_config_entry)
     entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
     assert entity_registry.async_get(entity_id).original_device_class == "opening"
     assert _attributes(hass, entity_id)["device_class"] == "opening"
     assert _attributes(hass, entity_id)["icon"] == "mdi:door-closed-lock"
-    await _panel_reports_open(hass, mock_client, 1)
+    await _panel_opens(hass, panel, 1)
     assert _attributes(hass, entity_id)["icon"] == "mdi:door-open"
 
 
@@ -396,11 +456,11 @@ async def test_definition_attribute_keeps_panel_text(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
     raw: str,
 ) -> None:
     """The definition attribute is the panel's own text, not the lookup key."""
-    _apply_definitions(mock_client, {1: raw})
+    use_panel(_definition_panel({1: raw}))
     await _setup(hass, mock_config_entry)
     entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
     assert _attributes(hass, entity_id)["definition"] == raw
@@ -411,17 +471,17 @@ async def test_unknown_definition_stays_generic(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
     raw: str,
 ) -> None:
     """An unknown definition has no class and no icon, closed or open."""
-    _apply_definitions(mock_client, {1: raw})
+    panel = use_panel(_definition_panel({1: raw}))
     await _setup(hass, mock_config_entry)
     entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
     assert entity_registry.async_get(entity_id).original_device_class is None
     assert "device_class" not in _attributes(hass, entity_id)
     assert "icon" not in _attributes(hass, entity_id)
-    await _panel_reports_open(hass, mock_client, 1)
+    await _panel_opens(hass, panel, 1)
     assert hass.states.get(entity_id).state == "on"
     assert "icon" not in _attributes(hass, entity_id)
 
@@ -433,11 +493,11 @@ async def test_undefined_in_any_spelling_is_skipped(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
     raw: str,
 ) -> None:
     """UNDEFINED in any case or padding creates no entity; other zones still do."""
-    _apply_definitions(mock_client, {1: raw, 2: "FIRE"})
+    use_panel(_definition_panel({1: raw, 2: "FIRE"}))
     await _setup(hass, mock_config_entry)
     assert set(_entity_id_by_zone(entity_registry, mock_config_entry)) == {2}
 
@@ -447,11 +507,11 @@ async def test_blank_definition_is_generic_and_not_skipped(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
     raw: str | None,
 ) -> None:
     """A missing or blank definition gives a generic entity with no icon."""
-    _apply_definitions(mock_client, {1: raw})
+    use_panel(_definition_panel({1: raw}))
     await _setup(hass, mock_config_entry)
     entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
     assert entity_registry.async_get(entity_id).original_device_class is None
@@ -463,10 +523,10 @@ async def test_show_as_on_padded_definition_uses_home_assistant_state_icons(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
 ) -> None:
     """#235 holds for a padded definition: Show as Door drops both icons."""
-    _apply_definitions(mock_client, {1: " burg ee delay ", 2: "Burg Perim Inst"})
+    panel = use_panel(_definition_panel({1: " burg ee delay ", 2: "Burg Perim Inst"}))
     await _setup(hass, mock_config_entry)
     ids = _entity_id_by_zone(entity_registry, mock_config_entry)
     door, window = ids[1], ids[2]
@@ -476,7 +536,7 @@ async def test_show_as_on_padded_definition_uses_home_assistant_state_icons(
     assert "icon" not in _attributes(hass, door)
     assert _attributes(hass, door)["device_class"] == "door"
     assert entity_registry.async_get(door).original_device_class == "opening"
-    await _panel_reports_open(hass, mock_client, 1, 2)
+    await _panel_opens(hass, panel, 1, 2)
     assert "icon" not in _attributes(hass, door)
     assert _attributes(hass, window)["icon"] == "mdi:window-open"
     assert _attributes(hass, window)["device_class"] == "opening"
@@ -490,12 +550,12 @@ async def test_show_as_on_zone_without_default_class_drops_icon(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
     raw: str,
     icon: str,
 ) -> None:
     """Show as on a zone with no default class still hands the icon to HA."""
-    _apply_definitions(mock_client, {1: raw})
+    panel = use_panel(_definition_panel({1: raw}))
     await _setup(hass, mock_config_entry)
     zone = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
     assert entity_registry.async_get(zone).original_device_class is None
@@ -503,7 +563,7 @@ async def test_show_as_on_zone_without_default_class_drops_icon(
     entity_registry.async_update_entity(zone, device_class="safety")
     await hass.async_block_till_done()
     assert "icon" not in _attributes(hass, zone)
-    await _panel_reports_open(hass, mock_client, 1)
+    await _panel_opens(hass, panel, 1)
     assert "icon" not in _attributes(hass, zone)
 
 
@@ -511,10 +571,10 @@ async def test_clearing_show_as_restores_definition_icon(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
 ) -> None:
     """Clearing Show as brings back the definition icon for a padded definition."""
-    _apply_definitions(mock_client, {1: " burg ee delay "})
+    use_panel(_definition_panel({1: " burg ee delay "}))
     await _setup(hass, mock_config_entry)
     door = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
     entity_registry.async_update_entity(door, device_class="door")
@@ -529,10 +589,10 @@ async def test_padded_definition_and_show_as_survive_reload(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
 ) -> None:
     """After a reload the same entities keep their class, icons and Show as."""
-    _apply_definitions(mock_client, {1: " burg ee delay ", 2: "fire "})
+    use_panel(_definition_panel({1: " burg ee delay ", 2: "fire "}))
     await _setup(hass, mock_config_entry)
     before = _entity_id_by_zone(entity_registry, mock_config_entry)
     entity_registry.async_update_entity(before[1], device_class="door")
@@ -552,7 +612,7 @@ async def test_zone_has_no_icon_translation_while_show_as_relies_on_icon_none(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
 ) -> None:
     """
     icons.json must not give the zone translation key an icon (#260 item 7).
@@ -561,7 +621,7 @@ async def test_zone_has_no_icon_translation_while_show_as_relies_on_icon_none(
     entry would hide HA's state icons after Show as even though the backend still
     reports no icon. The key comes from the entity set up through the integration.
     """
-    _apply_definitions(mock_client, {1: "FIRE"})
+    use_panel(_definition_panel({1: "FIRE"}))
     await _setup(hass, mock_config_entry)
     entity_id = _entity_id_by_zone(entity_registry, mock_config_entry)[1]
     key = entity_registry.async_get(entity_id).translation_key
@@ -595,16 +655,16 @@ async def test_reload_takes_new_definition_without_duplicate(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
+    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
 ) -> None:
     """After a reload the class follows the new definition on the same entity."""
-    _apply_definitions(mock_client, {1: "BURG EE DELAY"})
+    panel = use_panel(_definition_panel({1: "BURG EE DELAY"}))
     await _setup(hass, mock_config_entry)
     before = _entity_id_by_zone(entity_registry, mock_config_entry)
-    _redefine(mock_client, 1, " water ")
-    await _panel_reports_open(hass, mock_client, 1)
-    assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
-    await hass.async_block_till_done()
+    await _panel_opens(hass, panel, 1)
+    await _reload_on(
+        hass, mock_config_entry, _definition_panel({1: " water "}, open_zones=(1,))
+    )
     assert _entity_id_by_zone(entity_registry, mock_config_entry) == before
     zone = before[1]
     assert entity_registry.async_get(zone).original_device_class == "moisture"

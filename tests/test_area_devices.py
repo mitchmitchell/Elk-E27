@@ -1,18 +1,35 @@
 # ruff: noqa: S101, TC002, PLR2004, ARG001
-"""Tests for E2 per-area devices."""
+"""
+Tests for E2 per-area devices.
+
+The area device placement, full-snapshot, removal and service-target tests run on
+a loaded entry against an in-process SimulatedPanel (panel_simulator or a panel
+built by _zones_panel) and assert on the device and entity registries. The entry
+stores the discovery MAC so device identifiers keep the panel MAC key, because
+SimulatedPanel reports no MAC. test_new_area_after_setup_creates_device stays
+hand-built until the simulator can change its inventory at runtime (G8, #249).
+test_zone_waits_for_its_area_device stays hand-built because SimulatedPanel always
+reports a fresh snapshot, so it cannot produce the stale snapshot that makes a
+zone wait for its area. The area_device_info and device_info_for_zone unit tests
+stay hand-built because they pass snapshots straight to those helpers, including
+the MAC and entry-id identity tiers and a missing coordinator snapshot.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack
 import dataclasses
 from types import MappingProxyType
 from unittest.mock import MagicMock
 
 from elke27_lib import AreaState, ZoneState
+from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.elke27 import async_remove_config_entry_device
-from custom_components.elke27.const import DOMAIN
+from custom_components.elke27.const import CONF_PANEL_MAC, DOMAIN
 from custom_components.elke27.entity import (
     area_device_identifier,
     area_device_info,
@@ -26,13 +43,26 @@ from custom_components.elke27.services import _entity_ids_from_service_call
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from tests.conftest import ClientHarness, panel_snapshot
+from tests.conftest import (
+    PANEL_MAC,
+    ClientHarness,
+    panel_snapshot,
+    simulated_panel_client,
+)
 
 KEY = "00:11:22:33:44:55"
 
 
+def _store_panel_mac(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Store the discovery MAC, since SimulatedPanel reports no MAC."""
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_PANEL_MAC: PANEL_MAC.replace(":", "")}
+    )
+
+
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     entry.add_to_hass(hass)
+    _store_panel_mac(hass, entry)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
@@ -42,6 +72,26 @@ def _device(hass: HomeAssistant, identifier: str) -> dr.DeviceEntry | None:
     return devices[0] if devices else None
 
 
+type UsePanel = Callable[[SimulatedPanel], SimulatedPanel]
+
+
+@pytest.fixture
+def use_panel() -> Iterator[UsePanel]:
+    """Return a function that connects the hub to a panel for this test."""
+    with ExitStack() as stack:
+
+        def use(panel: SimulatedPanel) -> SimulatedPanel:
+            stack.enter_context(simulated_panel_client(panel))
+            return panel
+
+        yield use
+
+
+def _zones_panel(zones: dict[int, SimulatedZone]) -> SimulatedPanel:
+    """Return a SimulatedPanel with area 1 "House" and the given zones."""
+    return SimulatedPanel(areas={1: SimulatedArea(name="House")}, zones=zones)
+
+
 def _with_areas(
     snapshot: object, areas: dict[int, AreaState], **kwargs: object
 ) -> object:
@@ -49,18 +99,19 @@ def _with_areas(
 
 
 async def test_area_device_and_entity_placement(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
 ) -> None:
     """Area panel and its zones sit on the area device; the rest on the panel."""
-    mock_client.snapshot = dataclasses.replace(
-        panel_snapshot(),
-        zones=MappingProxyType(
+    use_panel(
+        _zones_panel(
             {
-                1: ZoneState(zone_id=1, name="Front Door", area_id=1, open=False),
-                2: ZoneState(zone_id=2, name="Shed", area_id=None, open=False),
-                3: ZoneState(zone_id=3, name="Gate", area_id=7, open=False),
+                1: SimulatedZone(name="Front Door"),
+                2: SimulatedZone(name="Shed", area_id=None),
+                3: SimulatedZone(name="Gate", area_id=7),
             }
-        ),
+        )
     )
     await _setup(hass, mock_config_entry)
 
@@ -140,15 +191,12 @@ async def test_zone_waits_for_its_area_device(
 
 
 async def test_zone_on_panel_device_when_snapshot_full(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
 ) -> None:
     """A full snapshot without the zone's area puts the zone on the panel device."""
-    mock_client.snapshot = dataclasses.replace(
-        panel_snapshot(),
-        zones=MappingProxyType(
-            {3: ZoneState(zone_id=3, name="Gate", area_id=7, open=False)}
-        ),
-    )
+    use_panel(_zones_panel({3: SimulatedZone(name="Gate", area_id=7)}))
     await _setup(hass, mock_config_entry)
     registry = er.async_get(hass)
     entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, f"{KEY}:3")
@@ -178,8 +226,9 @@ async def test_new_area_after_setup_creates_device(
     assert hass.states.get("alarm_control_panel.area_2") is not None
 
 
+@pytest.mark.usefixtures("panel_simulator")
 async def test_remove_config_entry_device(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
 ) -> None:
     """Only an area device the panel no longer reports can be deleted."""
     await _setup(hass, mock_config_entry)
@@ -201,11 +250,13 @@ async def test_remove_config_entry_device(
     assert not await async_remove_config_entry_device(hass, mock_config_entry, gone)
 
 
+@pytest.mark.usefixtures("panel_simulator")
 async def test_setup_keeps_unlisted_area_device(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
 ) -> None:
     """Setup never detaches area devices; the user removes stale ones."""
     mock_config_entry.add_to_hass(hass)
+    _store_panel_mac(hass, mock_config_entry)
     registry = dr.async_get(hass)
     stale = registry.async_get_or_create(
         config_entry_id=mock_config_entry.entry_id,
@@ -299,8 +350,9 @@ def test_area_identifier_round_trip() -> None:
     assert area_id_from_device_identifier("other", identifier) is None
 
 
+@pytest.mark.usefixtures("panel_simulator")
 async def test_area_device_service_target_filters_platform(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
 ) -> None:
     """An area-device target yields only the service's own platform."""
     await _setup(hass, mock_config_entry)
@@ -321,14 +373,15 @@ async def test_area_device_service_target_filters_platform(
     ]
 
 
+@pytest.mark.usefixtures("panel_simulator")
 async def test_cleanup_and_delete_route_through_area_has_device(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The delete check follows area_has_device (one Q2 switch)."""
     mock_config_entry.add_to_hass(hass)
+    _store_panel_mac(hass, mock_config_entry)
     registry = dr.async_get(hass)
     unlisted = registry.async_get_or_create(
         config_entry_id=mock_config_entry.entry_id,

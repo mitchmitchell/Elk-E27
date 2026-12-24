@@ -16,8 +16,7 @@ until the simulator can script ee_timer and a lagging arm_cmd_state (#249).
 test_definition_name_wins_over_zone_name and
 test_faulted_zone_definition_name_wins_over_zone_name stay hand-built because
 SimulatedPanel gives each zone definition the zone's own name, so the names
-cannot differ there; they use stand-in zone objects so they add no hand-built
-ZoneState.
+cannot differ there.
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ import dataclasses
 import importlib.util
 from pathlib import Path
 import sys
-from types import MappingProxyType, SimpleNamespace
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 import unittest
 from unittest.mock import AsyncMock, MagicMock
@@ -429,36 +428,12 @@ class ZoneEntityTest(unittest.TestCase):
 
     def test_definition_name_wins_over_zone_name(self) -> None:
         """The zone entity is named from its ZoneDefinition, not the raw zone name."""
-        zone = SimpleNamespace(
-            zone_id=7, name="Raw", area_id=1, open=True, bypassed=False, trouble=False
-        )
-        definition = ZoneDefinition(
-            zone_id=7, name="Kitchen Window", definition="BURG PERIM INST"
-        )
-        snapshot = _snapshot(zones={7: zone}, zone_definitions={7: definition})
-        entity = Elke27ZoneBinarySensor(
-            _bound(_hub(), snapshot), _entry(), 7, zone, definition
-        )
-        assert entity.name == "Kitchen Window"
+        assert self._perimeter_zone(open_state=True).name == "Patio Door"
 
     def test_faulted_zone_definition_name_wins_over_zone_name(self) -> None:
         """Area faulted_zones list the ZoneDefinition name, not the raw zone name."""
-        base = _two_area_snapshot()
-        zones = dict(base.zones)
-        zones[1] = SimpleNamespace(
-            zone_id=1, name="Front Raw", area_id=1, open=True, bypassed=False
-        )
-        snapshot = _snapshot(
-            areas=dict(base.areas),
-            zones=zones,
-            zone_definitions={
-                1: ZoneDefinition(
-                    zone_id=1, name="Entry Door", definition="BURG PERIM INST"
-                )
-            },
-        )
-        attrs = _area_entity(snapshot, _hub()).extra_state_attributes
-        assert attrs["faulted_zones"] == ["Entry Door", "Back Door"]
+        attrs = _area_entity(_two_area_snapshot(), _hub()).extra_state_attributes
+        assert attrs["faulted_zones"] == ["Front Door", "Rear Door"]
 
     def _perimeter_zone(self, *, open_state: bool) -> Any:
         zone = ZoneState(zone_id=3, name="Patio", open=open_state)
