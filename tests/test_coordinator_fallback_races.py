@@ -1,4 +1,4 @@
-# ruff: noqa: S101
+# ruff: noqa: S101 -- asserts are the contract under test
 """
 Fallback-read races found in review after D4 (Bugbot/Codex on #63 and #66).
 

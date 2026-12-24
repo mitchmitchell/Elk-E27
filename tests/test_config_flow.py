@@ -1,15 +1,13 @@
-# ruff: noqa: S101, SLF001, TC001, TC002, TC003
+# ruff: noqa: S101, SLF001 -- asserts are the contract under test; the test seeds and reads the flow's discovered panels
 """Tests for the Elke27 config flow (manual path)."""
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
-from contextlib import AbstractContextManager
 import dataclasses
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, call, create_autospec, patch
 
 from elke27_lib import LinkKeys
@@ -28,7 +26,6 @@ from elke27_lib.errors import (
     Elke27TimeoutError,
     InvalidCredentials,
 )
-import probatio
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -51,7 +48,6 @@ from custom_components.elke27.const import (
 )
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import CONF_HOST, CONF_PORT
-from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.selector import SelectSelector
@@ -65,6 +61,14 @@ from tests.conftest import (
     PORT,
     panel_snapshot,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+    from contextlib import AbstractContextManager
+
+    import probatio
+
+    from homeassistant.core import HomeAssistant
 
 ACCESS_CODE = "908172"
 PASSPHRASE = "secret-passphrase"
