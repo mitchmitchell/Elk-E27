@@ -5,6 +5,17 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
+### Upgrade
+- **Update in the Marketplace or HACS and restart Home Assistant.** No re-link, no delete
+  and re-add. Entity IDs, registry IDs, areas, automations, dashboards and history are
+  kept. Minimum Home Assistant is unchanged (2026.10.0).
+- Uses `elke27` 0.8.0 (was 0.7.0), which the Marketplace or HACS installs with the update.
+- **Garage doors:** the `cover` (garage door) platform is still intentionally left out of
+  this release until opening and closing a real garage door has been verified on hardware.
+  See [Garage doors](README.md#garage-doors).
+
 ### Added
 - `elke27.alarm_arm_automatic` can return optional response data listing the zones it
   bypassed, so an automation can pass them to a notification. Set a response variable on
@@ -21,6 +32,13 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   returns as soon as the panel has answered, instead of waiting up to 5 seconds when no
   panel table changed, so setup and refreshes finish sooner. Part of
   [#249](https://github.com/mitchmitchell/Elk-E27/issues/249).
+
+### Docs
+- The `elke27.alarm_arm_automatic` push-notification example now sends a notification only
+  when this call bypassed a zone, using an `if`/`then` step and a `title`, and keeps the
+  generic `notify.my_phone` placeholder. The UI Automation Editor note now covers the
+  **If-then** option and reminds readers that `!secret` works only in YAML. See
+  [Response data](README.md#response-data-zones-bypassed-while-arming).
 
 ## [0.6.0] - 2026-12-18
 

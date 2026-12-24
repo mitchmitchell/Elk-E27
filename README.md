@@ -245,6 +245,7 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
+| 0.7.0 | [0.8.0](https://pypi.org/project/elke27/0.8.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage door covers left out until verified on hardware) |
 | 0.6.0 | [0.7.0](https://pypi.org/project/elke27/0.7.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage door covers left out until verified on hardware) |
 | 0.5.3 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
 | 0.5.2 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 5 at `c167ae9` (install and restart only) | Docs-only release: installed on TEST hardware Dec 5 at `c167ae9` with elke27 0.6.0, entities and registry unchanged; no arm or disarm run; garage doors waived (not hardware-tested) |
@@ -577,7 +578,8 @@ the call are not. An area that was already armed or in its exit delay is reporte
 `already_armed`, and any zones this call had already bypassed are still listed, because
 they stay bypassed.
 
-Example: arm away when everyone leaves, then notify which zones were bypassed.
+Example: arm away when everyone leaves, then notify which zones were bypassed
+(only if this call bypassed any).
 
 ```yaml
 alias: Arm away when everyone leaves
@@ -593,21 +595,35 @@ actions:
       mode: away
       code: !secret elk_alarm_code
     response_variable: arm_result
-  - action: notify.send_message
-    target:
-      entity_id: notify.my_phone                 # example notify entity
-    data:
-      message: >-
-        {% if arm_result.any_bypassed %}
-          Armed away. Bypassed zones: {{ arm_result.bypassed_zone_labels | join(', ') }}
-        {% else %}
-          Armed away. No zones were bypassed.
-        {% endif %}
+  - if:
+      - condition: template
+        value_template: "{{ arm_result.any_bypassed }}"
+    then:
+      - action: notify.send_message
+        target:
+          entity_id: notify.my_phone             # example notify entity
+        data:
+          title: "Elk E27 armed ({{ arm_result.mode }})"
+          message: "Bypassed zones: {{ arm_result.bypassed_zone_labels | join(', ') }}."
 ```
 
-In the UI Automation Editor, add the **Arm automatic** action, open its menu and choose
-**Response variable**, then give the variable a name (for example `arm_result`). Later
-actions can use that variable in templates, as in the example above.
+In the UI Automation Editor, add the **Arm automatic** action, open its menu (⋮) and choose
+**Response variable**, then enter `arm_result` as the variable name. Later actions can use
+that variable in templates. To send a notification only when zones were bypassed, as in the
+example above, add an **If-then** step with a template condition
+`{{ arm_result.any_bypassed }}` and put the notify action in **Then**, using
+`{{ arm_result.bypassed_zone_labels | join(', ') }}` in the message. If you want a
+notification even when no zones were bypassed, add the notify action directly instead.
+
+`!secret` works only in YAML files that the UI does not manage. In the UI editor, enter the
+code directly, and keep any automation that uses `!secret` in a
+[package](https://www.home-assistant.io/docs/configuration/packages/) or a separately
+included automation file, not in the UI-managed `automations.yaml` (see the `!secret` note
+under [Examples](#examples)).
+
+If an area was already armed before the call, it is reported as `already_armed` with
+`bypassed_zones: []`, so `any_bypassed` is `false` and this **If-then** example sends no
+notification.
 
 #### `elke27_arm_automatic_failed` event
 
@@ -1144,6 +1160,16 @@ whole °F, so setpoints you set in °C are rounded.
 ---
 
 ## Upgrading
+
+### To 0.7.0
+
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and
+re-add. Entity IDs stay the same. Your automations and dashboards keep working. This release
+uses `elke27` 0.8.0, which is installed with the update. `elke27.alarm_arm_automatic` can
+now return optional response data listing the zones it bypassed; see
+[Response data](#response-data-zones-bypassed-while-arming). The `cover` (garage door)
+platform is still left out until opening and closing a real garage door has been verified
+on hardware. See [Garage doors](#garage-doors).
 
 ### To 0.6.0
 
