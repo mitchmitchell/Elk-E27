@@ -10,13 +10,11 @@ test_device_class_stays_fixed_mid_session
 and test_zone_turning_undefined_stays_until_reload stay hand-built because
 SimulatedPanel in elke27 0.8.0 has no way to change a zone's definition while a
 client is connected, and the coordinator does not re-read definitions on a zone
-status report. The simulator reports no zone_type, so the misleading zone types
-in ZONES are not sent to the panel; names are still misleading.
+status report. Names in ZONES are deliberately misleading.
 """
 
 from __future__ import annotations
 
-from contextlib import ExitStack
 import dataclasses
 import json
 from pathlib import Path
@@ -42,40 +40,37 @@ from pytest_homeassistant_custom_component.common import (
 from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
 from syrupy.assertion import SnapshotAssertion
 
-from custom_components.elke27.const import CONF_PANEL_MAC
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from tests.conftest import (
-    PANEL_MAC,
     ClientHarness,
     settle_panel,
     simulated_panel_client,
+    store_panel_mac,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
 
-# (name, definition, zone_type). The class comes from the definition only;
-# names and zone types are deliberately misleading to prove they are ignored.
 ZONES = {
-    1: ("Front Door", "BURG EE DELAY", None),
-    2: ("Kitchen Window", "BURG PERIM INST", None),
-    3: ("Interior", "BURG INTERIOR", None),
-    4: ("Hall Motion", "BURG INTERIOR", None),
-    5: ("Basement Door", "BURG INTERIOR", "Door"),
-    6: ("Motion", "BURG PERIM INST", "Motion"),
-    7: ("Garage Window", "BURG EE DELAY", "Window"),
-    8: ("Smoke", "FIRE", None),
-    9: ("Hall Motion PIR", "FIRE", "Motion"),
-    10: ("Living Room PIR", "BURG 24HR", None),
-    11: ("Front Door", "WATER", "Door"),
-    12: ("Lid", "BURG BOX TAMPER", None),
-    13: ("CO", "CARBON MONOXIDE", None),
-    14: ("Panic", "PANIC", None),
-    15: ("Lights", "AUTOMATION", None),
-    16: ("Odd", "SOMETHING NEW", None),
+    1: ("Front Door", "BURG EE DELAY"),
+    2: ("Kitchen Window", "BURG PERIM INST"),
+    3: ("Interior", "BURG INTERIOR"),
+    4: ("Hall Motion", "BURG INTERIOR"),
+    5: ("Basement Door", "BURG INTERIOR"),
+    6: ("Motion", "BURG PERIM INST"),
+    7: ("Garage Window", "BURG EE DELAY"),
+    8: ("Smoke", "FIRE"),
+    9: ("Hall Motion PIR", "FIRE"),
+    10: ("Living Room PIR", "BURG 24HR"),
+    11: ("Front Door", "WATER"),
+    12: ("Lid", "BURG BOX TAMPER"),
+    13: ("CO", "CARBON MONOXIDE"),
+    14: ("Panic", "PANIC"),
+    15: ("Lights", "AUTOMATION"),
+    16: ("Odd", "SOMETHING NEW"),
 }
 
 # Expected original device class per zone (None = generic binary sensor).
@@ -106,23 +101,19 @@ def zones_panel() -> Iterator[SimulatedPanel]:
         areas={1: SimulatedArea(name="House")},
         zones={
             zid: SimulatedZone(name=name, definition=definition)
-            for zid, (name, definition, _) in ZONES.items()
+            for zid, (name, definition) in ZONES.items()
         },
     )
     with simulated_panel_client(panel):
         yield panel
 
 
-def _definition_panel(
-    definitions: Mapping[int, str | None], *, open_zones: tuple[int, ...] = ()
-) -> SimulatedPanel:
+def _definition_panel(definitions: Mapping[int, str | None]) -> SimulatedPanel:
     """Return a panel whose zones Z<n> carry the given definitions."""
     return SimulatedPanel(
         areas={1: SimulatedArea(name="House")},
         zones={
-            zid: SimulatedZone(
-                name=f"Z{zid}", definition=definition, open=zid in open_zones
-            )
+            zid: SimulatedZone(name=f"Z{zid}", definition=definition)
             for zid, definition in definitions.items()
         },
     )
@@ -131,9 +122,7 @@ def _definition_panel(
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     with patch("custom_components.elke27.PLATFORMS", [Platform.BINARY_SENSOR]):
         entry.add_to_hass(hass)
-        hass.config_entries.async_update_entry(
-            entry, data={**entry.data, CONF_PANEL_MAC: PANEL_MAC.replace(":", "")}
-        )
+        store_panel_mac(hass, entry)
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
 
@@ -171,7 +160,7 @@ async def test_device_class_follows_definition_only(
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
 ) -> None:
-    """Each definition maps to its class; names and zone types never matter."""
+    """Each definition maps to its class; names never matter."""
     await _setup(hass, mock_config_entry)
     ids = _entity_id_by_zone(entity_registry, mock_config_entry)
     assert set(ids) == set(EXPECTED)
@@ -206,7 +195,6 @@ async def test_name_does_not_change_device_class(
     assert cls(6) == "opening"
     # A non-burglary zone named like a motion detector stays generic.
     assert cls(10) is None
-    # A water zone named "Front Door" with zone_type Door is moisture.
     assert cls(11) == "moisture"
 
 
@@ -263,18 +251,6 @@ async def _panel_reports_open(
     await hass.async_block_till_done()
 
 
-@pytest.fixture
-def use_panel() -> Iterator[Callable[[SimulatedPanel], SimulatedPanel]]:
-    """Return a function that connects the hub to a panel for this test."""
-    with ExitStack() as stack:
-
-        def use(panel: SimulatedPanel) -> SimulatedPanel:
-            stack.enter_context(simulated_panel_client(panel))
-            return panel
-
-        yield use
-
-
 async def _panel_opens(
     hass: HomeAssistant, panel: SimulatedPanel, *zone_ids: int
 ) -> None:
@@ -282,15 +258,6 @@ async def _panel_opens(
     for zone_id in zone_ids:
         panel.set_zone(zone_id, open=True)
     await settle_panel(hass, panel)
-
-
-async def _reload_on(
-    hass: HomeAssistant, entry: MockConfigEntry, panel: SimulatedPanel
-) -> None:
-    """Reload the entry against `panel`, as after the panel was reprogrammed."""
-    with simulated_panel_client(panel):
-        assert await hass.config_entries.async_reload(entry.entry_id)
-        await hass.async_block_till_done()
 
 
 def _attributes(hass: HomeAssistant, entity_id: str) -> dict:
@@ -662,9 +629,9 @@ async def test_reload_takes_new_definition_without_duplicate(
     await _setup(hass, mock_config_entry)
     before = _entity_id_by_zone(entity_registry, mock_config_entry)
     await _panel_opens(hass, panel, 1)
-    await _reload_on(
-        hass, mock_config_entry, _definition_panel({1: " water "}, open_zones=(1,))
-    )
+    use_panel(_definition_panel({1: " water "}))
+    assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
     assert _entity_id_by_zone(entity_registry, mock_config_entry) == before
     zone = before[1]
     assert entity_registry.async_get(zone).original_device_class == "moisture"

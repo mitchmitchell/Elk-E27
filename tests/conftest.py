@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Generator, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import dataclasses
 from datetime import UTC, datetime
 from types import MappingProxyType
@@ -35,6 +35,7 @@ from syrupy.assertion import SnapshotAssertion  # noqa: TC002  # fixture annotat
 from custom_components.elke27.const import (
     CONF_INTEGRATION_ID,
     CONF_LINK_KEYS_JSON,
+    CONF_PANEL_MAC,
     DOMAIN,
 )
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry, ConfigFlowResult
@@ -218,6 +219,25 @@ async def settle_panel(hass: HomeAssistant, panel: SimulatedPanel) -> None:
     """Wait for the panel's queued reports to be dispatched and applied in hass."""
     await panel.settled()
     await hass.async_block_till_done()
+
+
+@pytest.fixture
+def use_panel() -> Iterator[Callable[[SimulatedPanel], SimulatedPanel]]:
+    """Return a function that connects the hub to a panel for this test."""
+    with ExitStack() as stack:
+
+        def use(panel: SimulatedPanel) -> SimulatedPanel:
+            stack.enter_context(simulated_panel_client(panel))
+            return panel
+
+        yield use
+
+
+def store_panel_mac(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Store the discovery MAC, since SimulatedPanel reports no MAC."""
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_PANEL_MAC: PANEL_MAC.replace(":", "")}
+    )
 
 
 @pytest.fixture

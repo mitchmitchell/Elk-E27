@@ -17,8 +17,7 @@ the MAC and entry-id identity tiers and a missing coordinator snapshot.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from contextlib import ExitStack
+from collections.abc import Callable
 import dataclasses
 from types import MappingProxyType
 from unittest.mock import MagicMock
@@ -29,7 +28,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.elke27 import async_remove_config_entry_device
-from custom_components.elke27.const import CONF_PANEL_MAC, DOMAIN
+from custom_components.elke27.const import DOMAIN
 from custom_components.elke27.entity import (
     area_device_identifier,
     area_device_info,
@@ -43,26 +42,14 @@ from custom_components.elke27.services import _entity_ids_from_service_call
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from tests.conftest import (
-    PANEL_MAC,
-    ClientHarness,
-    panel_snapshot,
-    simulated_panel_client,
-)
+from tests.conftest import ClientHarness, panel_snapshot, store_panel_mac
 
 KEY = "00:11:22:33:44:55"
 
 
-def _store_panel_mac(hass: HomeAssistant, entry: MockConfigEntry) -> None:
-    """Store the discovery MAC, since SimulatedPanel reports no MAC."""
-    hass.config_entries.async_update_entry(
-        entry, data={**entry.data, CONF_PANEL_MAC: PANEL_MAC.replace(":", "")}
-    )
-
-
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     entry.add_to_hass(hass)
-    _store_panel_mac(hass, entry)
+    store_panel_mac(hass, entry)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
@@ -73,18 +60,6 @@ def _device(hass: HomeAssistant, identifier: str) -> dr.DeviceEntry | None:
 
 
 type UsePanel = Callable[[SimulatedPanel], SimulatedPanel]
-
-
-@pytest.fixture
-def use_panel() -> Iterator[UsePanel]:
-    """Return a function that connects the hub to a panel for this test."""
-    with ExitStack() as stack:
-
-        def use(panel: SimulatedPanel) -> SimulatedPanel:
-            stack.enter_context(simulated_panel_client(panel))
-            return panel
-
-        yield use
 
 
 def _zones_panel(zones: dict[int, SimulatedZone]) -> SimulatedPanel:
@@ -256,7 +231,7 @@ async def test_setup_keeps_unlisted_area_device(
 ) -> None:
     """Setup never detaches area devices; the user removes stale ones."""
     mock_config_entry.add_to_hass(hass)
-    _store_panel_mac(hass, mock_config_entry)
+    store_panel_mac(hass, mock_config_entry)
     registry = dr.async_get(hass)
     stale = registry.async_get_or_create(
         config_entry_id=mock_config_entry.entry_id,
@@ -381,7 +356,7 @@ async def test_cleanup_and_delete_route_through_area_has_device(
 ) -> None:
     """The delete check follows area_has_device (one Q2 switch)."""
     mock_config_entry.add_to_hass(hass)
-    _store_panel_mac(hass, mock_config_entry)
+    store_panel_mac(hass, mock_config_entry)
     registry = dr.async_get(hass)
     unlisted = registry.async_get_or_create(
         config_entry_id=mock_config_entry.entry_id,
