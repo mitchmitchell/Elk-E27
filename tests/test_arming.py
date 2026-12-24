@@ -1,4 +1,4 @@
-# ruff: noqa: S101, PT027
+# ruff: noqa: S101 -- asserts are the contract under test
 """Tests for Elke27 hub arming and disarming."""
 
 from __future__ import annotations
@@ -9,6 +9,8 @@ import sys
 from typing import Any
 import unittest
 from unittest.mock import MagicMock, create_autospec
+
+import pytest
 
 _HAS_DEPS = all(
     importlib.util.find_spec(name) is not None
@@ -145,11 +147,11 @@ class HubArmingTest(unittest.IsolatedAsyncioTestCase):
             self.assertLogs(
                 "custom_components.elke27.coordinator", level="WARNING"
             ) as logs,
-            self.assertRaises(HomeAssistantError) as ctx,
+            pytest.raises(HomeAssistantError) as ctx,
         ):
             await hub.async_arm_area(1, ArmMode.ARMED_AWAY, "1234")
-        assert isinstance(ctx.exception, ServiceValidationError)
-        assert ctx.exception.translation_key == "not_ready"
+        assert isinstance(ctx.value, ServiceValidationError)
+        assert ctx.value.translation_key == "not_ready"
         assert "panel error 11015" in logs.output[0]
         assert "1234" not in logs.output[0]
 
@@ -162,7 +164,7 @@ class HubArmingTest(unittest.IsolatedAsyncioTestCase):
             self.assertLogs(
                 "custom_components.elke27.coordinator", level="WARNING"
             ) as logs,
-            self.assertRaises(HomeAssistantError),
+            pytest.raises(HomeAssistantError),
         ):
             await hub.async_disarm_area(1, "1234")
         assert "Area 1 disarm failed: Denied." in logs.output[0]
@@ -171,7 +173,7 @@ class HubArmingTest(unittest.IsolatedAsyncioTestCase):
         """An unknown arm mode is rejected before reaching the panel."""
         client = _client()
         hub = _hub_with_client(client)
-        with self.assertRaises(HomeAssistantError):
+        with pytest.raises(HomeAssistantError):
             await hub.async_arm_area(1, ArmMode.DISARMED, "1234")
         client.async_arm_area.assert_not_called()
 
@@ -179,14 +181,14 @@ class HubArmingTest(unittest.IsolatedAsyncioTestCase):
         """Non-numeric codes are rejected before reaching the panel."""
         client = _client()
         hub = _hub_with_client(client)
-        with self.assertRaises(HomeAssistantError):
+        with pytest.raises(HomeAssistantError):
             await hub.async_arm_area(1, ArmMode.ARMED_AWAY, "12a4")
         client.async_arm_area.assert_not_called()
 
     async def test_missing_code_raises_pin_required(self) -> None:
         """A missing code raises the PIN-required error the entities expect."""
         hub = _hub_with_client(_client())
-        with self.assertRaises(Elke27PinRequiredError):
+        with pytest.raises(Elke27PinRequiredError):
             await hub.async_arm_area(1, ArmMode.ARMED_AWAY, None)
 
     async def test_library_error_becomes_ha_error(self) -> None:
@@ -196,9 +198,9 @@ class HubArmingTest(unittest.IsolatedAsyncioTestCase):
             "Authentication failed for this operation."
         )
         hub = _hub_with_client(client)
-        with self.assertRaises(HomeAssistantError) as ctx:
+        with pytest.raises(HomeAssistantError) as ctx:
             await hub.async_arm_area(1, ArmMode.ARMED_AWAY, "1234")
-        assert ctx.exception.translation_key == "panel_error"
+        assert ctx.value.translation_key == "panel_error"
         client.async_execute.assert_not_called()
 
     async def test_disarm_uses_library_api(self) -> None:

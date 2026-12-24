@@ -1,9 +1,9 @@
-# ruff: noqa: S101, TC001
+# ruff: noqa: S101 -- asserts are the contract under test
 """An arm whose outcome is unknown reports arm_outcome_unknown in every mode."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from elke27_lib import AreaState, ArmMode
 from elke27_lib.errors import (
@@ -16,9 +16,11 @@ import pytest
 
 from homeassistant.components.alarm_control_panel import AlarmControlPanelEntityFeature
 from homeassistant.const import ATTR_CODE
-from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from tests.conftest import FakeClient, Setup, command_result, snapshot_with
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 ALARM = "alarm_control_panel.house"
 

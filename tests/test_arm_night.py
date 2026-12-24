@@ -1,9 +1,9 @@
-# ruff: noqa: S101, TC001, FBT001
+# ruff: noqa: S101 -- asserts are the contract under test
 """Arm night feature flag, service, and error translations."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from elke27_lib import AreaState, ArmMode
 from elke27_lib.errors import (
@@ -18,9 +18,11 @@ import pytest
 from custom_components.elke27.errors import arm_night_command_error
 from homeassistant.components.alarm_control_panel import AlarmControlPanelEntityFeature
 from homeassistant.const import ATTR_CODE
-from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from tests.conftest import FakeClient, Setup, command_result, snapshot_with
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 ALARM = "alarm_control_panel.house"
 
@@ -40,6 +42,7 @@ def _area(**kw: Any) -> AreaState:
 async def test_arm_night_feature_on_off(
     hass: HomeAssistant,
     setup: Setup,
+    *,
     night_arm_supported: bool,
     expects_night: bool,
 ) -> None:

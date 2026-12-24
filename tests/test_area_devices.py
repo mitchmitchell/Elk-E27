@@ -1,4 +1,4 @@
-# ruff: noqa: S101, TC002, PLR2004, ARG001
+# ruff: noqa: S101 -- asserts are the contract under test
 """
 Tests for E2 per-area devices.
 
@@ -20,12 +20,12 @@ from __future__ import annotations
 from collections.abc import Callable
 import dataclasses
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 from elke27_lib import AreaState, ZoneState
 from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.elke27 import async_remove_config_entry_device
 from custom_components.elke27.const import DOMAIN
@@ -44,7 +44,12 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from tests.conftest import ClientHarness, panel_snapshot, store_panel_mac
 
+if TYPE_CHECKING:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
 KEY = "00:11:22:33:44:55"
+AREA_ID = 4
+UNLISTED_AREA_ID = 9
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -315,11 +320,11 @@ def test_q3_zone_name_kept_verbatim() -> None:
 
 def test_area_identifier_round_trip() -> None:
     """Identifiers parse back to the area only for this entry's key."""
-    identifier = area_device_identifier(KEY, 4)
-    assert identifier == f"{KEY}:area:4"
-    assert area_id_from_device_identifier(KEY, identifier) == 4
+    identifier = area_device_identifier(KEY, AREA_ID)
+    assert identifier == f"{KEY}:area:{AREA_ID}"
+    assert area_id_from_device_identifier(KEY, identifier) == AREA_ID
     assert area_id_from_device_identifier(KEY, KEY) is None
-    assert area_id_from_device_identifier(KEY, f"{KEY}:zone:4") is None
+    assert area_id_from_device_identifier(KEY, f"{KEY}:zone:{AREA_ID}") is None
     assert area_id_from_device_identifier(KEY, f"{KEY}:area:x") is None
     assert area_id_from_device_identifier(KEY, f"{KEY}:area:\u00b2") is None
     assert area_id_from_device_identifier("other", identifier) is None
@@ -366,6 +371,7 @@ async def test_cleanup_and_delete_route_through_area_has_device(
     calls: list[int | None] = []
 
     def _fake(snapshot: object, area_id: int | None) -> bool:
+        del snapshot
         calls.append(area_id)
         return answer["value"]
 
@@ -375,7 +381,7 @@ async def test_cleanup_and_delete_route_through_area_has_device(
     assert registry.async_get(unlisted.id) is not None
     calls.clear()
     assert not await async_remove_config_entry_device(hass, mock_config_entry, unlisted)
-    assert 9 in calls
+    assert UNLISTED_AREA_ID in calls
 
     live = _device(hass, f"{KEY}:area:1")
     assert live is not None

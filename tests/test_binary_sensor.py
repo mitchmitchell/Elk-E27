@@ -1,4 +1,4 @@
-# ruff: noqa: S101, TC001, TC002
+# ruff: noqa: S101 -- asserts are the contract under test
 """
 Zone device classes through the binary_sensor platform (#101, #102).
 
@@ -38,11 +38,9 @@ from pytest_homeassistant_custom_component.common import (
     snapshot_platform,
 )
 from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
-from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from tests.conftest import (
     ClientHarness,
@@ -53,6 +51,10 @@ from tests.conftest import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
+
+    from syrupy.assertion import SnapshotAssertion
+
+    from homeassistant.core import HomeAssistant
 
 ZONES = {
     1: ("Front Door", "BURG EE DELAY"),

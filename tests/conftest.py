@@ -1,4 +1,4 @@
-# ruff: noqa: TC001, ARG001, D102, D103, D107, FBT001, S101
+# ruff: noqa: S101, FBT001 -- asserts are the contract under test; command_result takes its flag positionally
 """Shared fixtures for the Elke27 tests (pytest-homeassistant-custom-component)."""
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from contextlib import ExitStack, contextmanager
 import dataclasses
 from datetime import UTC, datetime
 from types import MappingProxyType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
 
 from elke27_lib import (
@@ -40,7 +40,9 @@ from custom_components.elke27.const import (
 )
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PORT
-from homeassistant.core import HomeAssistant
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 PANEL_MAC = "00:11:22:33:44:55"
 PANEL_SERIAL = "elk-panel-serial-001"
@@ -72,7 +74,7 @@ def auto_enable_custom_integrations(
     enable_custom_integrations: None,
 ) -> Generator[None]:
     """Load custom_components/elke27 in every Home Assistant test."""
-    return
+    del enable_custom_integrations
 
 
 def snapshot_with(snapshot: Any, **maps: Any) -> Any:
@@ -342,6 +344,7 @@ class FakeClient:
     """
 
     def __init__(self, write_result: CommandResult | BaseException) -> None:
+        """Start with the write result and a default panel snapshot."""
         self.write_result = write_result
         self.read_ok = True
         self.calls: list[tuple[str, dict[str, Any]]] = []
@@ -381,12 +384,15 @@ class FakeClient:
         return self.write_result
 
     async def async_arm_area(self, area_id: int, **params: Any) -> CommandResult:
+        """Record an arm write and return or raise the chosen result."""
         return await self._write("arm", area_id=area_id, **params)
 
     async def async_disarm_area(self, area_id: int, **params: Any) -> CommandResult:
+        """Record a disarm write and return or raise the chosen result."""
         return await self._write("disarm", area_id=area_id, **params)
 
     async def async_set_zone_bypass(self, zone_id: int, **params: Any) -> CommandResult:
+        """Record a zone bypass write and return or raise the chosen result."""
         return await self._write("bypass", zone_id=zone_id, **params)
 
     async def _gated(self, gate: asyncio.Event | None) -> None:
@@ -424,10 +430,12 @@ class FakeClient:
         await self._gated(self.csm_gate)
 
     def keys(self, kind: set[str]) -> list[str]:
+        """Return the recorded call keys that are in kind, in call order."""
         return [key for key, _ in self.calls if key in kind]
 
 
 def command_result(refresh: bool | None) -> CommandResult:
+    """Build a write result whose status_refresh_ok is refresh."""
     return CommandResult(route="test", status_refresh_ok=refresh)
 
 
@@ -456,11 +464,13 @@ def setup(
 
 
 async def settle() -> None:
+    """Yield to the event loop ten times so pending callbacks run."""
     for _ in range(10):
         await asyncio.sleep(0)
 
 
 async def run_command(coordinator: Any, kind: str) -> bool:
+    """Send the arm, disarm or bypass command named by kind on area or zone 1."""
     if kind == "arm":
         return bool(await coordinator.async_arm_area(1, ArmMode.ARMED_AWAY, "0123"))
     if kind == "disarm":

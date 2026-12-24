@@ -1,4 +1,4 @@
-# ruff: noqa: S101, D103, TC002
+# ruff: noqa: S101 -- asserts are the contract under test
 """
 Alarm panel service and state tests on a loaded entry.
 
@@ -23,7 +23,6 @@ from elke27_lib import AreaState, ArmMode
 from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 from elke27_lib.types import DelayStateEntry, DelayStateExit
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.const import ATTR_CODE, EVENT_STATE_CHANGED, STATE_UNAVAILABLE
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
@@ -40,6 +39,8 @@ from tests.conftest import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 ALARM = "alarm_control_panel.house"
 FRONT_DOOR = "binary_sensor.house_front_door"
@@ -102,6 +103,7 @@ async def _call(hass: HomeAssistant, service: str, code: str | None = CODE) -> N
 async def test_alarm_state_published_to_hass(
     hass: HomeAssistant, setup: Setup, area_kw: dict, expected: str
 ) -> None:
+    """Area alarm flags and arm state map to the HA alarm state."""
     client = FakeClient(command_result(refresh=True))
     coordinator = await setup(client)
     snap = snapshot_with(client.snapshot, areas={1: _area(**area_kw)})
@@ -168,6 +170,7 @@ async def test_every_doc_arm_state_string_reaches_hass(
 async def test_alarm_memory_not_exposed(
     hass: HomeAssistant, setup: Setup, *, alarm_memory: bool | None
 ) -> None:
+    """alarm_memory from the area state is not published as an attribute."""
     client = FakeClient(command_result(refresh=True))
     coordinator = await setup(client)
     snap = snapshot_with(
@@ -204,6 +207,7 @@ async def test_custom_bypass_service_bypasses_open_zone_then_arms(
     mock_config_entry: MockConfigEntry,
     open_zone_panel: SimulatedPanel,
 ) -> None:
+    """alarm_arm_custom_bypass bypasses the open zone before the area arms."""
     await setup_entry(hass, mock_config_entry)
     assert _state(hass) == "disarmed"
     assert _state(hass, FRONT_DOOR) == "on"
@@ -252,6 +256,7 @@ async def test_custom_bypass_rejects_non_numeric_code_before_send(
     mock_config_entry: MockConfigEntry,
     panel_simulator: SimulatedPanel,
 ) -> None:
+    """alarm_arm_custom_bypass rejects a non-numeric code."""
     await setup_entry(hass, mock_config_entry)
     with pytest.raises(ServiceValidationError):
         await _call(hass, "alarm_arm_custom_bypass", "12ab")
@@ -268,6 +273,7 @@ async def test_disarm_of_bypassed_armed_area_follows_panel_state(
     mock_config_entry: MockConfigEntry,
     panel_simulator: SimulatedPanel,
 ) -> None:
+    """Disarming an armed area with a bypassed zone leaves it disarmed."""
     panel_simulator.set_area(1, arm_state="ARMED_AWAY")
     panel_simulator.set_zone(1, bypassed=True)
     await setup_entry(hass, mock_config_entry)
@@ -290,6 +296,7 @@ async def test_all_zero_code_rejected_before_send(
     panel_simulator: SimulatedPanel,
     code: str,
 ) -> None:
+    """An all-zero code is rejected and the armed area stays armed (#90)."""
     await setup_entry(hass, mock_config_entry)
     await _call(hass, "alarm_arm_away")
     await settle_panel(hass, panel_simulator)
@@ -306,6 +313,7 @@ async def test_padded_numeric_code_is_stripped(
     mock_config_entry: MockConfigEntry,
     panel_simulator: SimulatedPanel,
 ) -> None:
+    """A numeric code padded with spaces is accepted for disarm."""
     await setup_entry(hass, mock_config_entry)
     await _call(hass, "alarm_arm_away")
     await settle_panel(hass, panel_simulator)
@@ -324,6 +332,7 @@ async def test_disarm_after_link_drop_sends_nothing(
     mock_config_entry: MockConfigEntry,
     panel_simulator: SimulatedPanel,
 ) -> None:
+    """Disarm sent while the link is down does not reach the panel (#80)."""
     panel = panel_simulator
     await setup_entry(hass, mock_config_entry)
     await _call(hass, "alarm_arm_away")

@@ -1,25 +1,29 @@
-# ruff: noqa: S101, SLF001, TC001, TC002, PT012
+# ruff: noqa: S101, SLF001 -- asserts are the contract under test; the test drops the coordinator's client
 """Tests for entity availability and commands sent while disconnected."""
 
 from __future__ import annotations
 
 import dataclasses
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 
 from elke27_lib import LockState, OutputState
 from elke27_lib.client import Result
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.elke27.errors import (
     NOT_ACCEPTED_TRANSLATION_KEY,
     NOT_CONNECTED_TRANSLATION_KEY,
 )
 from homeassistant.const import ATTR_CODE, STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from tests.conftest import ClientHarness
+
+if TYPE_CHECKING:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from homeassistant.core import HomeAssistant
+    from tests.conftest import ClientHarness
 
 ALARM = "alarm_control_panel.house"
 SWITCH = "switch.test_panel_siren"
@@ -81,11 +85,9 @@ async def test_command_while_disconnected_raises(
     # The client drops between the entity's availability check and the call.
     hub._client = None
     entity = hass.data["entity_components"][domain].get_entity(entity_id)
+    kwargs = {"code": data[ATTR_CODE]} if domain == "alarm_control_panel" else {}
     with pytest.raises(HomeAssistantError) as err:
-        if domain == "alarm_control_panel":
-            await getattr(entity, f"async_{service}")(code=data[ATTR_CODE])
-        else:
-            await getattr(entity, f"async_{service}")()
+        await getattr(entity, f"async_{service}")(**kwargs)
     assert err.value.translation_key == NOT_CONNECTED_TRANSLATION_KEY
     mock_client.client.async_arm_area.assert_not_awaited()
     mock_client.client.async_disarm_area.assert_not_awaited()

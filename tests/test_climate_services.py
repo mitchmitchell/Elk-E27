@@ -1,4 +1,4 @@
-# ruff: noqa: S101, D103, TC001, TC002, ARG001
+# ruff: noqa: S101 -- asserts are the contract under test
 """
 Climate service tests on a loaded entry.
 
@@ -8,19 +8,25 @@ feature-map coverage pass, 2026-10-17).
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from elke27_lib import ThermostatState
 from elke27_lib.client import Result
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from homeassistant.core import HomeAssistant
 from tests.conftest import ClientHarness, entity_ids, snapshot_with
+
+if TYPE_CHECKING:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from homeassistant.core import HomeAssistant
 
 
 @pytest.fixture
 async def tstat_loaded(
     hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
 ) -> ClientHarness:
+    """Load the entry with one thermostat and clear the setup calls."""
     mock_client.snapshot = snapshot_with(
         mock_client.snapshot,
         thermostats={
@@ -50,6 +56,7 @@ async def tstat_loaded(
 async def test_hvac_mode_service_maps_to_panel(
     hass: HomeAssistant, tstat_loaded: ClientHarness, hvac: str, sent: str
 ) -> None:
+    """set_hvac_mode sends the matching panel thermostat mode."""
     (entity,) = entity_ids(hass, "climate")
     await hass.services.async_call(
         "climate",
@@ -66,6 +73,7 @@ async def test_hvac_mode_service_maps_to_panel(
 async def test_fan_mode_service_maps_to_panel(
     hass: HomeAssistant, tstat_loaded: ClientHarness, fan: str, sent: str
 ) -> None:
+    """set_fan_mode sends the matching panel fan mode."""
     (entity,) = entity_ids(hass, "climate")
     await hass.services.async_call(
         "climate", "set_fan_mode", {"entity_id": entity, "fan_mode": fan}, blocking=True
@@ -75,9 +83,9 @@ async def test_fan_mode_service_maps_to_panel(
     )
 
 
-async def test_climate_state_reports_mode_and_fan(
-    hass: HomeAssistant, tstat_loaded: ClientHarness
-) -> None:
+@pytest.mark.usefixtures("tstat_loaded")
+async def test_climate_state_reports_mode_and_fan(hass: HomeAssistant) -> None:
+    """The climate entity reports the thermostat mode and fan mode."""
     (entity,) = entity_ids(hass, "climate")
     state = hass.states.get(entity)
     assert state.state == "heat"

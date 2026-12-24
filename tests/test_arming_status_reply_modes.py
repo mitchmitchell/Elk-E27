@@ -1,4 +1,4 @@
-# ruff: noqa: S101
+# ruff: noqa: S101 -- asserts are the contract under test
 """Arming status-reply paths with ARMED_VACATION and unknown arm states (#145)."""
 
 from __future__ import annotations
