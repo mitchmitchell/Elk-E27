@@ -147,10 +147,9 @@ class HubArmingTest(unittest.IsolatedAsyncioTestCase):
             self.assertLogs(
                 "custom_components.elke27.coordinator", level="WARNING"
             ) as logs,
-            pytest.raises(HomeAssistantError) as ctx,
+            pytest.raises(ServiceValidationError) as ctx,
         ):
             await hub.async_arm_area(1, ArmMode.ARMED_AWAY, "1234")
-        assert isinstance(ctx.value, ServiceValidationError)
         assert ctx.value.translation_key == "not_ready"
         assert "panel error 11015" in logs.output[0]
         assert "1234" not in logs.output[0]

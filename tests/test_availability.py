@@ -85,9 +85,8 @@ async def test_command_while_disconnected_raises(
     # The client drops between the entity's availability check and the call.
     hub._client = None
     entity = hass.data["entity_components"][domain].get_entity(entity_id)
-    kwargs = {"code": data[ATTR_CODE]} if domain == "alarm_control_panel" else {}
     with pytest.raises(HomeAssistantError) as err:
-        await getattr(entity, f"async_{service}")(**kwargs)
+        await getattr(entity, f"async_{service}")(**data)
     assert err.value.translation_key == NOT_CONNECTED_TRANSLATION_KEY
     mock_client.client.async_arm_area.assert_not_awaited()
     mock_client.client.async_disarm_area.assert_not_awaited()

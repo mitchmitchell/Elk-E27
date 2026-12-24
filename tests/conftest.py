@@ -72,7 +72,7 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(
     enable_custom_integrations: None,
-) -> Generator[None]:
+) -> None:
     """Load custom_components/elke27 in every Home Assistant test."""
     del enable_custom_integrations
 

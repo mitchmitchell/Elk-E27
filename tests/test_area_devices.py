@@ -365,7 +365,7 @@ async def test_cleanup_and_delete_route_through_area_has_device(
     registry = dr.async_get(hass)
     unlisted = registry.async_get_or_create(
         config_entry_id=mock_config_entry.entry_id,
-        identifiers={(DOMAIN, f"{KEY}:area:9")},
+        identifiers={(DOMAIN, f"{KEY}:area:{UNLISTED_AREA_ID}")},
     )
     answer = {"value": True}
     calls: list[int | None] = []
