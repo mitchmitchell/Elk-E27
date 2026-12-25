@@ -1,4 +1,4 @@
-# ruff: noqa: S101, ARG001, PLR2004, FBT001, FBT003, TC001
+# ruff: noqa: S101 -- asserts are the contract under test
 """D4: adopt elke27 status_refresh_ok; keep status reads as fallback."""
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ from custom_components.elke27.coordinator import (
     STALE_CHECK_INTERVAL,
     STALE_REFRESH_AFTER,
 )
-from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from tests.conftest import (
     ClientHarness,
@@ -35,10 +34,13 @@ from tests.conftest import (
 if TYPE_CHECKING:
     from freezegun.api import FrozenDateTimeFactory
 
+    from homeassistant.core import HomeAssistant
+
 ALARM = "alarm_control_panel.house"
 
 WRITES = {"arm", "disarm", "bypass"}
 READS = {"area_get_status", "zone_get_all_zones_status"}
+TWO_FALLBACKS = 2
 
 
 async def _tick_stale_timer(
@@ -55,7 +57,7 @@ async def _tick_stale_timer(
 @pytest.mark.parametrize("kind", ["arm", "disarm", "bypass"])
 @pytest.mark.parametrize("refresh", [True, None])
 async def test_refresh_ok_true_or_none_skips_fallback(
-    hass: HomeAssistant, setup: Setup, kind: str, refresh: bool | None
+    setup: Setup, kind: str, *, refresh: bool | None
 ) -> None:
     """True/None: no extra status call, snapshot pushed once, no counter."""
     client = FakeClient(command_result(refresh))
@@ -68,11 +70,9 @@ async def test_refresh_ok_true_or_none_skips_fallback(
     assert coordinator.last_fallback_at is None
 
 
-async def test_writes_use_public_methods_with_result(
-    hass: HomeAssistant, setup: Setup
-) -> None:
+async def test_writes_use_public_methods_with_result(setup: Setup) -> None:
     """Arm, disarm and bypass call the public methods with return_result=True."""
-    client = FakeClient(command_result(True))
+    client = FakeClient(command_result(refresh=True))
     coordinator = await setup(client)
     await run_command(coordinator, "arm")
     await run_command(coordinator, "disarm")
@@ -109,11 +109,11 @@ async def test_writes_use_public_methods_with_result(
 
 @pytest.mark.parametrize("kind", ["arm", "disarm"])
 async def test_refresh_ok_false_one_area_fallback(
-    hass: HomeAssistant, setup: Setup, kind: str, caplog: pytest.LogCaptureFixture
+    setup: Setup, kind: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     """False: exactly one area_get_status fallback, counter and time set."""
     caplog.set_level(logging.DEBUG)
-    client = FakeClient(command_result(False))
+    client = FakeClient(command_result(refresh=False))
     coordinator = await setup(client)
     assert await run_command(coordinator, kind)
     assert client.keys(READS) == ["area_get_status"]
@@ -124,32 +124,26 @@ async def test_refresh_ok_false_one_area_fallback(
     assert "fallback read 1" in caplog.text
 
 
-async def test_bypass_fallback_reads_area_and_zones(
-    hass: HomeAssistant, setup: Setup
-) -> None:
+async def test_bypass_fallback_reads_area_and_zones(setup: Setup) -> None:
     """Bypass with False: area status plus all-zone status, once each."""
-    client = FakeClient(command_result(False))
+    client = FakeClient(command_result(refresh=False))
     coordinator = await setup(client)
     assert await run_command(coordinator, "bypass")
     assert client.keys(READS) == ["area_get_status", "zone_get_all_zones_status"]
     assert len(client.keys(WRITES)) == 1
 
 
-async def test_bypass_fallback_zone_without_area(
-    hass: HomeAssistant, setup: Setup
-) -> None:
+async def test_bypass_fallback_zone_without_area(setup: Setup) -> None:
     """A zone with no known area still gets its zone status re-read."""
-    client = FakeClient(command_result(False))
+    client = FakeClient(command_result(refresh=False))
     coordinator = await setup(client)
     assert await coordinator.async_set_zone_bypass(7, bypassed=True, pin="1234")
     assert client.keys(READS) == ["zone_get_all_zones_status"]
 
 
-async def test_fallback_failure_pushes_snapshot(
-    hass: HomeAssistant, setup: Setup
-) -> None:
+async def test_fallback_failure_pushes_snapshot(setup: Setup) -> None:
     """A failed fallback pushes the client snapshot; the command succeeds."""
-    client = FakeClient(command_result(False))
+    client = FakeClient(command_result(refresh=False))
     client.read_ok = False
     coordinator = await setup(client)
     assert await run_command(coordinator, "arm")
@@ -157,33 +151,31 @@ async def test_fallback_failure_pushes_snapshot(
     coordinator.async_set_updated_data.assert_called_once_with(client.snapshot)
 
 
-async def test_fallback_exception_is_swallowed(
-    hass: HomeAssistant, setup: Setup
-) -> None:
+async def test_fallback_exception_is_swallowed(setup: Setup) -> None:
     """A fallback that raises still pushes the snapshot."""
-    client = FakeClient(command_result(False))
+    client = FakeClient(command_result(refresh=False))
     coordinator = await setup(client)
     client.async_execute.side_effect = TimeoutError("gone")
     assert await run_command(coordinator, "arm")
     coordinator.async_set_updated_data.assert_called_once_with(client.snapshot)
 
 
-async def test_counter_accumulates(hass: HomeAssistant, setup: Setup) -> None:
+async def test_counter_accumulates(setup: Setup) -> None:
     """Each fallback hit counts; True results do not."""
-    client = FakeClient(command_result(False))
+    client = FakeClient(command_result(refresh=False))
     coordinator = await setup(client)
     await run_command(coordinator, "arm")
     await run_command(coordinator, "bypass")
-    client.write_result = command_result(True)
+    client.write_result = command_result(refresh=True)
     await run_command(coordinator, "disarm")
-    assert coordinator.fallback_refresh_count == 2
+    assert coordinator.fallback_refresh_count == TWO_FALLBACKS
 
 
 @pytest.mark.parametrize("refresh", [True, False])
 async def test_after_write_logs_status_refreshcommand_result(
-    hass: HomeAssistant,
     setup: Setup,
     caplog: pytest.LogCaptureFixture,
+    *,
     refresh: bool,
 ) -> None:
     """Every write logs kind, area/zone and status_refresh_ok at DEBUG."""
@@ -196,7 +188,7 @@ async def test_after_write_logs_status_refreshcommand_result(
     )
 
 
-async def test_command_failure_unchanged(hass: HomeAssistant, setup: Setup) -> None:
+async def test_command_failure_unchanged(setup: Setup) -> None:
     """A raised panel error: mapped, no fallback, no push, no repeat."""
     client = FakeClient(Elke27PanelError(11008, "rejected"))
     coordinator = await setup(client)
@@ -209,7 +201,7 @@ async def test_command_failure_unchanged(hass: HomeAssistant, setup: Setup) -> N
     coordinator.async_set_updated_data.assert_not_called()
 
 
-async def test_pin_required_is_raised(hass: HomeAssistant, setup: Setup) -> None:
+async def test_pin_required_is_raised(setup: Setup) -> None:
     """A PIN-required error keeps its own type."""
     client = FakeClient(Elke27PinRequiredError("pin"))
     coordinator = await setup(client)
@@ -217,9 +209,7 @@ async def test_pin_required_is_raised(hass: HomeAssistant, setup: Setup) -> None
         await run_command(coordinator, "bypass")
 
 
-async def test_result_without_status_is_no_reread(
-    hass: HomeAssistant, setup: Setup
-) -> None:
+async def test_result_without_status_is_no_reread(setup: Setup) -> None:
     """A CommandResult with status_refresh_ok None means no re-read."""
     client = FakeClient(command_result(None))
     coordinator = await setup(client)
@@ -232,7 +222,7 @@ async def test_fallback_waits_for_q5_then_reads_fresh(
     hass: HomeAssistant, setup: Setup, freezer: FrozenDateTimeFactory
 ) -> None:
     """A Q5 refresh in flight predates the write: wait for it, then read again."""
-    client = FakeClient(command_result(False))
+    client = FakeClient(command_result(refresh=False))
     coordinator = await setup(client)
     client.csm_gate = asyncio.Event()
     client.snapshot = dataclasses.replace(client.snapshot, stale=True)
@@ -255,7 +245,7 @@ async def test_fallback_through_alarm_services(
     hass: HomeAssistant, setup: Setup
 ) -> None:
     """Arm and disarm service calls each get one post-command fallback read."""
-    client = FakeClient(command_result(False))
+    client = FakeClient(command_result(refresh=False))
     coordinator = await setup(client)
     await hass.services.async_call(
         "alarm_control_panel",
@@ -271,14 +261,14 @@ async def test_fallback_through_alarm_services(
     )
     assert client.keys(WRITES) == ["arm", "disarm"]
     assert client.keys(READS) == ["area_get_status", "area_get_status"]
-    assert coordinator.fallback_refresh_count == 2
+    assert coordinator.fallback_refresh_count == TWO_FALLBACKS
 
 
 async def test_three_concurrent_fallbacks_never_overlap(
     hass: HomeAssistant, setup: Setup
 ) -> None:
     """Commands queued on the same in-flight read never read concurrently."""
-    client = FakeClient(command_result(False))
+    client = FakeClient(command_result(refresh=False))
     coordinator = await setup(client)
     client.read_gate = asyncio.Event()
     tasks = [
@@ -287,7 +277,7 @@ async def test_three_concurrent_fallbacks_never_overlap(
     ]
     await settle()
     # Each write went out; only the first fallback read has started.
-    assert len(client.keys(WRITES)) == 3
+    assert len(client.keys(WRITES)) == len(tasks)
     assert client.keys(READS) == ["area_get_status"]
     client.read_gate.set()
     for task in tasks:
@@ -295,14 +285,14 @@ async def test_three_concurrent_fallbacks_never_overlap(
     # Each command got its own read, started after its write, one at a time.
     assert client.keys(READS) == ["area_get_status"] * 3
     assert client.max_reads_in_flight == 1
-    assert coordinator.fallback_refresh_count == 3
+    assert coordinator.fallback_refresh_count == len(tasks)
 
 
 async def test_q5_waits_for_all_fallback_reads(
     hass: HomeAssistant, setup: Setup, freezer: FrozenDateTimeFactory
 ) -> None:
     """The stale timer never starts Q5 while any fallback read runs or waits."""
-    client = FakeClient(command_result(False))
+    client = FakeClient(command_result(refresh=False))
     coordinator = await setup(client)
     client.read_gate = asyncio.Event()
     client.snapshot = dataclasses.replace(client.snapshot, stale=True)
@@ -340,7 +330,7 @@ async def test_fallback_from_before_disconnect_is_discarded(
     hass: HomeAssistant, setup: Setup, mock_client: ClientHarness
 ) -> None:
     """A fallback read that spans a disconnect never pushes its result."""
-    client = FakeClient(command_result(False))
+    client = FakeClient(command_result(refresh=False))
     coordinator = await setup(client)
     client.read_gate = asyncio.Event()
     task = hass.async_create_task(run_command(coordinator, "arm"))
@@ -361,7 +351,7 @@ async def test_fallback_waits_for_reconnect_refresh(
     hass: HomeAssistant, setup: Setup, mock_client: ClientHarness
 ) -> None:
     """A fallback read never overlaps the post-reconnect CSM refresh."""
-    client = FakeClient(command_result(False))
+    client = FakeClient(command_result(refresh=False))
     coordinator = await setup(client)
     client.csm_gate = asyncio.Event()
     mock_client.emit(connection_event(connected=True))

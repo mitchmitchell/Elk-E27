@@ -1,4 +1,4 @@
-# ruff: noqa: S101, SLF001, TC001, TC002, ARG001, PLR2004
+# ruff: noqa: S101, SLF001 -- asserts are the contract under test; the tests call and inspect the coordinator's private stale-refresh hooks
 """D3: the coordinator owns the client (no hub.py), Q5 stale refresh, tasks."""
 
 from __future__ import annotations
@@ -6,17 +6,23 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import importlib.util
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+import pytest
 
 from custom_components.elke27 import coordinator as coordinator_module
 from custom_components.elke27.tasks import create_background_task
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from tests.conftest import PANEL_MAC, ClientHarness, connection_event
+
+if TYPE_CHECKING:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from homeassistant.core import HomeAssistant
+
+STALE_REFRESHES = 2
 
 WRITE_METHODS = (
     "async_arm_area",
@@ -49,8 +55,9 @@ async def test_runtime_data_holds_only_the_coordinator(
     assert coordinator.update_interval is None
 
 
+@pytest.mark.usefixtures("mock_client")
 async def test_identity_unchanged(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
 ) -> None:
     """Unique IDs are <mac>:<id> (ADR-0126 decision 16); sensors use their key."""
     await _setup(hass, mock_config_entry)
@@ -105,8 +112,8 @@ async def test_stale_snapshot_refreshes_once_per_window(
     await _check_at(1100.0)  # within 60 s of the last stale refresh
     assert refresh.await_count == 1
     await _check_at(1122.0)
-    assert refresh.await_count == 2
-    assert coordinator.stale_auto_refresh_count == 2  # D5 soak counter
+    assert refresh.await_count == STALE_REFRESHES
+    assert coordinator.stale_auto_refresh_count == STALE_REFRESHES  # D5 soak counter
     for name in WRITE_METHODS:
         getattr(mock_client.client, name).assert_not_called()
 
@@ -144,8 +151,9 @@ async def test_stale_refresh_skipped_while_reconnecting_or_fresh(
     assert refresh.await_count == 0
 
 
+@pytest.mark.usefixtures("mock_client")
 async def test_unload_stops_stale_timer(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
 ) -> None:
     """Unload removes the stale timer and leaves no client."""
     coordinator = await _setup(hass, mock_config_entry)

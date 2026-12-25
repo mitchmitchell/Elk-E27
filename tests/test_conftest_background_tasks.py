@@ -1,4 +1,4 @@
-# ruff: noqa: S101
+# ruff: noqa: S101 -- asserts are the contract under test
 """make_coordinator's background-task shim runs tasks without hiding failures."""
 
 from __future__ import annotations

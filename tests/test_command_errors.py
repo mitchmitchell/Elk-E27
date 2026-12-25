@@ -1,4 +1,4 @@
-# ruff: noqa: S101, SLF001, PT027
+# ruff: noqa: S101, SLF001 -- asserts are the contract under test; the test installs the mock client on the coordinator
 """
 Command timeouts and transport errors surface as clean HomeAssistantErrors.
 
@@ -17,6 +17,8 @@ from types import MappingProxyType
 from typing import Any
 import unittest
 from unittest.mock import MagicMock, create_autospec
+
+import pytest
 
 _HAS_DEPS = all(
     importlib.util.find_spec(name) is not None
@@ -111,10 +113,10 @@ class SwitchCommandErrorTest(unittest.IsolatedAsyncioTestCase):
         client = _client()
         client.async_set_output.side_effect = Elke27TimeoutError()
         entity = _switch(_hub(client))
-        with self.assertRaises(HomeAssistantError) as ctx:
+        with pytest.raises(HomeAssistantError) as ctx:
             await entity.async_turn_on()
-        assert ctx.exception.translation_key == "command_timeout"
-        assert isinstance(ctx.exception.__cause__, Elke27TimeoutError)
+        assert ctx.value.translation_key == "command_timeout"
+        assert isinstance(ctx.value.__cause__, Elke27TimeoutError)
         client.request_link_check.assert_called_once()
 
     async def test_disconnect_raises_clean_error(self) -> None:
@@ -122,9 +124,9 @@ class SwitchCommandErrorTest(unittest.IsolatedAsyncioTestCase):
         client = _client()
         client.async_set_output.side_effect = Elke27DisconnectedError()
         entity = _switch(_hub(client))
-        with self.assertRaises(HomeAssistantError) as ctx:
+        with pytest.raises(HomeAssistantError) as ctx:
             await entity.async_turn_off()
-        assert ctx.exception.translation_key == "command_connection_lost"
+        assert ctx.value.translation_key == "command_connection_lost"
         client.request_link_check.assert_not_called()
 
 
@@ -139,10 +141,10 @@ class LightCommandErrorTest(unittest.IsolatedAsyncioTestCase):
             E27Timeout("async_execute timeout waiting for light_set_status seq=115")
         )
         entity = _light(_hub(client))
-        with self.assertRaises(HomeAssistantError) as ctx:
+        with pytest.raises(HomeAssistantError) as ctx:
             await entity.async_turn_on()
-        assert ctx.exception.translation_key == "command_timeout"
-        assert "seq=" not in str(ctx.exception)
+        assert ctx.value.translation_key == "command_timeout"
+        assert "seq=" not in str(ctx.value)
         client.request_link_check.assert_called_once()
 
     async def test_raised_transport_error_is_clean(self) -> None:
@@ -150,9 +152,9 @@ class LightCommandErrorTest(unittest.IsolatedAsyncioTestCase):
         client = _client()
         client.async_execute.side_effect = ConnectionLost("Session disconnected.")
         entity = _light(_hub(client))
-        with self.assertRaises(HomeAssistantError) as ctx:
+        with pytest.raises(HomeAssistantError) as ctx:
             await entity.async_turn_off()
-        assert ctx.exception.translation_key == "command_connection_lost"
+        assert ctx.value.translation_key == "command_connection_lost"
 
 
 @unittest.skipUnless(_HAS_DEPS, "homeassistant and elke27 are required")
@@ -166,9 +168,9 @@ class LockCommandErrorTest(unittest.IsolatedAsyncioTestCase):
             E27Timeout("async_execute timeout waiting for lock_set_status seq=116")
         )
         entity = _lock(_hub(client))
-        with self.assertRaises(HomeAssistantError) as ctx:
+        with pytest.raises(HomeAssistantError) as ctx:
             await entity.async_unlock()
-        assert ctx.exception.translation_key == "command_timeout"
+        assert ctx.value.translation_key == "command_timeout"
         client.request_link_check.assert_called_once()
 
     async def test_raised_timeout_is_clean(self) -> None:
@@ -176,6 +178,6 @@ class LockCommandErrorTest(unittest.IsolatedAsyncioTestCase):
         client = _client()
         client.async_execute.side_effect = TimeoutError
         entity = _lock(_hub(client))
-        with self.assertRaises(HomeAssistantError) as ctx:
+        with pytest.raises(HomeAssistantError) as ctx:
             await entity.async_lock()
-        assert ctx.exception.translation_key == "command_timeout"
+        assert ctx.value.translation_key == "command_timeout"

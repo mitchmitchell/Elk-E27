@@ -1,15 +1,13 @@
-# ruff: noqa: S101, SLF001, TC001, TC002, TC003
+# ruff: noqa: S101 -- asserts are the contract under test
 """Tests for the Elke27 config flow (manual path)."""
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
-from contextlib import AbstractContextManager
 import dataclasses
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, call, create_autospec, patch
 
 from elke27_lib import LinkKeys
@@ -28,7 +26,6 @@ from elke27_lib.errors import (
     Elke27TimeoutError,
     InvalidCredentials,
 )
-import probatio
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -41,7 +38,6 @@ from custom_components.elke27.config_flow import (
     CONF_SETUP_METHOD,
     SETUP_METHOD_DISCOVER,
     SETUP_METHOD_MANUAL,
-    Elke27ConfigFlow,
 )
 from custom_components.elke27.const import (
     CONF_INTEGRATION_ID,
@@ -51,7 +47,6 @@ from custom_components.elke27.const import (
 )
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import CONF_HOST, CONF_PORT
-from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.selector import SelectSelector
@@ -65,6 +60,14 @@ from tests.conftest import (
     PORT,
     panel_snapshot,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+    from contextlib import AbstractContextManager
+
+    import probatio
+
+    from homeassistant.core import HomeAssistant
 
 ACCESS_CODE = "908172"
 PASSPHRASE = "secret-passphrase"
@@ -755,40 +758,48 @@ def _panel_select(schema: probatio.Schema) -> SelectSelector:
     raise AssertionError(msg)
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_discovery_panel_select_rescan_and_dynamic_labels(
     hass: HomeAssistant,
 ) -> None:
     """Rescan uses a translated label; panel rows keep host/name labels."""
-    flow = Elke27ConfigFlow()
-    flow.hass = hass
-    flow._discovered_panels = [
-        SimpleNamespace(
-            panel_name="Kitchen",
-            panel_host="192.0.2.20",
-            port=2101,
-            panel_mac="aa:bb:cc:dd:ee:01",
-            panel_model="E27",
-        ),
-        SimpleNamespace(
-            panel_name="Garage",
-            panel_host="192.0.2.21",
-            port=2101,
-            panel_mac="aa:bb:cc:dd:ee:02",
-            panel_model="E27",
-        ),
-    ]
-    schema = await flow._async_discovery_schema()
-    panel_select = _panel_select(schema)
-    select_cfg = panel_select.config.get("select", panel_select.config)
-    assert "translation_key" not in select_cfg
-    options = select_cfg["options"]
-    assert options[0] == {"value": "rescan", "label": "Rescan for panels"}
-    assert options[0]["value"] == CONF_RESCAN
-    assert options[1]["value"] == "0"
-    assert "Kitchen" in options[1]["label"]
-    assert "192.0.2.20" in options[1]["label"]
-    assert options[2]["value"] == "1"
-    assert "Garage" in options[2]["label"]
+    panel_a = SimpleNamespace(
+        panel_name="Kitchen",
+        panel_host="192.0.2.20",
+        port=2101,
+        panel_mac="aa:bb:cc:dd:ee:01",
+        panel_model="E27",
+    )
+    panel_b = SimpleNamespace(
+        panel_name="Garage",
+        panel_host="192.0.2.21",
+        port=2101,
+        panel_mac="aa:bb:cc:dd:ee:02",
+        panel_model="E27",
+    )
+    _, scan = _patched_scan([panel_a, panel_b])
+    with scan:
+        result = await _start_discover(hass)
+        panel_select = _panel_select(result["data_schema"])
+        select_cfg = panel_select.config.get("select", panel_select.config)
+        assert "translation_key" not in select_cfg
+        options = select_cfg["options"]
+        assert options[0] == {"value": "rescan", "label": "Rescan for panels"}
+        assert options[0]["value"] == CONF_RESCAN
+        assert options[1]["value"] == "0"
+        assert "Kitchen" in options[1]["label"]
+        assert "192.0.2.20" in options[1]["label"]
+        assert options[2]["value"] == "1"
+        assert "Garage" in options[2]["label"]
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_PANEL: "0"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_HOST] == "192.0.2.20"
 
 
 async def test_manual_flow_sends_generated_integration_id_as_sn(

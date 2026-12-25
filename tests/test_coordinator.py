@@ -1,4 +1,4 @@
-# ruff: noqa: S101, SLF001, TC001, TC002, PLR2004
+# ruff: noqa: S101, SLF001 -- asserts are the contract under test; the tests drive and inspect the coordinator's private tasks and client
 """Tests for the Elke27 coordinator: disconnect updates and entry-scoped tasks."""
 
 from __future__ import annotations
@@ -15,10 +15,8 @@ from elke27_lib.errors import (
 )
 from elke27_lib.events import DomainCsmChanged
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant
 from tests.conftest import (
     ClientHarness,
     connection_event,
@@ -30,7 +28,13 @@ from tests.conftest import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from homeassistant.core import HomeAssistant
+
 ALARM = "alarm_control_panel.house"
+TWO_DOMAIN_REFRESHES = 2
+DROP_AND_RECOVERY_PUSHES = 2
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -279,7 +283,7 @@ async def test_debounced_refresh_continues_after_rejection(
     task = coordinator._debounce_task
     assert task is not None
     await task
-    assert refresh.await_count == 2
+    assert refresh.await_count == TWO_DOMAIN_REFRESHES
 
 
 async def test_full_refresh_waits_for_domain_refresh(
@@ -453,7 +457,7 @@ async def test_push_queued_before_a_recovery_and_new_drop_is_superseded(
         await _settle()
         await hass.async_block_till_done()
     remove()
-    assert len(calls) == 2  # second drop's push + the recovery refresh push
+    assert len(calls) == DROP_AND_RECOVERY_PUSHES
     assert hass.states.get(ALARM).state == STATE_UNAVAILABLE
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 

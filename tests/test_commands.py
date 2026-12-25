@@ -1,4 +1,4 @@
-# ruff: noqa: S101, PT027, PLR2004
+# ruff: noqa: S101 -- asserts are the contract under test
 """Tests for Elke27 hub area bypass helpers."""
 
 from __future__ import annotations
@@ -11,6 +11,8 @@ from types import MappingProxyType
 from typing import Any
 import unittest
 from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
+
+import pytest
 
 _HAS_DEPS = all(
     importlib.util.find_spec(name) is not None
@@ -44,6 +46,13 @@ if _HAS_DEPS:
     )
     from homeassistant.exceptions import HomeAssistantError
     from tests.conftest import make_coordinator
+
+
+ZONE_2 = 2
+ZONE_3 = 3
+STATUS_READS = 2
+ARMED_ON_READ = 3
+MIN_POLL_READS = 2
 
 
 def _snapshot(**kwargs: Any) -> PanelSnapshot:
@@ -163,12 +172,12 @@ class AsyncBypassFaultedZonesTest(unittest.IsolatedAsyncioTestCase):
         hub.async_set_zone_bypass = AsyncMock(
             side_effect=HomeAssistantError("not authorized (error 11008)")
         )
-        with self.assertRaises(ZoneBypassFailedError) as ctx:
+        with pytest.raises(ZoneBypassFailedError) as ctx:
             await hub.async_bypass_faulted_zones(1, _two_area_snapshot(), "1234")
-        assert ctx.exception.zone.zone_id == 1
-        assert ctx.exception.reason == "not authorized (error 11008)"
-        assert str(ctx.exception) == "Front Door (1): not authorized (error 11008)"
-        assert ctx.exception.bypassed_zones == ()
+        assert ctx.value.zone.zone_id == 1
+        assert ctx.value.reason == "not authorized (error 11008)"
+        assert str(ctx.value) == "Front Door (1): not authorized (error 11008)"
+        assert ctx.value.bypassed_zones == ()
 
     async def test_partial_failure_names_zones_already_bypassed(self) -> None:
         """Zone A bypasses, zone B fails: A is reported; the hub does not retry."""
@@ -176,16 +185,16 @@ class AsyncBypassFaultedZonesTest(unittest.IsolatedAsyncioTestCase):
         refusal = "zone cannot be bypassed (error 11023)"
 
         async def _bypass(zone_id: int, **_kwargs: Any) -> bool:
-            if zone_id == 2:
+            if zone_id == ZONE_2:
                 raise HomeAssistantError(refusal)
             return True
 
         hub.async_set_zone_bypass = AsyncMock(side_effect=_bypass)
-        with self.assertRaises(ZoneBypassFailedError) as ctx:
+        with pytest.raises(ZoneBypassFailedError) as ctx:
             await hub.async_bypass_faulted_zones(1, _two_area_snapshot(), "1234")
-        assert ctx.exception.zone.zone_id == 2
-        assert [zone.zone_id for zone in ctx.exception.bypassed_zones] == [1]
-        assert str(ctx.exception) == (
+        assert ctx.value.zone.zone_id == ZONE_2
+        assert [zone.zone_id for zone in ctx.value.bypassed_zones] == [1]
+        assert str(ctx.value) == (
             "Back Door (2): zone cannot be bypassed (error 11023)"
             " (already bypassed: Front Door (1))"
         )
@@ -203,14 +212,14 @@ class AsyncBypassFaultedZonesTest(unittest.IsolatedAsyncioTestCase):
             11008, "not authorized"
         )
         _attach_client(hub, client)
-        with self.assertRaises(ZoneBypassFailedError) as ctx:
+        with pytest.raises(ZoneBypassFailedError) as ctx:
             await hub.async_bypass_faulted_zones(
                 1, _two_area_snapshot(), "1234", raise_code_rejected=False
             )
-        assert ctx.exception.zone.zone_id == 1
-        assert ctx.exception.reason == "code_rejected"
-        assert ctx.exception.bypassed_zones == ()
-        assert "1234" not in str(ctx.exception)
+        assert ctx.value.zone.zone_id == 1
+        assert ctx.value.reason == "code_rejected"
+        assert ctx.value.bypassed_zones == ()
+        assert "1234" not in str(ctx.value)
 
     async def test_client_partial_failure_names_zones_already_bypassed(self) -> None:
         """Zone 2 refused by the client with 11023: zone 1 is named as bypassed."""
@@ -218,20 +227,20 @@ class AsyncBypassFaultedZonesTest(unittest.IsolatedAsyncioTestCase):
         client = create_autospec(Elke27Client, instance=True)
 
         async def _bypass(zone_id: int, **_kwargs: Any) -> Any:
-            if zone_id == 2:
+            if zone_id == ZONE_2:
                 raise Elke27PanelError(11023, "zone cannot be bypassed")
             return MagicMock(ok=True)
 
         client.async_set_zone_bypass.side_effect = _bypass
         _attach_client(hub, client)
-        with self.assertRaises(ZoneBypassFailedError) as ctx:
+        with pytest.raises(ZoneBypassFailedError) as ctx:
             await hub.async_bypass_faulted_zones(
                 1, _two_area_snapshot(), "1234", raise_code_rejected=False
             )
-        assert ctx.exception.zone.zone_id == 2
-        assert ctx.exception.reason == "not_bypassable"
-        assert [zone.zone_id for zone in ctx.exception.bypassed_zones] == [1]
-        assert str(ctx.exception) == (
+        assert ctx.value.zone.zone_id == ZONE_2
+        assert ctx.value.reason == "not_bypassable"
+        assert [zone.zone_id for zone in ctx.value.bypassed_zones] == [1]
+        assert str(ctx.value) == (
             "Back Door (2): not_bypassable (already bypassed: Front Door (1))"
         )
         assert [c.args[0] for c in client.async_set_zone_bypass.await_args_list] == [
@@ -243,19 +252,19 @@ class AsyncBypassFaultedZonesTest(unittest.IsolatedAsyncioTestCase):
         """A missing code is reported like any other bypass failure."""
         hub = _hub()
         hub.async_set_zone_bypass = AsyncMock(side_effect=Elke27PinRequiredError("x"))
-        with self.assertRaises(ZoneBypassFailedError) as ctx:
+        with pytest.raises(ZoneBypassFailedError) as ctx:
             await hub.async_bypass_faulted_zones(1, _two_area_snapshot(), None)
-        assert ctx.exception.pin_required is True
-        assert ctx.exception.reason == "a user code is required"
+        assert ctx.value.pin_required is True
+        assert ctx.value.reason == "a user code is required"
         assert hub.async_set_zone_bypass.await_count == 1
 
     async def test_unacknowledged_bypass_raises(self) -> None:
         """A bypass that is not acknowledged stops before later zones."""
         hub = _hub()
         hub.async_set_zone_bypass = AsyncMock(return_value=False)
-        with self.assertRaises(ZoneBypassFailedError) as ctx:
+        with pytest.raises(ZoneBypassFailedError) as ctx:
             await hub.async_bypass_faulted_zones(1, _two_area_snapshot(), "1234")
-        assert ctx.exception.zone.zone_id == 1
+        assert ctx.value.zone.zone_id == 1
         assert hub.async_set_zone_bypass.await_count == 1
 
 
@@ -302,16 +311,16 @@ class AsyncRollbackBypassesTest(unittest.IsolatedAsyncioTestCase):
         hub = _hub()
 
         async def _unbypass(zone_id: int, **_kwargs: Any) -> bool:
-            if zone_id == 2:
+            if zone_id == ZONE_2:
                 refusal = "not authorized (error 11008)"
                 raise HomeAssistantError(refusal)
-            return zone_id != 3
+            return zone_id != ZONE_3
 
         hub.async_set_zone_bypass = AsyncMock(side_effect=_unbypass)
         rolled_back, still = await hub.async_rollback_bypasses(self._zones(), "1234")
         assert [zone.zone_id for zone in rolled_back] == [1]
         assert [zone.zone_id for zone in still] == [3, 2]
-        assert hub.async_set_zone_bypass.await_count == 3
+        assert hub.async_set_zone_bypass.await_count == len(self._zones())
 
 
 @unittest.skipUnless(_HAS_DEPS, "homeassistant and elke27 are required")
@@ -494,7 +503,7 @@ class RefreshAreaStateTest(unittest.IsolatedAsyncioTestCase):
         fresh, armed_reply = await hub.async_refresh_area_state(1)
         assert armed_reply is None
         assert fresh == _two_area_snapshot()
-        assert client.async_execute.await_count == 2
+        assert client.async_execute.await_count == STATUS_READS
 
     async def test_no_client_returns_none(self) -> None:
         """Without a client there is nothing to refresh."""
@@ -510,7 +519,7 @@ class RefreshAreaStateTest(unittest.IsolatedAsyncioTestCase):
                 msg = command_key
                 raise AssertionError(msg)
             reads["count"] += 1
-            arm_state = "DISARMED" if reads["count"] < 3 else "ARMED_AWAY"
+            arm_state = "DISARMED" if reads["count"] < ARMED_ON_READ else "ARMED_AWAY"
             return MagicMock(
                 ok=True, data={"area_id": 1, "arm_state": arm_state}, error=None
             )
@@ -520,7 +529,7 @@ class RefreshAreaStateTest(unittest.IsolatedAsyncioTestCase):
 
         def _get_snapshot() -> PanelSnapshot:
             base = _two_area_snapshot()
-            if reads["count"] < 3:
+            if reads["count"] < ARMED_ON_READ:
                 return base
             return _snapshot_with_area_arm_state(base, "ARMED_AWAY")
 
@@ -533,7 +542,7 @@ class RefreshAreaStateTest(unittest.IsolatedAsyncioTestCase):
             fresh, armed = await hub.async_poll_until_area_armed(1)
         assert armed
         assert area_is_armed(fresh, 1)
-        assert reads["count"] == 3
+        assert reads["count"] == ARMED_ON_READ
 
     async def test_area_refresh_reads_snapshot_after_status_requests(self) -> None:
         """Main area refresh must not call get_snapshot before status reads (M06)."""
@@ -615,7 +624,7 @@ class RefreshAreaStateTest(unittest.IsolatedAsyncioTestCase):
         ):
             _fresh, armed = await hub.async_poll_until_area_armed(1)
         assert not armed
-        assert client.async_execute.await_count >= 2
+        assert client.async_execute.await_count >= MIN_POLL_READS
 
 
 @unittest.skipUnless(_HAS_DEPS, "homeassistant and elke27 are required")

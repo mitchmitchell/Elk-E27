@@ -1,4 +1,4 @@
-# ruff: noqa: S101, D103, TC001
+# ruff: noqa: S101 -- asserts are the contract under test
 """
 A code the panel rejects (any code-rejected panel error), through HA.
 
@@ -30,7 +30,6 @@ import pytest
 from custom_components.elke27.const import DOMAIN, ISSUE_ZONES_STILL_BYPASSED
 from custom_components.elke27.zone_notifications import zones_still_bypassed_issue_id
 from homeassistant.const import ATTR_CODE
-from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from tests.conftest import (
@@ -43,6 +42,8 @@ from tests.conftest import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from homeassistant.core import HomeAssistant
 
 ALARM = "alarm_control_panel.house"
 CODE = "1234"
@@ -111,6 +112,7 @@ def _assert_code_rejected(err: pytest.ExceptionInfo[ServiceValidationError]) -> 
 async def test_custom_bypass_rejected_code_rolls_back_and_raises_code_rejected(
     rejected_code: int, hass: HomeAssistant, setup: Setup
 ) -> None:
+    """A refused second bypass rolls back the first and raises code_rejected."""
     # Zone 1 bypass accepted, zone 2 bypass refused, the rollback of zone 1 ok.
     client = ScriptedClient([None, REJECT, None], rejected_code)
     await setup(client)
@@ -132,6 +134,7 @@ async def test_custom_bypass_rejected_code_rolls_back_and_raises_code_rejected(
 async def test_custom_bypass_arm_rejected_rolls_back_bypasses(
     rejected_code: int, hass: HomeAssistant, setup: Setup
 ) -> None:
+    """A refused arm rolls back both bypasses and raises code_rejected."""
     client = ScriptedClient([None, None, REJECT], rejected_code)
     await setup(client)
     with pytest.raises(ServiceValidationError) as err:
@@ -177,6 +180,7 @@ async def test_arm_automatic_rejected_code_raises_code_rejected(
     outcomes: list[BaseException | None],
     expected: list[tuple[str, int | None, bool | None]],
 ) -> None:
+    """alarm_arm_automatic raises code_rejected and rolls back what it bypassed."""
     client = ScriptedClient(outcomes, rejected_code)
     await setup(client)
     with pytest.raises(ServiceValidationError) as err:
@@ -198,6 +202,7 @@ async def test_rollback_failure_still_raises_code_rejected(
     caplog: pytest.LogCaptureFixture,
     service: str,
 ) -> None:
+    """A failed rollback still raises code_rejected and logs zone numbers only."""
     # Both bypasses accepted, the arm refused, then the un-bypass of zone 2
     # fails (the panel refuses the same code) while zone 1 is undone.
     client = ScriptedClient([None, None, REJECT, REJECT, None], rejected_code)
@@ -289,6 +294,7 @@ async def test_arm_automatic_rejected_code_fires_event_and_issues_only_leftovers
     still: list[int],
     issue_count: int,
 ) -> None:
+    """alarm_arm_automatic reports the refusal; an issue appears only for leftovers."""
     client = ScriptedClient(outcomes, rejected_code)
     await setup(client)
 
@@ -338,6 +344,7 @@ async def test_custom_bypass_failed_rollback_notifies_still_bypassed_zones(
     setup: Setup,
     issue_registry: ir.IssueRegistry,
 ) -> None:
+    """A failed custom-bypass rollback raises an issue for the still-bypassed zone."""
     client = ScriptedClient([None, None, REJECT, REJECT, None], rejected_code)
     await setup(client)
     with pytest.raises(ServiceValidationError) as err:
@@ -366,6 +373,7 @@ async def test_custom_bypass_full_rollback_creates_no_notification(
     setup: Setup,
     issue_registry: ir.IssueRegistry,
 ) -> None:
+    """A custom-bypass refusal whose rollback succeeds raises no issue."""
     client = ScriptedClient([None, None, REJECT], rejected_code)
     await setup(client)
     with pytest.raises(ServiceValidationError):
@@ -408,6 +416,7 @@ async def test_every_code_path_raises_code_rejected_without_error_log(
     target: str,
     extra: dict[str, Any],
 ) -> None:
+    """Every code path raises code_rejected without logging an error."""
     client = ScriptedClient([REJECT, None, None], rejected_code)
     await setup(client)
     caplog.set_level(logging.DEBUG)
@@ -429,6 +438,7 @@ async def test_custom_bypass_rollback_raises_code_rejected_without_error_log(
     setup: Setup,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """A custom-bypass refusal with a failed rollback logs no error."""
     client = ScriptedClient([None, None, REJECT, REJECT, None], rejected_code)
     await setup(client)
     caplog.set_level(logging.DEBUG)
