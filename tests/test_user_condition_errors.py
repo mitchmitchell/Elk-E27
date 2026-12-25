@@ -1,4 +1,4 @@
-# ruff: noqa: S101, D103, TC001
+# ruff: noqa: S101 -- asserts are the contract under test
 """
 A user-condition panel refusal (not ready, in alarm, ...), through HA.
 
@@ -15,7 +15,7 @@ import json
 import logging
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 from elke27_lib import AreaState, ZoneState
@@ -29,7 +29,6 @@ from custom_components.elke27.const import DOMAIN
 from custom_components.elke27.errors import code_rejected_error, command_error
 from custom_components.elke27.zone_notifications import zones_still_bypassed_issue_id
 from homeassistant.const import ATTR_CODE
-from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from tests.conftest import (
@@ -41,6 +40,9 @@ from tests.conftest import (
     reauth_flows,
     snapshot_with,
 )
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 ALARM = "alarm_control_panel.house"
 CODE = "1234"
@@ -177,6 +179,7 @@ async def test_custom_bypass_rejected_code_rolls_back_and_raises_code_rejected(
     setup: Setup,
 ) -> None:
     # Zone 1 bypass accepted, zone 2 bypass refused, the rollback of zone 1 ok.
+    """A refused bypass rolls back the earlier bypass and raises the code's key."""
     client = ScriptedClient([None, REJECT, None], rejected_code)
     await setup(client)
     with pytest.raises(ServiceValidationError) as err:
@@ -200,6 +203,7 @@ async def test_custom_bypass_arm_rejected_rolls_back_bypasses(
     hass: HomeAssistant,
     setup: Setup,
 ) -> None:
+    """A refused arm after custom bypass rolls back the bypasses."""
     client = ScriptedClient([None, None, REJECT], rejected_code)
     await setup(client)
     with pytest.raises(ServiceValidationError) as err:
@@ -246,6 +250,7 @@ async def test_arm_automatic_rejected_code_raises_code_rejected(
     outcomes: list[BaseException | None],
     expected: list[tuple[str, int | None, bool | None]],
 ) -> None:
+    """Automatic arming refused with a user-condition code raises that code's key."""
     client = ScriptedClient(outcomes, rejected_code)
     await setup(client)
     with pytest.raises(ServiceValidationError) as err:
@@ -270,6 +275,7 @@ async def test_rollback_failure_still_raises_code_rejected(
 ) -> None:
     # Both bypasses accepted, the arm refused, then the un-bypass of zone 2
     # fails (the panel refuses the same code) while zone 1 is undone.
+    """A failed rollback still raises the original refusal's key."""
     client = ScriptedClient([None, None, REJECT, REJECT, None], rejected_code)
     await setup(client)
     caplog.set_level(logging.WARNING, logger="custom_components.elke27")
@@ -327,6 +333,7 @@ async def test_arm_automatic_rejected_code_fires_event_and_issues_only_leftovers
     still: list[int],
     issue_count: int,
 ) -> None:
+    """A refused automatic arm fires the event and reports only zones left bypassed."""
     client = ScriptedClient(outcomes, rejected_code)
     await setup(client)
     caplog.set_level(logging.DEBUG, logger="custom_components.elke27")
@@ -369,6 +376,7 @@ async def test_custom_bypass_failed_rollback_notifies_still_bypassed_zones(
     setup: Setup,
     issue_registry: ir.IssueRegistry,
 ) -> None:
+    """A failed custom-bypass rollback notifies the zones still bypassed."""
     client = ScriptedClient([None, None, REJECT, REJECT, None], rejected_code)
     await setup(client)
     with pytest.raises(ServiceValidationError) as err:
@@ -395,6 +403,7 @@ async def test_custom_bypass_full_rollback_creates_no_notification(
     setup: Setup,
     issue_registry: ir.IssueRegistry,
 ) -> None:
+    """A complete custom-bypass rollback creates no notification."""
     client = ScriptedClient([None, None, REJECT], rejected_code)
     await setup(client)
     with pytest.raises(ServiceValidationError):
@@ -438,6 +447,7 @@ async def test_every_code_path_raises_code_rejected_without_error_log(
     target: str,
     extra: dict[str, Any],
 ) -> None:
+    """Every service path raises the refusal key without logging an error."""
     client = ScriptedClient([REJECT, None, None], rejected_code)
     await setup(client)
     caplog.set_level(logging.DEBUG)
@@ -460,6 +470,7 @@ async def test_custom_bypass_rollback_raises_code_rejected_without_error_log(
     setup: Setup,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """Custom-bypass rollback raises the refusal key without logging an error."""
     client = ScriptedClient([None, None, REJECT, REJECT, None], rejected_code)
     await setup(client)
     caplog.set_level(logging.DEBUG)
@@ -478,6 +489,7 @@ async def test_custom_bypass_rollback_raises_code_rejected_without_error_log(
 def test_command_error_maps_each_code_to_its_key(
     code_and_key: tuple[int, str], caplog: pytest.LogCaptureFixture
 ) -> None:
+    """command_error maps each user-condition code to its own key."""
     code, key = code_and_key
     caplog.set_level(logging.DEBUG)
     panel_err = Elke27PanelError(code, "refused")
@@ -491,6 +503,7 @@ def test_command_error_maps_each_code_to_its_key(
 
 
 def test_every_key_has_an_english_message(code_and_key: tuple[int, str]) -> None:
+    """Every user-condition key has an English message."""
     root = Path(__file__).parent.parent / "custom_components" / "elke27"
     for name in ("strings.json", "translations/en.json"):
         data = json.loads((root / name).read_text())
@@ -498,6 +511,7 @@ def test_every_key_has_an_english_message(code_and_key: tuple[int, str]) -> None
 
 
 def test_unmapped_code_stays_home_assistant_error() -> None:
+    """An unmapped panel code stays a plain HomeAssistantError."""
     result = command_error(Elke27PanelError(11033, "other"))
     assert type(result) is HomeAssistantError
 
@@ -505,6 +519,7 @@ def test_unmapped_code_stays_home_assistant_error() -> None:
 def test_not_allowed_armed_is_user_error_without_rollback(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """11028 is a user error that keeps the already-armed handling without rollback."""
     caplog.set_level(logging.DEBUG)
     panel_err = Elke27PanelError(11028, "refused")
     result = command_error(panel_err)
@@ -572,6 +587,7 @@ async def test_multi_area_rejected_code_and_not_ready_combined_message(
 async def test_arm_away_not_allowed_armed_without_error_log(
     hass: HomeAssistant, setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """Arm away refused with 11028 does not log an error."""
     client = ScriptedClient([REJECT], 11028)
     await setup(client)
     caplog.set_level(logging.DEBUG)
