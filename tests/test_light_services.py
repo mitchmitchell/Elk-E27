@@ -1,24 +1,28 @@
-# ruff: noqa: S101, D103, TC001, TC002, ARG001
+# ruff: noqa: S101 -- asserts are the contract under test
 """Light service tests on a loaded entry (Tester feature-map coverage, 2026-10-17)."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from elke27_lib import LightState
 from elke27_lib.client import Result
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.const import STATE_OFF, STATE_ON
-from homeassistant.core import HomeAssistant
 from tests.conftest import ClientHarness, entity_ids, settle, snapshot_with
+
+if TYPE_CHECKING:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from homeassistant.core import HomeAssistant
 
 
 @pytest.fixture
 async def light_loaded(
     hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
 ) -> Any:
+    """Load an entry with one dimmer that is on at level 99; return the coordinator."""
     mock_client.snapshot = snapshot_with(
         mock_client.snapshot,
         lights={1: LightState(light_id=1, name="Dimmer", state=True, level=99)},
@@ -30,6 +34,7 @@ async def light_loaded(
 
 
 def _record(hass: HomeAssistant, entity: str) -> list[str]:
+    """Record the states the entity takes on, in order."""
     seen: list[str] = []
 
     def _cb(event: Any) -> None:
@@ -43,12 +48,13 @@ def _record(hass: HomeAssistant, entity: str) -> list[str]:
 async def test_dim_does_not_publish_transient_off(
     hass: HomeAssistant, light_loaded: Any, mock_client: ClientHarness
 ) -> None:
+    """Dimming never publishes the transient off a Z-Wave ramp reports."""
     coordinator = light_loaded
     (entity,) = entity_ids(hass, "light")
     seen = _record(hass, entity)
     base = mock_client.snapshot
 
-    async def _execute(key: str, **params: Any) -> Result[Any]:
+    async def _execute(key: str, **_params: Any) -> Result[Any]:
         if key == "light_get_status":
             # Z-Wave ramp: the immediate status read reports 0 before the target.
             snap = snapshot_with(
@@ -73,9 +79,12 @@ async def test_dim_does_not_publish_transient_off(
     assert hass.states.get(entity).state == STATE_ON
 
 
+@pytest.mark.usefixtures("light_loaded")
 async def test_turn_off_sends_level_zero_and_one_off(
-    hass: HomeAssistant, light_loaded: Any, mock_client: ClientHarness
+    hass: HomeAssistant,
+    mock_client: ClientHarness,
 ) -> None:
+    """Turning the light off sends one light_set_status with level 0 and OFF."""
     mock_client.client.async_execute.return_value = Result.success({})
     (entity,) = entity_ids(hass, "light")
     await hass.services.async_call(

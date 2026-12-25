@@ -1,4 +1,4 @@
-# ruff: noqa: S101, SLF001, TC001, ARG001
+# ruff: noqa: S101 -- asserts are the contract under test
 """Tests for Elke27 setup and unload."""
 
 from __future__ import annotations
@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import logging
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from elke27_lib import ArmMode, ZoneState
@@ -37,8 +38,7 @@ from custom_components.elke27.zone_notifications import (
     notify_arm_automatic_failure,
 )
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
-from homeassistant.const import CONF_HOST
-from homeassistant.core import HomeAssistant
+from homeassistant.const import CONF_HOST, STATE_UNAVAILABLE
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import (
     device_registry as dr,
@@ -63,6 +63,9 @@ from tests.conftest import (
     script_connect,
     setup_entry,
 )
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 
 async def test_remove_entry_deletes_duplicate_unique_id_repair(
@@ -571,12 +574,12 @@ async def test_reconnect_auth_failure_starts_reauth(
     assert len(reauth_flows(hass)) == 1
 
 
+@pytest.mark.usefixtures("fast_backoff")
 async def test_reconnect_auth_failure_clears_repair_issue(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
-    fast_backoff: AsyncMock,
 ) -> None:
     """Auth refusal during reconnect clears a reconnect repair issue."""
     await setup_entry(hass, mock_config_entry)
@@ -648,13 +651,13 @@ async def test_reconnect_protocol_error_retries(
     assert len(reauth_flows(hass)) == 0
 
 
+@pytest.mark.usefixtures("fast_backoff")
 async def test_reconnect_streak_counts_through_transport_error(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
     caplog: pytest.LogCaptureFixture,
-    fast_backoff: AsyncMock,
 ) -> None:
     """Transport between protocol errors does not reset the non-transport streak."""
     await setup_entry(hass, mock_config_entry)
@@ -678,12 +681,12 @@ async def test_reconnect_streak_counts_through_transport_error(
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 
 
+@pytest.mark.usefixtures("fast_backoff")
 async def test_reconnect_non_transport_logs_warning_once_then_debug(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
     caplog: pytest.LogCaptureFixture,
-    fast_backoff: AsyncMock,
 ) -> None:
     """The first failure in a non-transport streak warns; later ones are debug."""
     await setup_entry(hass, mock_config_entry)
@@ -699,12 +702,12 @@ async def test_reconnect_non_transport_logs_warning_once_then_debug(
     assert len(debug_logs) == 1
 
 
+@pytest.mark.usefixtures("fast_backoff")
 async def test_reconnect_raw_error_logs_traceback_once(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
     caplog: pytest.LogCaptureFixture,
-    fast_backoff: AsyncMock,
 ) -> None:
     """A raw (non-elke27) library error has a traceback only on the first failure."""
     await setup_entry(hass, mock_config_entry)
@@ -720,12 +723,12 @@ async def test_reconnect_raw_error_logs_traceback_once(
     assert debug_logs[0].exc_info is None
 
 
+@pytest.mark.usefixtures("fast_backoff")
 async def test_remove_entry_clears_reconnect_repair_issue(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
-    fast_backoff: AsyncMock,
 ) -> None:
     """Removing an entry clears reconnect repair state even if unload failed."""
     await setup_entry(hass, mock_config_entry)
@@ -788,6 +791,7 @@ async def test_remove_entry_clears_arm_automatic_repair_issues(
     assert issue_registry.async_get_issue(DOMAIN, other_id) is not None
 
 
+@pytest.mark.usefixtures("fast_backoff")
 @pytest.mark.parametrize(
     "failures",
     [
@@ -800,7 +804,6 @@ async def test_reconnect_repair_issue_after_non_transport_threshold(
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
-    fast_backoff: AsyncMock,
     failures: int,
 ) -> None:
     """Two non-transport failures raise no issue; the third does."""
@@ -831,12 +834,12 @@ async def test_reconnect_transport_failures_never_raise_issue(
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 
 
+@pytest.mark.usefixtures("fast_backoff")
 async def test_reconnect_repair_issue_cleared_on_success(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
-    fast_backoff: AsyncMock,
 ) -> None:
     """A successful reconnect clears the repair issue."""
     await setup_entry(hass, mock_config_entry)
@@ -847,12 +850,12 @@ async def test_reconnect_repair_issue_cleared_on_success(
     assert len(reauth_flows(hass)) == 0
 
 
+@pytest.mark.usefixtures("fast_backoff")
 async def test_reconnect_repair_issue_cleared_on_unload(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
-    fast_backoff: AsyncMock,
 ) -> None:
     """Unload removes the reconnect repair issue."""
     await setup_entry(hass, mock_config_entry)
@@ -893,18 +896,48 @@ async def test_connect_cancellation_disconnects_client(
 
 
 async def test_reconnect_listener_removed_on_unload(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
 ) -> None:
-    """The supervisor reports reconnects straight to the coordinator (D3)."""
-    mock_config_entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
-    await hass.async_block_till_done()
-    hub = mock_config_entry.runtime_data.coordinator
-    assert hub.reconnect._on_reconnected == hub._handle_reconnected
+    """
+    A supervisor reconnect refreshes the panel while loaded (D3).
 
+    Unload stops the reconnect loop, so a reconnect still waiting on the panel
+    is cancelled and no refresh follows it.
+    """
+    await setup_entry(hass, mock_config_entry)
+    hub = mock_config_entry.runtime_data.coordinator
+    alarm = "alarm_control_panel.house"
+
+    async def _connect_ok(*_args: object, **_kwargs: object) -> None:
+        mock_client.client.is_ready = True
+
+    mock_client.client.async_connect.side_effect = _connect_ok
+    refreshes = mock_client.client.async_refresh_csm.await_count
+    mock_client.client.is_ready = False
+    await disconnect_link(mock_client)
+    await hass.async_block_till_done()
+    assert mock_client.client.async_refresh_csm.await_count == refreshes + 1
+    assert hass.states.get(alarm).state == "disarmed"
+
+    marks = script_connect(mock_client, [])
+    mock_client.client.is_ready = False
+    await disconnect_link(mock_client)
+    await hass.async_block_till_done()
+    assert marks == ["blocked"]
+    assert hass.states.get(alarm).state == STATE_UNAVAILABLE
+    task = hub.reconnect.task
+    assert task is not None
+    assert not task.done()
+
+    refreshes = mock_client.client.async_refresh_csm.await_count
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
     await hass.async_block_till_done()
-    assert hub.reconnect.task is None or hub.reconnect.task.done()
+    assert marks == ["blocked", "cancelled"]
+    assert task.done()
+    assert hub.reconnect.task is None
+    assert mock_client.client.async_refresh_csm.await_count == refreshes
 
 
 def _connection_lost(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
@@ -916,12 +949,12 @@ def _connection_lost(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord
     ]
 
 
+@pytest.mark.usefixtures("fast_backoff")
 @pytest.mark.parametrize("retries", [2, 6])
 async def test_link_drop_logs_warning_once(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
-    fast_backoff: AsyncMock,
     caplog: pytest.LogCaptureFixture,
     retries: int,
 ) -> None:
@@ -934,11 +967,11 @@ async def test_link_drop_logs_warning_once(
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 
 
+@pytest.mark.usefixtures("fast_backoff")
 async def test_second_link_drop_logs_second_warning_and_restore_is_info(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
-    fast_backoff: AsyncMock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Drop, reconnect, drop again: two WARNINGs and one INFO "restored" (#83)."""
@@ -957,11 +990,11 @@ async def test_second_link_drop_logs_second_warning_and_restore_is_info(
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 
 
+@pytest.mark.usefixtures("fast_backoff")
 async def test_link_drop_warning_visible_at_default_level(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
-    fast_backoff: AsyncMock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """At HA's default WARNING level the drop is still recorded (#83)."""
@@ -973,10 +1006,10 @@ async def test_link_drop_warning_visible_at_default_level(
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 
 
+@pytest.mark.usefixtures("mock_client")
 async def test_unload_does_not_log_connection_lost(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """An intentional disconnect on unload is not logged as a lost connection."""

@@ -1,9 +1,9 @@
-# ruff: noqa: S101, TC001, PLR2004
+# ruff: noqa: S101 -- asserts are the contract under test
 """Tests for E1: the flow-generated integration ID sent as the client sn."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
@@ -14,6 +14,7 @@ from custom_components.elke27.const import (
     CONF_INTEGRATION_ID,
     CONF_LINK_KEYS_JSON,
     DOMAIN,
+    INTEGRATION_ID_LENGTH,
 )
 from custom_components.elke27.identity import (
     build_client_identity,
@@ -22,15 +23,17 @@ from custom_components.elke27.identity import (
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT
-from homeassistant.core import HomeAssistant
 from tests.conftest import HOST, LINK_KEYS_JSON, PANEL_MAC, PORT
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 
 def test_generated_ids_are_12_digits_without_leading_zero() -> None:
     """Every generated ID is 12 ASCII digits and never starts with zero."""
     for _ in range(2000):
         value = generate_integration_id()
-        assert len(value) == 12
+        assert len(value) == INTEGRATION_ID_LENGTH
         assert value.isdigit()
         assert value[0] != "0"
         assert is_valid_integration_id(value)

@@ -1,4 +1,4 @@
-# ruff: noqa: S101, TC001, TC002, ARG001, PLR2004
+# ruff: noqa: S101 -- asserts are the contract under test
 """Tests for Elke27 diagnostics."""
 
 from __future__ import annotations
@@ -8,11 +8,11 @@ from datetime import UTC, datetime, timedelta
 from importlib.metadata import PackageNotFoundError, version as package_version
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from elke27_lib import ArmMode, CommandResult, PanelInfo
 from elke27_lib.client import Result
-from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -21,7 +21,6 @@ from pytest_homeassistant_custom_component.common import (
 from pytest_homeassistant_custom_component.components.diagnostics import (
     get_diagnostics_for_config_entry,
 )
-from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
 from custom_components.elke27.const import (
     CONF_INTEGRATION_ID,
@@ -37,17 +36,24 @@ from custom_components.elke27.diagnostics import async_get_config_entry_diagnost
 from homeassistant.components.diagnostics import REDACTED
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST
-from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 from tests.conftest import ClientHarness, connection_event, link_event
+
+if TYPE_CHECKING:
+    from freezegun.api import FrozenDateTimeFactory
+    from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
+
+    from homeassistant.core import HomeAssistant
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _MANIFEST_PATH = _REPO_ROOT / "custom_components" / "elke27" / "manifest.json"
 _INTEGRATION_VERSION = json.loads(_MANIFEST_PATH.read_text(encoding="utf-8"))["version"]
 
 
+@pytest.mark.usefixtures("mock_client")
 async def test_diagnostics_without_secrets(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
 ) -> None:
     """Diagnostics describe the entry and snapshot, without link keys."""
     mock_config_entry.add_to_hass(hass)
@@ -62,8 +68,10 @@ async def test_diagnostics_without_secrets(
     assert "linkkey" not in repr(result).lower()
 
 
+@pytest.mark.usefixtures("mock_client")
 async def test_diagnostics_redact_identity(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
 ) -> None:
     """MAC, serial-or-MAC unique_id, integration ID and host are redacted."""
     mock_config_entry.add_to_hass(hass)
@@ -128,6 +136,10 @@ async def test_diagnostics_d5_fields_read_properties_only(
         freezer.tick(STALE_CHECK_INTERVAL)
         async_fire_time_changed(hass)
         await hass.async_block_till_done()
+    fallback_commands = (
+        mock_client.client.async_arm_area.await_count
+        + mock_client.client.async_disarm_area.await_count
+    )
     mock_client.client.reset_mock()
 
     result = await async_get_config_entry_diagnostics(hass, mock_config_entry)
@@ -144,7 +156,7 @@ async def test_diagnostics_d5_fields_read_properties_only(
     assert result["snapshot_stale"] is True
     assert result["stale_area_ids"] == []
     assert result["stale_zone_ids"] == []
-    assert result["fallback_refresh_count"] == 2
+    assert result["fallback_refresh_count"] == fallback_commands
     assert result["last_fallback_at"] is not None
     assert result["stale_auto_refresh_count"] == 1
     assert result["integration_version"] == _INTEGRATION_VERSION
@@ -167,11 +179,11 @@ async def test_diagnostics_link_down_with_client_present(
     assert result["client_ready"] is False
 
 
+@pytest.mark.usefixtures("mock_client")
 async def test_diagnostics_entry_not_loaded(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
 ) -> None:
     """A setup_error entry downloads redacted entry data, no runtime fields."""
     data = dict(mock_config_entry.data)
@@ -234,12 +246,12 @@ async def _typed_drop(hass: HomeAssistant, mock_client: ClientHarness) -> None:
     await hass.async_block_till_done()
 
 
+@pytest.mark.usefixtures("mock_client")
 @pytest.mark.freeze_time(_DROP_AT)
 async def test_diagnostics_healthy_link_has_no_drop_time(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,
     mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
 ) -> None:
     """A ready link reports client_ready true, no drop time, no last_update_success."""
     mock_config_entry.add_to_hass(hass)
