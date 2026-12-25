@@ -758,6 +758,7 @@ def _panel_select(schema: probatio.Schema) -> SelectSelector:
     raise AssertionError(msg)
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_discovery_panel_select_rescan_and_dynamic_labels(
     hass: HomeAssistant,
 ) -> None:
@@ -779,17 +780,26 @@ async def test_discovery_panel_select_rescan_and_dynamic_labels(
     _, scan = _patched_scan([panel_a, panel_b])
     with scan:
         result = await _start_discover(hass)
-    panel_select = _panel_select(result["data_schema"])
-    select_cfg = panel_select.config.get("select", panel_select.config)
-    assert "translation_key" not in select_cfg
-    options = select_cfg["options"]
-    assert options[0] == {"value": "rescan", "label": "Rescan for panels"}
-    assert options[0]["value"] == CONF_RESCAN
-    assert options[1]["value"] == "0"
-    assert "Kitchen" in options[1]["label"]
-    assert "192.0.2.20" in options[1]["label"]
-    assert options[2]["value"] == "1"
-    assert "Garage" in options[2]["label"]
+        panel_select = _panel_select(result["data_schema"])
+        select_cfg = panel_select.config.get("select", panel_select.config)
+        assert "translation_key" not in select_cfg
+        options = select_cfg["options"]
+        assert options[0] == {"value": "rescan", "label": "Rescan for panels"}
+        assert options[0]["value"] == CONF_RESCAN
+        assert options[1]["value"] == "0"
+        assert "Kitchen" in options[1]["label"]
+        assert "192.0.2.20" in options[1]["label"]
+        assert options[2]["value"] == "1"
+        assert "Garage" in options[2]["label"]
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_PANEL: "0"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_HOST] == "192.0.2.20"
 
 
 async def test_manual_flow_sends_generated_integration_id_as_sn(
