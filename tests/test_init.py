@@ -1,4 +1,4 @@
-# ruff: noqa: S101, SLF001 -- asserts are the contract under test; the test checks the supervisor reports reconnects to the coordinator's private handler
+# ruff: noqa: S101 -- asserts are the contract under test
 """Tests for Elke27 setup and unload."""
 
 from __future__ import annotations
@@ -38,17 +38,13 @@ from custom_components.elke27.zone_notifications import (
     notify_arm_automatic_failure,
 )
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
-from homeassistant.const import CONF_HOST
+from homeassistant.const import CONF_HOST, STATE_UNAVAILABLE
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
     issue_registry as ir,
 )
-
-if TYPE_CHECKING:
-    from homeassistant.core import HomeAssistant
-
 from tests.conftest import (
     HOST,
     HOST_2,
@@ -67,6 +63,9 @@ from tests.conftest import (
     script_connect,
     setup_entry,
 )
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 
 async def test_remove_entry_deletes_duplicate_unique_id_repair(
@@ -896,21 +895,49 @@ async def test_connect_cancellation_disconnects_client(
     mock_client.client.async_disconnect.assert_awaited()
 
 
-@pytest.mark.usefixtures("mock_client")
 async def test_reconnect_listener_removed_on_unload(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
 ) -> None:
-    """The supervisor reports reconnects straight to the coordinator (D3)."""
-    mock_config_entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
-    await hass.async_block_till_done()
-    hub = mock_config_entry.runtime_data.coordinator
-    assert hub.reconnect._on_reconnected == hub._handle_reconnected
+    """
+    A supervisor reconnect refreshes the panel while loaded (D3).
 
+    Unload stops the reconnect loop, so a reconnect still waiting on the panel
+    is cancelled and no refresh follows it.
+    """
+    await setup_entry(hass, mock_config_entry)
+    hub = mock_config_entry.runtime_data.coordinator
+    alarm = "alarm_control_panel.house"
+
+    async def _connect_ok(*_args: object, **_kwargs: object) -> None:
+        mock_client.client.is_ready = True
+
+    mock_client.client.async_connect.side_effect = _connect_ok
+    refreshes = mock_client.client.async_refresh_csm.await_count
+    mock_client.client.is_ready = False
+    await disconnect_link(mock_client)
+    await hass.async_block_till_done()
+    assert mock_client.client.async_refresh_csm.await_count == refreshes + 1
+    assert hass.states.get(alarm).state == "disarmed"
+
+    marks = script_connect(mock_client, [])
+    mock_client.client.is_ready = False
+    await disconnect_link(mock_client)
+    await hass.async_block_till_done()
+    assert marks == ["blocked"]
+    assert hass.states.get(alarm).state == STATE_UNAVAILABLE
+    task = hub.reconnect.task
+    assert task is not None
+    assert not task.done()
+
+    refreshes = mock_client.client.async_refresh_csm.await_count
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
     await hass.async_block_till_done()
-    assert hub.reconnect.task is None or hub.reconnect.task.done()
+    assert marks == ["blocked", "cancelled"]
+    assert task.done()
+    assert hub.reconnect.task is None
+    assert mock_client.client.async_refresh_csm.await_count == refreshes
 
 
 def _connection_lost(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:

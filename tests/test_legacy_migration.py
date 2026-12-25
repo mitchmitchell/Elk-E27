@@ -86,11 +86,11 @@ if TYPE_CHECKING:
 
     from homeassistant.core import HomeAssistant
 
-# Made-up identifiers only (design §10: no production values in fixtures).
 MIGRATED_ENTRY_VERSION = 2
 FAILING_WRITE = 4
-WRITES_WITH_ROLLBACK = 7
-REWRITTEN_BEFORE_FAULT = 3
+REWRITTEN_BEFORE_FAULT = FAILING_WRITE - 1
+WRITES_WITH_ROLLBACK = FAILING_WRITE + REWRITTEN_BEFORE_FAULT
+# Made-up identifiers only (design §10: no production values in fixtures).
 LEGACY_SERIAL = "a1b2c3d4e5f6"  # 0.1.7 integration_serial (derived on the HA host)
 RAW_MAC = "0A1B2C3D4E5F"  # discovery MAC_ADDR form
 KEY = "0a:1b:2c:3d:4e:5f"  # 0.2.x identity key: the formatted discovery MAC
