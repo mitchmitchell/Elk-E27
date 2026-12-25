@@ -1,13 +1,19 @@
-# ruff: noqa: S101, TC001, TC002, ARG001
+# ruff: noqa: S101 -- asserts are the contract under test
 """Tests that every platform tolerates an empty panel snapshot."""
 
 from __future__ import annotations
 
-from elke27_lib import PanelSnapshot
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from typing import TYPE_CHECKING
 
-from homeassistant.core import HomeAssistant
+from elke27_lib import PanelSnapshot
+import pytest
+
 from tests.conftest import ClientHarness, connection_event
+
+if TYPE_CHECKING:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from homeassistant.core import HomeAssistant
 
 
 async def test_setup_with_empty_snapshot_creates_only_panel_sensors(
@@ -57,8 +63,10 @@ async def test_empty_snapshot_platforms_have_no_domain_entities(
     assert "sensor" in by_domain
 
 
+@pytest.mark.usefixtures("mock_client")
 async def test_coordinator_data_never_none_after_init(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
 ) -> None:
     """Coordinator data uses PanelSnapshot.empty() before the first refresh."""
     mock_config_entry.add_to_hass(hass)

@@ -1,21 +1,25 @@
-# ruff: noqa: S101, TC001, TC002
+# ruff: noqa: S101 -- asserts are the contract under test
 """Area and zone entity IDs stay as documented on Home Assistant 2026.10."""
 
 from __future__ import annotations
 
 import dataclasses
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 
 from elke27_lib import AreaState
 from elke27_lib.events import AreaStatusUpdated
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.elke27.const import DOMAIN
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from tests.conftest import ClientHarness, entity_ids, setup_entry
+
+if TYPE_CHECKING:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from homeassistant.core import HomeAssistant
 
 pytestmark = pytest.mark.usefixtures("mock_client")
 

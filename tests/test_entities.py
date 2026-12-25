@@ -1,4 +1,4 @@
-# ruff: noqa: S101, PT027, PLR2004
+# ruff: noqa: S101 -- asserts are the contract under test
 """
 Tests for Elke27 entities.
 
@@ -190,7 +190,7 @@ class AlarmEntityTest(unittest.IsolatedAsyncioTestCase):
         hub = _hub()
         hub.async_set_zone_bypass.return_value = False
         entity = _area_entity(_two_area_snapshot(), hub)
-        with self.assertRaises(ZoneBypassFailedError):
+        with pytest.raises(ZoneBypassFailedError):
             await entity.async_alarm_arm_custom_bypass("1234")
         assert hub.async_set_zone_bypass.await_count == 1
         hub.async_arm_area.assert_not_called()
@@ -361,8 +361,9 @@ class LightEntityTest(unittest.TestCase):
         for level, brightness in ((100, 255), (50, 128), (10, 26), (1, 3), (0, 0)):
             light = self._light(LightState(light_id=1, state=True, level=level))
             assert light.brightness == brightness, level
+        full = self._light(LightState(light_id=1, state=True, level=100))
         over = self._light(LightState(light_id=1, state=True, level=150))
-        assert over.brightness == 255
+        assert over.brightness == full.brightness
 
     def _sent_level(self, **kwargs: Any) -> int:
         """Turn the light on through the entity; return the level it sent."""
@@ -383,7 +384,8 @@ class LightEntityTest(unittest.TestCase):
 
     def test_turn_on_without_brightness_restores_last_level(self) -> None:
         """On with no brightness sends 100: the panel restores the last level (#99)."""
-        assert self._sent_level() == 100
+        restore_last_level = 100
+        assert self._sent_level() == restore_last_level
 
     def test_every_level_round_trips(self) -> None:
         """Panel level -> HA brightness -> turn_on sends the same level, for 1-99."""
@@ -404,13 +406,19 @@ class ClimateEntityTest(unittest.TestCase):
 
     def test_current_humidity(self) -> None:
         """current_humidity comes from ThermostatState.humidity."""
+        humidity = 45
         assert (
-            self._climate(ThermostatState(tstat_id=1, humidity=45)).current_humidity
-            == 45
+            self._climate(
+                ThermostatState(tstat_id=1, humidity=humidity)
+            ).current_humidity
+            == humidity
         )
+        fractional_humidity = 41.5
         assert (
-            self._climate(ThermostatState(tstat_id=1, humidity=41.5)).current_humidity
-            == 41.5
+            self._climate(
+                ThermostatState(tstat_id=1, humidity=fractional_humidity)
+            ).current_humidity
+            == fractional_humidity
         )
 
     def test_current_humidity_missing(self) -> None:

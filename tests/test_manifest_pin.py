@@ -1,4 +1,4 @@
-# ruff: noqa: S101
+# ruff: noqa: S101 -- asserts are the contract under test
 """The elke27 pin in the manifest matches the test requirements and the install."""
 
 from __future__ import annotations

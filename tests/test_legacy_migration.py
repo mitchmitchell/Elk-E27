@@ -1,4 +1,4 @@
-# ruff: noqa: S101, PLR2004, ARG001, D103, TC001, TC003
+# ruff: noqa: S101 -- asserts are the contract under test
 """
 0.1.x -> 0.2.x upgrade in place (config entry VERSION 1 -> 2).
 
@@ -9,7 +9,6 @@ members. Registry fixtures mirror production's shape with made-up identifiers.
 
 from __future__ import annotations
 
-from collections.abc import Generator
 import dataclasses
 import json
 import logging
@@ -67,7 +66,6 @@ from custom_components.elke27.migration import (
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT
-from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import (
@@ -81,10 +79,18 @@ from homeassistant.setup import async_setup_component
 from tests.conftest import HOST, INTEGRATION_ID, PORT, ClientHarness, reauth_flows
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
     from syrupy.assertion import SnapshotAssertion
 
+    from homeassistant.core import HomeAssistant
+
 # Made-up identifiers only (design §10: no production values in fixtures).
+MIGRATED_ENTRY_VERSION = 2
+FAILING_WRITE = 4
+WRITES_WITH_ROLLBACK = 7
+REWRITTEN_BEFORE_FAULT = 3
 LEGACY_SERIAL = "a1b2c3d4e5f6"  # 0.1.7 integration_serial (derived on the HA host)
 RAW_MAC = "0A1B2C3D4E5F"  # discovery MAC_ADDR form
 KEY = "0a:1b:2c:3d:4e:5f"  # 0.2.x identity key: the formatted discovery MAC
@@ -306,6 +312,7 @@ def registry_view(hass: HomeAssistant, entry_id: str) -> dict[str, tuple[Any, ..
 
 
 def device_view(hass: HomeAssistant, entry_id: str) -> dict[str, tuple[Any, ...]]:
+    """Return each entry device's identifiers, area and labels, keyed by device id."""
     dev_reg = dr.async_get(hass)
     return {
         device.id: (frozenset(device.identifiers), device.area_id, device.labels)
@@ -314,6 +321,7 @@ def device_view(hass: HomeAssistant, entry_id: str) -> dict[str, tuple[Any, ...]
 
 
 def our_issues(hass: HomeAssistant) -> set[str]:
+    """Return the issue ids of the integration's Repairs issues."""
     return {
         issue_id for (domain, issue_id) in ir.async_get(hass).issues if domain == DOMAIN
     }
@@ -336,7 +344,7 @@ async def _async_setup_phase_a_v1(hass: HomeAssistant, entry: MockConfigEntry) -
     Home Assistant returns False from async_setup while the re-link card is required.
     """
     await _async_setup_entry(hass, entry)
-    assert entry.version == 2
+    assert entry.version == Elke27ConfigFlow.VERSION
     assert legacy_migration_pending(entry)
     assert entry.state is ConfigEntryState.SETUP_ERROR
 
@@ -369,7 +377,7 @@ def assert_migrated(
 ) -> None:
     """P1-P6 of design §8 on the registries."""
     state = entry.data[CONF_LEGACY_MIGRATION]
-    assert entry.version == 2
+    assert entry.version == Elke27ConfigFlow.VERSION
     assert entry.state is ConfigEntryState.LOADED
     assert state["state"] == "done"
     assert state["done_at"]
@@ -394,8 +402,10 @@ def assert_migrated(
             assert new[4] == old[4]
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_upgrade_from_017_in_place_with_one_relink(
-    hass: HomeAssistant, panel: ClientHarness, flow_client: Any
+    hass: HomeAssistant,
+    panel: ClientHarness,
 ) -> None:
     """0.1.7 -> migration build: one re-link, then every entity is kept (§8 P1-P6)."""
     entry = entry_017()
@@ -410,7 +420,7 @@ async def test_upgrade_from_017_in_place_with_one_relink(
 
     # Phase A: version 2, plan stored, entry unique_id (host-derived) cleared,
     # registry untouched, and the re-link card is up instead of a delete.
-    assert entry.version == 2
+    assert entry.version == Elke27ConfigFlow.VERSION
     assert entry.unique_id is None
     assert legacy_migration_pending(entry)
     assert len(entry.data[CONF_LEGACY_MIGRATION]["plan"]) == len(LEGACY_ROWS)
@@ -460,8 +470,9 @@ async def test_upgrade_from_017_in_place_with_one_relink(
     assert our_issues(hass) == set()
 
 
+@pytest.mark.usefixtures("panel", "flow_client")
 async def test_upgrade_from_019_in_place(
-    hass: HomeAssistant, panel: ClientHarness, flow_client: Any
+    hass: HomeAssistant,
 ) -> None:
     """0.1.9 (MAC base, `<key>` device): unique_id kept, rows rewritten."""
     entry = entry_019()
@@ -485,9 +496,9 @@ async def test_upgrade_from_019_in_place(
     assert device.identifiers == {(DOMAIN, KEY)}  # no-op move
 
 
+@pytest.mark.usefixtures("panel")
 async def test_fresh_020_entry_only_gets_the_version_bump(
     hass: HomeAssistant,
-    panel: ClientHarness,
     hass_client: ClientSessionGenerator,
 ) -> None:
     """A 0.2.0 entry (deleted and re-added) sees no change and no re-link."""
@@ -517,7 +528,7 @@ async def test_fresh_020_entry_only_gets_the_version_bump(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.version == 2
+    assert entry.version == Elke27ConfigFlow.VERSION
     assert entry.minor_version == 1
     assert entry.state is ConfigEntryState.LOADED
     assert dict(entry.data) == data_before  # no migration record at all
@@ -532,8 +543,10 @@ async def test_fresh_020_entry_only_gets_the_version_bump(
     )
 
 
+@pytest.mark.usefixtures("panel")
 async def test_conflict_writes_nothing_and_raises_repairs(
-    hass: HomeAssistant, panel: ClientHarness, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """§8 N1: a new-format entity already exists -> blocked, registry unchanged."""
     entry = entry_017()
@@ -595,8 +608,9 @@ async def test_conflict_writes_nothing_and_raises_repairs(
     assert current.unique_id == _new_uid("zone", 2)
 
 
+@pytest.mark.usefixtures("panel")
 async def test_device_identifier_conflict_blocks(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """Another device already owns `(elke27, key)` -> blocked, nothing written."""
     entry = entry_relinked()
@@ -630,7 +644,7 @@ async def _phase_a_on_relinked(hass: HomeAssistant, entry: MockConfigEntry) -> N
         data={k: v for k, v in data.items() if k != CONF_INTEGRATION_ID},
     )
     await _async_setup_entry(hass, entry)
-    assert entry.version == 2
+    assert entry.version == Elke27ConfigFlow.VERSION
     assert CONF_LEGACY_MIGRATION in entry.data
     hass.config_entries.async_update_entry(
         entry,
@@ -650,8 +664,9 @@ async def _legacy_registry_migration_diagnostics(
     return result["legacy_registry_migration"]
 
 
+@pytest.mark.usefixtures("panel")
 async def test_failure_mid_write_rolls_back_everything(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """A registry error part-way through undoes every write (all-or-nothing)."""
     entry = entry_relinked()
@@ -668,7 +683,7 @@ async def test_failure_mid_write_rolls_back_everything(
 
     def flaky(self: er.EntityRegistry, entity_id: str, **kwargs: Any) -> Any:
         calls["n"] += 1
-        if calls["n"] == 4:
+        if calls["n"] == FAILING_WRITE:
             msg = "simulated registry failure"
             raise ValueError(msg)
         return real_update(self, entity_id, **kwargs)
@@ -677,7 +692,7 @@ async def test_failure_mid_write_rolls_back_everything(
         await _async_setup_entry(hass, entry)
 
     # Three writes (the device move came first), the failure, then three undos.
-    assert calls["n"] == 7
+    assert calls["n"] == WRITES_WITH_ROLLBACK
     assert entry.state is ConfigEntryState.SETUP_RETRY
     assert legacy_migration_pending(entry)
     assert registry_view(hass, entry.entry_id) == before
@@ -697,8 +712,10 @@ async def test_failure_mid_write_rolls_back_everything(
     assert current.unique_id == _new_uid("area", 1)
 
 
+@pytest.mark.usefixtures("panel")
 async def test_failed_undo_stays_pending_without_error_log(
-    hass: HomeAssistant, panel: ClientHarness, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """If the undo itself fails: pending, Repairs issue, no extra ERROR log."""
     entry = entry_relinked()
@@ -712,7 +729,7 @@ async def test_failed_undo_stays_pending_without_error_log(
 
     def flaky(self: er.EntityRegistry, entity_id: str, **kwargs: Any) -> Any:
         calls["n"] += 1
-        if calls["n"] >= 4:  # the 4th write and every undo fail
+        if calls["n"] >= FAILING_WRITE:  # the 4th write and every undo fail
             msg = "simulated registry failure"
             raise ValueError(msg)
         return real_update(self, entity_id, **kwargs)
@@ -744,8 +761,9 @@ async def test_failed_undo_stays_pending_without_error_log(
         assert "registry unchanged" not in message
 
 
+@pytest.mark.usefixtures("panel")
 async def test_reload_after_partial_undo_finishes_the_upgrade(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """A reload with no fault after a failed undo reaches LOADED, clears issue."""
     entry = entry_relinked()
@@ -759,7 +777,7 @@ async def test_reload_after_partial_undo_finishes_the_upgrade(
 
     def flaky(self: er.EntityRegistry, entity_id: str, **kwargs: Any) -> Any:
         calls["n"] += 1
-        if calls["n"] >= 4:  # the 4th write and every undo fail
+        if calls["n"] >= FAILING_WRITE:  # the 4th write and every undo fail
             msg = "simulated registry failure"
             raise ValueError(msg)
         return real_update(self, entity_id, **kwargs)
@@ -800,8 +818,10 @@ def _assert_key_absent(
     return issue
 
 
+@pytest.mark.usefixtures("panel")
 async def test_repairs_and_logs_never_name_the_panel_key(
-    hass: HomeAssistant, panel: ClientHarness, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Blocked and partial issues list entity IDs or counts, never the panel key."""
     caplog.set_level(logging.DEBUG, logger="custom_components.elke27")
@@ -845,7 +865,7 @@ async def test_repairs_and_logs_never_name_the_panel_key(
 
     def flaky(self: er.EntityRegistry, entity_id: str, **kwargs: Any) -> Any:
         calls["n"] += 1
-        if calls["n"] >= 4:
+        if calls["n"] >= FAILING_WRITE:
             msg = f"simulated registry failure for {KEY}"
             raise ValueError(msg)
         return real_update(self, entity_id, **kwargs)
@@ -860,12 +880,14 @@ async def test_repairs_and_logs_never_name_the_panel_key(
     conflicts = issue.translation_placeholders["conflicts"]
     # Three rows were rewritten before the fault and none could be undone.
     listed = [line[2:] for line in conflicts.strip().splitlines()]
-    assert len(listed) == 3
+    assert len(listed) == REWRITTEN_BEFORE_FAULT
     assert set(listed) <= set(legacy.values())
 
 
+@pytest.mark.usefixtures("panel")
 async def test_failure_on_device_move_writes_nothing(
-    hass: HomeAssistant, panel: ClientHarness, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A device registry error on the first write leaves every row as it was."""
     entry = entry_relinked()
@@ -877,7 +899,7 @@ async def test_failure_on_device_move_writes_nothing(
     before = registry_view(hass, entry.entry_id)
     devices_before = device_view(hass, entry.entry_id)
 
-    def broken(self: dr.DeviceRegistry, device_id: str, **kwargs: Any) -> Any:
+    def broken(_self: dr.DeviceRegistry, _device_id: str, **_kwargs: Any) -> Any:
         msg = "simulated device failure"
         raise HomeAssistantError(msg)
 
@@ -901,8 +923,9 @@ async def test_failure_on_device_move_writes_nothing(
     assert not any("simulated device failure" in m for m in messages)
 
 
+@pytest.mark.usefixtures("panel")
 async def test_migration_is_idempotent(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """Reloads after success, and a repeated Phase B, change nothing."""
     entry = entry_relinked()
@@ -934,8 +957,9 @@ async def test_migration_is_idempotent(
     assert registry_view(hass, entry.entry_id) == after
 
 
+@pytest.mark.usefixtures("panel")
 async def test_retry_on_partly_migrated_registry_succeeds(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """Rows already at their new unique_id but still needing the area pin."""
     entry = entry_relinked()
@@ -994,8 +1018,9 @@ async def test_panel_offline_after_relink_keeps_pending(
     assert not legacy_migration_pending(entry)
 
 
+@pytest.mark.usefixtures("panel", "flow_client")
 async def test_relink_to_wrong_panel_keeps_pending(
-    hass: HomeAssistant, panel: ClientHarness, flow_client: Any
+    hass: HomeAssistant,
 ) -> None:
     """§8 N3-like: re-link aborts wrong_panel -> nothing rewritten, user can redo."""
     entry = entry_017()
@@ -1016,8 +1041,9 @@ async def test_relink_to_wrong_panel_keeps_pending(
     assert registry_view(hass, entry.entry_id) == before
 
 
+@pytest.mark.usefixtures("panel")
 async def test_duplicate_legacy_rows_keep_majority_base_and_raise_repairs(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """Mixed bases (0.1.5-0.1.7): keep the majority base, list the rest."""
     entry = entry_relinked()
@@ -1057,8 +1083,9 @@ async def test_duplicate_legacy_rows_keep_majority_base_and_raise_repairs(
     assert duplicates_issue_id(entry.entry_id) not in our_issues(hass)
 
 
+@pytest.mark.usefixtures("panel")
 async def test_rebuild_with_duplicate_raises_issue_that_survives_reload(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """A rebuilt record's duplicates get the issue on setup, again on reload."""
     entry = entry_relinked()
@@ -1101,8 +1128,9 @@ async def test_rebuild_with_duplicate_raises_issue_that_survives_reload(
     assert issue_id not in our_issues(hass)
 
 
+@pytest.mark.usefixtures("panel")
 async def test_duplicate_tie_keeps_newest(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """Equal base counts: the most recently modified registry row is kept."""
     entry = entry_017()
@@ -1121,8 +1149,9 @@ async def test_duplicate_tie_keeps_newest(
     assert [row["entity_registry_id"] for row in state["duplicates"]] == [older.id]
 
 
+@pytest.mark.usefixtures("panel")
 async def test_unparseable_and_unmapped_rows_are_left_alone(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """Kind/platform mismatch, junk and panel:3 stay as they are."""
     entry = entry_relinked()
@@ -1148,9 +1177,9 @@ async def test_unparseable_and_unmapped_rows_are_left_alone(
         assert current.unique_id == reg.unique_id
 
 
+@pytest.mark.usefixtures("panel")
 async def test_skipped_panel_sensors_are_logged_and_in_diagnostics(
     hass: HomeAssistant,
-    panel: ClientHarness,
     hass_client: ClientSessionGenerator,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -1186,20 +1215,24 @@ async def test_skipped_panel_sensors_are_logged_and_in_diagnostics(
 
 async def test_newer_entry_version_is_refused(hass: HomeAssistant) -> None:
     """VERSION 3 (a future release) is not loaded; data stays as it is."""
-    entry = MockConfigEntry(domain=DOMAIN, version=3, data={CONF_HOST: HOST})
+    future_version = Elke27ConfigFlow.VERSION + 1
+    entry = MockConfigEntry(
+        domain=DOMAIN, version=future_version, data={CONF_HOST: HOST}
+    )
     entry.add_to_hass(hass)
     assert not await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.MIGRATION_ERROR
-    assert entry.version == 3
+    assert entry.version == future_version
     assert dict(entry.data) == {CONF_HOST: HOST}
 
 
 def test_flow_version_blocks_downgrade() -> None:
     """VERSION 2 is a major bump, so 0.1.x (VERSION 1) refuses a migrated entry."""
-    assert Elke27ConfigFlow.VERSION == 2
+    assert Elke27ConfigFlow.VERSION == MIGRATED_ENTRY_VERSION
     assert Elke27ConfigFlow.MINOR_VERSION == 1
 
 
+@pytest.mark.usefixtures("panel")
 @pytest.mark.parametrize(
     ("unique_id", "options", "kept"),
     [
@@ -1212,7 +1245,6 @@ def test_flow_version_blocks_downgrade() -> None:
 )
 async def test_phase_a_clears_entry_unique_id_unless_panel_identity(
     hass: HomeAssistant,
-    panel: ClientHarness,
     unique_id: str,
     options: dict[str, Any],
     *,
@@ -1223,12 +1255,13 @@ async def test_phase_a_clears_entry_unique_id_unless_panel_identity(
     entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(entry, unique_id=unique_id, options=options)
     await _async_setup_entry(hass, entry)
-    assert entry.version == 2
+    assert entry.version == Elke27ConfigFlow.VERSION
     assert entry.unique_id == (unique_id if kept else None)
 
 
+@pytest.mark.usefixtures("panel", "flow_client")
 async def test_relink_while_pending_keys_on_discovery_mac(
-    hass: HomeAssistant, panel: ClientHarness, flow_client: Any
+    hass: HomeAssistant,
 ) -> None:
     """§2.3 step 2: the re-link stores the MAC as tier 1 (filled = False)."""
     entry = entry_017()
@@ -1257,8 +1290,9 @@ async def test_entry_without_id_and_not_pending_is_still_an_error(
     assert reauth_flows(hass, entry) == []
 
 
+@pytest.mark.usefixtures("panel")
 async def test_blocked_retries_setup_and_raises_blocked_issue(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """Phase B: a conflict retries setup, keeps it pending, raises the blocked issue."""
     entry = entry_relinked()
@@ -1332,11 +1366,11 @@ def _malformed(name: str) -> str:
     return rf"^legacy migration record is malformed \(missing {re.escape(name)}\)$"
 
 
+@pytest.mark.usefixtures("panel")
 @pytest.mark.parametrize(("path", "field"), _REQUIRED_FIELDS)
 async def test_malformed_record_fails_setup_cleanly(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,
-    panel: ClientHarness,
     caplog: pytest.LogCaptureFixture,
     path: str,
     field: str,
@@ -1374,6 +1408,7 @@ async def test_malformed_record_fails_setup_cleanly(
     }
 
 
+@pytest.mark.usefixtures("panel")
 @pytest.mark.parametrize(
     ("path", "field", "value", "name"),
     [
@@ -1388,7 +1423,6 @@ async def test_malformed_record_fails_setup_cleanly(
 async def test_invalid_record_value_diagnostics_type_and_field(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,
-    panel: ClientHarness,
     path: str,
     field: str,
     value: Any,
@@ -1443,9 +1477,9 @@ async def test_unmappable_plan_row_raises(hass: HomeAssistant) -> None:
     assert registry_view(hass, entry.entry_id) == before
 
 
+@pytest.mark.usefixtures("panel")
 async def test_diagnostics_redact_old_unique_id_base(
     hass: HomeAssistant,
-    panel: ClientHarness,
     hass_client: ClientSessionGenerator,
     snapshot: SnapshotAssertion,
 ) -> None:
@@ -1480,8 +1514,9 @@ async def test_diagnostics_redact_old_unique_id_base(
     assert stable == snapshot
 
 
+@pytest.mark.usefixtures("panel", "flow_client")
 async def test_user_device_class_override_survives_upgrade(
-    hass: HomeAssistant, panel: ClientHarness, flow_client: Any
+    hass: HomeAssistant,
 ) -> None:
     """
     A 'Show as' choice (registry device_class) survives A, B, re-link, reload.
@@ -1532,8 +1567,9 @@ async def test_user_device_class_override_survives_upgrade(
     assert not [c for c in calls if "device_class" in c]
 
 
+@pytest.mark.usefixtures("panel")
 async def test_removing_entry_clears_migration_issues(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """Deleting a blocked entry leaves no Repairs issue behind."""
     entry = entry_relinked()
@@ -1655,9 +1691,9 @@ async def _assert_no_identifiers(
     return placeholders
 
 
+@pytest.mark.usefixtures("panel")
 async def test_entity_conflict_lists_entity_id_only(
     hass: HomeAssistant,
-    panel: ClientHarness,
     caplog: pytest.LogCaptureFixture,
     hass_client: ClientSessionGenerator,
 ) -> None:
@@ -1692,9 +1728,9 @@ async def test_entity_conflict_lists_entity_id_only(
     assert trial.entity_id in placeholders["conflicts"]
 
 
+@pytest.mark.usefixtures("panel")
 async def test_device_conflict_is_counted_not_named(
     hass: HomeAssistant,
-    panel: ClientHarness,
     caplog: pytest.LogCaptureFixture,
     hass_client: ClientSessionGenerator,
 ) -> None:
@@ -1750,6 +1786,7 @@ def entry_017_discovered() -> MockConfigEntry:
     )
 
 
+@pytest.mark.usefixtures("panel")
 @pytest.mark.parametrize(
     "error",
     [
@@ -1759,7 +1796,6 @@ def entry_017_discovered() -> MockConfigEntry:
 )
 async def test_017_relink_link_failure_logs_type_only_and_retries(
     hass: HomeAssistant,
-    panel: ClientHarness,
     flow_client: Any,
     caplog: pytest.LogCaptureFixture,
     error: Exception,
@@ -1808,6 +1844,7 @@ async def test_017_relink_link_failure_logs_type_only_and_retries(
     assert entry.unique_id == KEY
 
 
+@pytest.mark.usefixtures("panel")
 @pytest.mark.parametrize(
     ("plan", "field"),
     [
@@ -1820,7 +1857,6 @@ async def test_017_relink_link_failure_logs_type_only_and_retries(
 async def test_diagnostics_degrade_on_non_list_or_non_mapping_rows(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,
-    panel: ClientHarness,
     plan: Any,
     field: str,
 ) -> None:
@@ -1953,8 +1989,10 @@ async def _blocked_entry(
     return entry, owned, foreign
 
 
+@pytest.mark.usefixtures("panel")
 async def test_blocked_flow_deletes_nothing_until_confirm_submitted(
-    hass: HomeAssistant, panel: ClientHarness, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The confirm step lists owned leftovers only; submitting it deletes them."""
     entry, owned, foreign = await _blocked_entry(hass)
@@ -2007,8 +2045,9 @@ async def test_blocked_flow_deletes_nothing_until_confirm_submitted(
     assert owned.entity_id not in logs
 
 
+@pytest.mark.usefixtures("panel")
 async def test_blocked_flow_rechecks_targets_at_submit(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """A leftover changed between showing and submitting is not deleted."""
     entry, owned, _foreign = await _blocked_entry(hass)
@@ -2023,8 +2062,9 @@ async def test_blocked_flow_rechecks_targets_at_submit(
     assert ent_reg.async_get(owned.entity_id) is not None
 
 
+@pytest.mark.usefixtures("panel")
 async def test_blocked_flow_deletes_only_shown_and_reconfirms_new(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """A leftover that appears after the form is shown survives and is re-listed."""
     entry, owned, _foreign = await _blocked_entry(hass)
@@ -2114,8 +2154,9 @@ def _duplicate_entry(hass: HomeAssistant) -> tuple[MockConfigEntry, str, str]:
     return entry, first.entity_id, second.entity_id
 
 
+@pytest.mark.usefixtures("panel")
 async def test_rebuild_with_user_edited_duplicate_needs_confirm(
-    hass: HomeAssistant, panel: ClientHarness, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
 ) -> None:
     """An unclear keeper is shown keep vs leave; nothing changes until submit."""
     entry, edited, other = _duplicate_entry(hass)
@@ -2380,8 +2421,9 @@ async def test_fix_flow_step_gets_the_issue_placeholders(
     }
 
 
+@pytest.mark.usefixtures("panel")
 async def test_blocked_flow_with_only_unowned_lists_them_and_retries(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """Nothing deletable: the retry screen names what to remove by hand."""
     entry, owned, foreign = await _blocked_entry(hass)
@@ -2422,8 +2464,9 @@ def test_plain_retry_text_matches_blocking_kind() -> None:
 # 0.1.7 entity IDs through the migration, and 0.2.0 child area devices (#120).
 
 
+@pytest.mark.usefixtures("panel", "flow_client")
 async def test_017_entity_ids_stay_stable_through_migration_and_reload(
-    hass: HomeAssistant, panel: ClientHarness, flow_client: Any
+    hass: HomeAssistant,
 ) -> None:
     """Every 0.1.7 entity ID survives the upgrade and a later reload unchanged."""
     entry = entry_017()
@@ -2464,8 +2507,9 @@ async def test_017_entity_ids_stay_stable_through_migration_and_reload(
     )
 
 
+@pytest.mark.usefixtures("panel")
 async def test_020_child_area_device_kept_through_version_bump(
-    hass: HomeAssistant, panel: ClientHarness
+    hass: HomeAssistant,
 ) -> None:
     """A 0.2.0 entry with child area devices only gets the version bump."""
     entry = MockConfigEntry(
@@ -2512,7 +2556,7 @@ async def test_020_child_area_device_kept_through_version_bump(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.version == 2
+    assert entry.version == Elke27ConfigFlow.VERSION
     assert entry.state is ConfigEntryState.LOADED
     assert dict(entry.data) == data_before
     assert reauth_flows(hass, entry) == []
