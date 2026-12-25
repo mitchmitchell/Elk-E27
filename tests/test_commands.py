@@ -50,7 +50,6 @@ if _HAS_DEPS:
 
 ZONE_2 = 2
 ZONE_3 = 3
-ZONE_COUNT = 3
 STATUS_READS = 2
 ARMED_ON_READ = 3
 MIN_POLL_READS = 2
@@ -321,7 +320,7 @@ class AsyncRollbackBypassesTest(unittest.IsolatedAsyncioTestCase):
         rolled_back, still = await hub.async_rollback_bypasses(self._zones(), "1234")
         assert [zone.zone_id for zone in rolled_back] == [1]
         assert [zone.zone_id for zone in still] == [3, 2]
-        assert hub.async_set_zone_bypass.await_count == ZONE_COUNT
+        assert hub.async_set_zone_bypass.await_count == len(self._zones())
 
 
 @unittest.skipUnless(_HAS_DEPS, "homeassistant and elke27 are required")

@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 ALARM = "alarm_control_panel.house"
 TWO_DOMAIN_REFRESHES = 2
-TWO_CALLS = 2
+DROP_AND_RECOVERY_PUSHES = 2
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -457,7 +457,7 @@ async def test_push_queued_before_a_recovery_and_new_drop_is_superseded(
         await _settle()
         await hass.async_block_till_done()
     remove()
-    assert len(calls) == TWO_CALLS  # second drop's push + the recovery refresh push
+    assert len(calls) == DROP_AND_RECOVERY_PUSHES
     assert hass.states.get(ALARM).state == STATE_UNAVAILABLE
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 

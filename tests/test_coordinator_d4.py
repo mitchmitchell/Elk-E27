@@ -41,7 +41,6 @@ ALARM = "alarm_control_panel.house"
 WRITES = {"arm", "disarm", "bypass"}
 READS = {"area_get_status", "zone_get_all_zones_status"}
 TWO_FALLBACKS = 2
-THREE_COMMANDS = 3
 
 
 async def _tick_stale_timer(
@@ -278,7 +277,7 @@ async def test_three_concurrent_fallbacks_never_overlap(
     ]
     await settle()
     # Each write went out; only the first fallback read has started.
-    assert len(client.keys(WRITES)) == THREE_COMMANDS
+    assert len(client.keys(WRITES)) == len(tasks)
     assert client.keys(READS) == ["area_get_status"]
     client.read_gate.set()
     for task in tasks:
@@ -286,7 +285,7 @@ async def test_three_concurrent_fallbacks_never_overlap(
     # Each command got its own read, started after its write, one at a time.
     assert client.keys(READS) == ["area_get_status"] * 3
     assert client.max_reads_in_flight == 1
-    assert coordinator.fallback_refresh_count == THREE_COMMANDS
+    assert coordinator.fallback_refresh_count == len(tasks)
 
 
 async def test_q5_waits_for_all_fallback_reads(

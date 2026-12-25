@@ -1,4 +1,4 @@
-# ruff: noqa: S101, SLF001 -- asserts are the contract under test; the test seeds and reads the flow's discovered panels
+# ruff: noqa: S101 -- asserts are the contract under test
 """Tests for the Elke27 config flow (manual path)."""
 
 from __future__ import annotations
@@ -38,7 +38,6 @@ from custom_components.elke27.config_flow import (
     CONF_SETUP_METHOD,
     SETUP_METHOD_DISCOVER,
     SETUP_METHOD_MANUAL,
-    Elke27ConfigFlow,
 )
 from custom_components.elke27.const import (
     CONF_INTEGRATION_ID,
@@ -763,26 +762,24 @@ async def test_discovery_panel_select_rescan_and_dynamic_labels(
     hass: HomeAssistant,
 ) -> None:
     """Rescan uses a translated label; panel rows keep host/name labels."""
-    flow = Elke27ConfigFlow()
-    flow.hass = hass
-    flow._discovered_panels = [
-        SimpleNamespace(
-            panel_name="Kitchen",
-            panel_host="192.0.2.20",
-            port=2101,
-            panel_mac="aa:bb:cc:dd:ee:01",
-            panel_model="E27",
-        ),
-        SimpleNamespace(
-            panel_name="Garage",
-            panel_host="192.0.2.21",
-            port=2101,
-            panel_mac="aa:bb:cc:dd:ee:02",
-            panel_model="E27",
-        ),
-    ]
-    schema = await flow._async_discovery_schema()
-    panel_select = _panel_select(schema)
+    panel_a = SimpleNamespace(
+        panel_name="Kitchen",
+        panel_host="192.0.2.20",
+        port=2101,
+        panel_mac="aa:bb:cc:dd:ee:01",
+        panel_model="E27",
+    )
+    panel_b = SimpleNamespace(
+        panel_name="Garage",
+        panel_host="192.0.2.21",
+        port=2101,
+        panel_mac="aa:bb:cc:dd:ee:02",
+        panel_model="E27",
+    )
+    _, scan = _patched_scan([panel_a, panel_b])
+    with scan:
+        result = await _start_discover(hass)
+    panel_select = _panel_select(result["data_schema"])
     select_cfg = panel_select.config.get("select", panel_select.config)
     assert "translation_key" not in select_cfg
     options = select_cfg["options"]
