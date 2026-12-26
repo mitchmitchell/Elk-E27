@@ -72,6 +72,6 @@ exclude = [
 "tests/test_panel_mac.py" = 7
 "tests/test_restore_entity_names.py" = 8
 "tests/test_review_guards.py" = 20
-"tests/test_services.py" = 48
+"tests/test_services.py" = 46
 "tests/test_temperature.py" = 2
 "tests/test_user_condition_errors.py" = 11

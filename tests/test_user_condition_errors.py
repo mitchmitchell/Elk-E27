@@ -178,8 +178,8 @@ async def test_custom_bypass_rejected_code_rolls_back_and_raises_code_rejected(
     hass: HomeAssistant,
     setup: Setup,
 ) -> None:
-    # Zone 1 bypass accepted, zone 2 bypass refused, the rollback of zone 1 ok.
     """A refused bypass rolls back the earlier bypass and raises the code's key."""
+    # Zone 1 bypass accepted, zone 2 bypass refused, the rollback of zone 1 ok.
     client = ScriptedClient([None, REJECT, None], rejected_code)
     await setup(client)
     with pytest.raises(ServiceValidationError) as err:
@@ -273,9 +273,9 @@ async def test_rollback_failure_still_raises_code_rejected(
     caplog: pytest.LogCaptureFixture,
     service: str,
 ) -> None:
+    """A failed rollback still raises the original refusal's key."""
     # Both bypasses accepted, the arm refused, then the un-bypass of zone 2
     # fails (the panel refuses the same code) while zone 1 is undone.
-    """A failed rollback still raises the original refusal's key."""
     client = ScriptedClient([None, None, REJECT, REJECT, None], rejected_code)
     await setup(client)
     caplog.set_level(logging.WARNING, logger="custom_components.elke27")

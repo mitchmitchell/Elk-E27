@@ -163,8 +163,10 @@ async def test_undo_previews_then_restores_previous_names(tmp_path: Path) -> Non
 
     preview = await tool.run_undo(ha, map_path, apply=False)
     assert len(ha.writes) == writes  # dry run by default
-    saved = json.loads(map_path.read_text(encoding="utf-8"))
-    assert len(preview.changes) == len(saved["changes"])
+    assert {c.entity_id for c in preview.changes} == {
+        "alarm_control_panel.elk_main",
+        "binary_sensor.elk_back",
+    }
 
     await tool.run_undo(ha, map_path, apply=True)
     assert {k: v["name"] for k, v in ha.rows.items()} == before

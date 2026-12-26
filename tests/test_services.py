@@ -1280,12 +1280,10 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             await asyncio.gather(first, second)
         assert order == ["arm"]
         assert client.async_arm_area.await_count == 1
-        open_house_zones = [
-            zone
-            for zone in before.zones.values()
-            if zone.area_id == 1 and zone.open and not zone.bypassed
+        assert hub.async_set_zone_bypass.await_args_list == [
+            unittest.mock.call(1, bypassed=True, pin="1234"),
+            unittest.mock.call(2, bypassed=True, pin="1234"),
         ]
-        assert hub.async_set_zone_bypass.await_count == len(open_house_zones)
         hass.bus.async_fire.assert_not_called()
 
     async def test_exit_delay_missing_alarm_zone_still_arms_second_call(
@@ -1580,12 +1578,10 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             await asyncio.gather(first, second)
         assert order == ["arm"]
         assert client.async_arm_area.await_count == 1
-        open_house_zones = [
-            zone
-            for zone in before.zones.values()
-            if zone.area_id == 1 and zone.open and not zone.bypassed
+        assert hub.async_set_zone_bypass.await_args_list == [
+            unittest.mock.call(1, bypassed=True, pin="1234"),
+            unittest.mock.call(2, bypassed=True, pin="1234"),
         ]
-        assert hub.async_set_zone_bypass.await_count == len(open_house_zones)
         hass.bus.async_fire.assert_not_called()
 
     async def test_second_call_skips_zones_already_bypassed(self) -> None:
@@ -1647,15 +1643,10 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             pytest.raises(HomeAssistantError),
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
-        snapshot = _two_area_snapshot()
-        open_house_zones = [
-            zone
-            for zone in snapshot.zones.values()
-            if zone.area_id == 1 and zone.open and not zone.bypassed
+        assert runtime.coordinator.async_set_zone_bypass.await_args_list == [
+            unittest.mock.call(1, bypassed=True, pin="1234"),
+            unittest.mock.call(2, bypassed=True, pin="1234"),
         ]
-        assert runtime.coordinator.async_set_zone_bypass.await_count == len(
-            open_house_zones
-        )  # no un-bypass
         data = hass.bus.async_fire.call_args.args[1]
         assert data["stage"] == "arm_uncertain"
         assert data["rolled_back_zone_ids"] == []
@@ -1858,15 +1849,10 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             == "arm_automatic_uncertain_with_bypasses_named_one"
         )
         hub.async_poll_until_area_armed.assert_awaited_once()
-        snapshot = _two_area_snapshot()
-        open_house_zones = [
-            zone
-            for zone in snapshot.zones.values()
-            if zone.area_id == 1 and zone.open and not zone.bypassed
+        assert hub.async_set_zone_bypass.await_args_list == [
+            unittest.mock.call(1, bypassed=True, pin="1234"),
+            unittest.mock.call(2, bypassed=True, pin="1234"),
         ]
-        assert hub.async_set_zone_bypass.await_count == len(
-            open_house_zones
-        )  # no un-bypass
         data = hass.bus.async_fire.call_args.args[1]
         assert data["stage"] == "arm_uncertain"
         assert data["rolled_back_zone_ids"] == []
