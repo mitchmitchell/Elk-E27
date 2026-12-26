@@ -50,7 +50,7 @@ if _HAS_DEPS:
 
 def _hub_with_client(client: Any) -> Any:
     hub = make_coordinator(MagicMock())
-    hub._client = client  # noqa: SLF001
+    hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
     return hub
 
 

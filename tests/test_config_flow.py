@@ -211,7 +211,9 @@ async def test_two_macless_panels_with_different_serials_can_be_added(
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["result"].unique_id == PANEL_SERIAL_2
-    assert len(hass.config_entries.async_entries(DOMAIN)) == 2  # noqa: PLR2004
+    assert sorted(
+        entry.unique_id for entry in hass.config_entries.async_entries(DOMAIN)
+    ) == [PANEL_SERIAL, PANEL_SERIAL_2]
 
 
 async def test_two_macless_panels_without_serial_at_different_hosts(
@@ -242,7 +244,9 @@ async def test_two_macless_panels_without_serial_at_different_hosts(
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["result"].unique_id is None
-    assert len(hass.config_entries.async_entries(DOMAIN)) == 2  # noqa: PLR2004
+    assert sorted(
+        entry.data[CONF_HOST] for entry in hass.config_entries.async_entries(DOMAIN)
+    ) == [HOST, HOST_2]
 
 
 async def test_reauth_succeeds_when_entry_unique_id_is_none_no_mac_panel(
@@ -470,9 +474,9 @@ async def test_reauth_legacy_none_rejects_mismatched_stored_panel_info(
     assert mock_config_entry.unique_id is None
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_manual_aborts_same_mac_at_different_host(
     hass: HomeAssistant,
-    flow_client: Any,  # noqa: ARG001
     mock_config_entry: MockConfigEntry,
 ) -> None:
     """Re-adding the same MAC panel at a new address aborts already_configured."""

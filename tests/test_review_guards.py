@@ -59,7 +59,7 @@ def _is_private(name: str) -> bool:
 
 
 def _literal_name(call: ast.Call) -> str | None:
-    if len(call.args) >= 2:  # noqa: PLR2004
+    if len(call.args) > 1:
         arg = call.args[1]
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
             return arg.value
@@ -90,7 +90,7 @@ NOQA_CEILING: dict[str, int] = {
     "tests/test_commands.py:SLF001": 1,
     "tests/test_coordinator.py:SLF001:file": 1,
     "tests/test_coordinator_d3.py:SLF001:file": 1,
-    "tests/test_services.py:SLF001": 18,
+    "tests/test_services.py:SLF001": 17,
 }
 
 

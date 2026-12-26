@@ -30,7 +30,6 @@ from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
-from syrupy.assertion import SnapshotAssertion  # noqa: TC002  # fixture annotation
 
 from custom_components.elke27.const import (
     CONF_INTEGRATION_ID,
@@ -38,10 +37,13 @@ from custom_components.elke27.const import (
     CONF_PANEL_MAC,
     DOMAIN,
 )
+from custom_components.elke27.coordinator import Elke27DataUpdateCoordinator
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PORT
 
 if TYPE_CHECKING:
+    from syrupy.assertion import SnapshotAssertion
+
     from homeassistant.core import HomeAssistant
 
 PANEL_MAC = "00:11:22:33:44:55"
@@ -267,8 +269,6 @@ def make_coordinator(
     Background tasks go to ``hass.async_create_background_task``, as the hub
     did without an entry, so tests can capture them there.
     """
-    from custom_components.elke27.coordinator import Elke27DataUpdateCoordinator  # noqa: PLC0415
-
     entry = MagicMock()
     entry.entry_id = "test-entry"
     entry.title = "Test panel"

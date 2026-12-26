@@ -142,7 +142,7 @@ async def test_two_macless_entries_have_separate_devices_and_entity_ids(
         and any(identifier[0] == DOMAIN for identifier in device.identifiers)
         and device.via_device_id is None
     ]
-    assert len(elke27_devices) == 2  # noqa: PLR2004
+    assert len(elke27_devices) == len({PANEL_SERIAL, PANEL_SERIAL_2})
     # E2: each panel also has one area device linked to it.
     assert {
         device.via_device_id
@@ -158,7 +158,7 @@ async def test_two_macless_entries_have_separate_devices_and_entity_ids(
         for entity in entity_registry.entities.values()
         if entity.platform == DOMAIN and entity.domain == "alarm_control_panel"
     ]
-    assert len(area_entities) == 2  # noqa: PLR2004
+    assert len(area_entities) == len({PANEL_SERIAL, PANEL_SERIAL_2})
     assert area_entities[0].unique_id != area_entities[1].unique_id
     assert PANEL_SERIAL in area_entities[0].unique_id
     assert PANEL_SERIAL_2 in area_entities[1].unique_id
@@ -230,7 +230,7 @@ async def test_two_panels_without_mac_or_serial_use_entry_id_identity(
         and any(identifier[0] == DOMAIN for identifier in device.identifiers)
         and device.via_device_id is None
     ]
-    assert len(elke27_devices) == 2  # noqa: PLR2004
+    assert len(elke27_devices) == len({entry_a.entry_id, entry_b.entry_id})
     # E2: each panel also has one area device linked to it.
     assert {
         device.via_device_id
@@ -246,7 +246,7 @@ async def test_two_panels_without_mac_or_serial_use_entry_id_identity(
         for entity in entity_registry.entities.values()
         if entity.platform == DOMAIN and entity.domain == "alarm_control_panel"
     ]
-    assert len(area_entities) == 2  # noqa: PLR2004
+    assert len(area_entities) == len({entry_a.entry_id, entry_b.entry_id})
     entity_bases = {entity.unique_id.split(":")[0] for entity in area_entities}
     assert entity_bases == {entry_a.entry_id, entry_b.entry_id}
 
