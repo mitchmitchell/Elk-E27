@@ -1,4 +1,4 @@
-# ruff: noqa: S101, E501, D102, D103, D107, PLR2004, TC003
+# ruff: noqa: S101 -- asserts are the contract under test
 """Tests for scripts/restore_entity_names.py (dry run, apply, undo, rollback)."""
 
 from __future__ import annotations
@@ -7,10 +7,12 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
-from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "restore_entity_names.py"
 
@@ -34,11 +36,13 @@ class FakeHA:
     def __init__(
         self, rows: list[dict[str, Any]], *, fail_on: str | None = None
     ) -> None:
+        """Copy the registry rows and remember which entity's write should fail."""
         self.rows = {row["entity_id"]: dict(row) for row in rows}
         self.writes: list[tuple[str, str | None]] = []
         self.fail_on = fail_on
 
     async def call(self, message: dict[str, Any]) -> Any:
+        """Answer registry list calls and apply name updates."""
         if message["type"] == "config/entity_registry/list":
             return [dict(row) for row in self.rows.values()]
         assert message["type"] == "config/entity_registry/update"
@@ -52,6 +56,7 @@ class FakeHA:
 
 
 def registry() -> list[dict[str, Any]]:
+    """Return registry rows for renamed, unchanged, foreign and missing entities."""
     return [
         {
             "entity_id": "alarm_control_panel.elk_main",
@@ -74,6 +79,7 @@ NAMES = {
 
 
 def names_csv(tmp_path: Path) -> Path:
+    """Write the names CSV, with an extra ignored column, and return its path."""
     path = tmp_path / "names.csv"
     lines = ["entity_id,name,extra"] + [f"{k},{v},ignored" for k, v in NAMES.items()]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -81,6 +87,7 @@ def names_csv(tmp_path: Path) -> Path:
 
 
 async def test_dry_run_is_the_default_and_writes_nothing(tmp_path: Path) -> None:
+    """Without --apply the plan is printed and nothing is written."""
     ha = FakeHA(registry())
     map_path = tmp_path / "map.json"
     plan = await tool.run_rename(
@@ -105,6 +112,7 @@ async def test_dry_run_is_the_default_and_writes_nothing(tmp_path: Path) -> None
 async def test_apply_renames_saves_map_and_never_touches_foreign(
     tmp_path: Path,
 ) -> None:
+    """Apply renames elke27 entities, saves the map and skips foreign entities."""
     ha = FakeHA(registry())
     map_path = tmp_path / "map.json"
     await tool.run_rename(
@@ -122,6 +130,7 @@ async def test_apply_renames_saves_map_and_never_touches_foreign(
 
 
 async def test_apply_needs_a_map(tmp_path: Path) -> None:
+    """Apply without a map path fails before writing anything."""
     ha = FakeHA(registry())
     with pytest.raises(ValueError, match="--map"):
         await tool.run_rename(
@@ -131,6 +140,7 @@ async def test_apply_needs_a_map(tmp_path: Path) -> None:
 
 
 async def test_apply_is_idempotent(tmp_path: Path) -> None:
+    """A second apply finds nothing to change and writes no new map."""
     ha = FakeHA(registry())
     names = tool.read_names(names_csv(tmp_path))
     await tool.run_rename(ha, names, apply=True, map_path=tmp_path / "a.json")
@@ -142,6 +152,7 @@ async def test_apply_is_idempotent(tmp_path: Path) -> None:
 
 
 async def test_undo_previews_then_restores_previous_names(tmp_path: Path) -> None:
+    """Undo previews by default, then restores previous names and removes the map."""
     ha = FakeHA(registry())
     before = {k: v["name"] for k, v in ha.rows.items()}
     map_path = tmp_path / "map.json"
@@ -152,7 +163,10 @@ async def test_undo_previews_then_restores_previous_names(tmp_path: Path) -> Non
 
     preview = await tool.run_undo(ha, map_path, apply=False)
     assert len(ha.writes) == writes  # dry run by default
-    assert len(preview.changes) == 2
+    assert {c.entity_id for c in preview.changes} == {
+        "alarm_control_panel.elk_main",
+        "binary_sensor.elk_back",
+    }
 
     await tool.run_undo(ha, map_path, apply=True)
     assert {k: v["name"] for k, v in ha.rows.items()} == before
@@ -160,6 +174,7 @@ async def test_undo_previews_then_restores_previous_names(tmp_path: Path) -> Non
 
 
 async def test_failure_part_way_keeps_map_and_undo_restores(tmp_path: Path) -> None:
+    """A failure part way keeps the map, and undo restores the previous names."""
     ha = FakeHA(registry(), fail_on="binary_sensor.elk_back")
     before = {k: v["name"] for k, v in ha.rows.items()}
     map_path = tmp_path / "map.json"
@@ -177,6 +192,7 @@ async def test_failure_part_way_keeps_map_and_undo_restores(tmp_path: Path) -> N
 
 
 def test_names_file_needs_columns_and_unique_ids(tmp_path: Path) -> None:
+    """A names file without the required columns or with duplicate IDs is refused."""
     bad = tmp_path / "bad.csv"
     bad.write_text("id,label\na,b\n", encoding="utf-8")
     with pytest.raises(ValueError, match="entity_id and name"):
@@ -188,6 +204,7 @@ def test_names_file_needs_columns_and_unique_ids(tmp_path: Path) -> None:
 
 
 def test_map_from_another_tool_is_refused(tmp_path: Path) -> None:
+    """A map written by another tool is refused."""
     path = tmp_path / "other.json"
     path.write_text(json.dumps({"version": 9, "changes": []}), encoding="utf-8")
     with pytest.raises(ValueError, match="applied-map"):
@@ -206,6 +223,7 @@ def test_map_holds_names_only(tmp_path: Path) -> None:
 
 
 def test_cli_needs_exactly_one_of_names_or_undo(tmp_path: Path) -> None:
+    """The CLI needs exactly one of a names file or --undo."""
     with pytest.raises(SystemExit):
         tool.parse_args(["--url", "ws://ha:8123"])
     with pytest.raises(SystemExit):
@@ -216,31 +234,37 @@ def test_cli_needs_exactly_one_of_names_or_undo(tmp_path: Path) -> None:
     assert args.apply is False
 
 
-MARKDOWN = """# Saved names (dummy data)
-
-- Rows: 3
-
-| # | entity_id | domain | displayed name (friendly_name) | registry name (override) | original_name | icon override |
-|---|---|---|---|---|---|---|
-| 1 | `alarm_control_panel.elk_main` | alarm_control_panel | 10.0.0.1 Main |  | Main |  |
-| 2 | `binary_sensor.elk_back` | binary_sensor | 10.0.0.1 Back Door | Back Door Pinned | Back Door | mdi:door |
-| 3 | `binary_sensor.elk_blank` | binary_sensor |  |  |  |  |
-
-## Notes
-
-| entity_id | other table |
-|---|---|
-| `binary_sensor.ignored` | x |
-"""
+MARKDOWN = (
+    "# Saved names (dummy data)\n"
+    "\n"
+    "- Rows: 3\n"
+    "\n"
+    "| # | entity_id | domain | displayed name (friendly_name) | registry name (ove"
+    "rride) | original_name | icon override |\n"
+    "|---|---|---|---|---|---|---|\n"
+    "| 1 | `alarm_control_panel.elk_main` | alarm_control_panel | 10.0.0.1 Main |  "
+    "| Main |  |\n"
+    "| 2 | `binary_sensor.elk_back` | binary_sensor | 10.0.0.1 Back Door | Back Doo"
+    "r Pinned | Back Door | mdi:door |\n"
+    "| 3 | `binary_sensor.elk_blank` | binary_sensor |  |  |  |  |\n"
+    "\n"
+    "## Notes\n"
+    "\n"
+    "| entity_id | other table |\n"
+    "|---|---|\n"
+    "| `binary_sensor.ignored` | x |\n"
+)
 
 
 def markdown_file(tmp_path: Path) -> Path:
+    """Write the Markdown names table and return its path."""
     path = tmp_path / "names.md"
     path.write_text(MARKDOWN, encoding="utf-8")
     return path
 
 
 def test_markdown_default_is_the_exact_old_displayed_name(tmp_path: Path) -> None:
+    """By default the Markdown table gives the exact old displayed name."""
     assert tool.read_names_markdown(markdown_file(tmp_path)) == {
         "alarm_control_panel.elk_main": "10.0.0.1 Main",
         "binary_sensor.elk_back": "10.0.0.1 Back Door",
@@ -250,6 +274,7 @@ def test_markdown_default_is_the_exact_old_displayed_name(tmp_path: Path) -> Non
 def test_markdown_rebuilds_device_plus_original_name_when_cell_empty(
     tmp_path: Path,
 ) -> None:
+    """An empty displayed-name cell is rebuilt from the device and original name."""
     path = tmp_path / "rebuild.md"
     path.write_text(
         "| entity_id | device | displayed name (friendly_name) "
@@ -266,6 +291,7 @@ def test_markdown_rebuilds_device_plus_original_name_when_cell_empty(
 
 
 def test_markdown_original_name_option(tmp_path: Path) -> None:
+    """With original_name the Markdown table gives the override or original name."""
     assert tool.read_names_markdown(markdown_file(tmp_path), original_name=True) == {
         "alarm_control_panel.elk_main": "Main",
         "binary_sensor.elk_back": "Back Door Pinned",
@@ -273,6 +299,7 @@ def test_markdown_original_name_option(tmp_path: Path) -> None:
 
 
 def test_markdown_without_table_is_refused(tmp_path: Path) -> None:
+    """A Markdown file without an entity_id table is refused."""
     path = tmp_path / "none.md"
     path.write_text("# nothing\n", encoding="utf-8")
     with pytest.raises(ValueError, match="entity_id column"):
@@ -280,6 +307,7 @@ def test_markdown_without_table_is_refused(tmp_path: Path) -> None:
 
 
 def test_to_csv_converts_without_connecting(tmp_path: Path) -> None:
+    """Converting Markdown to CSV works without connecting to Home Assistant."""
     out = tmp_path / "names.csv"
     code = tool.main(
         ["--from-markdown", str(markdown_file(tmp_path)), "--to-csv", str(out)]
@@ -289,6 +317,7 @@ def test_to_csv_converts_without_connecting(tmp_path: Path) -> None:
 
 
 async def test_markdown_names_drive_a_dry_run(tmp_path: Path) -> None:
+    """Names read from Markdown drive a dry run."""
     ha = FakeHA(registry())
     args = tool.parse_args(
         ["--url", "ws://ha:8123", "--from-markdown", str(markdown_file(tmp_path))]
@@ -302,6 +331,7 @@ async def test_markdown_names_drive_a_dry_run(tmp_path: Path) -> None:
 
 
 def test_url_required_unless_converting(tmp_path: Path) -> None:
+    """The URL is required unless the run only converts to CSV."""
     with pytest.raises(SystemExit):
         tool.parse_args([str(tmp_path / "n.csv")])
 
@@ -372,6 +402,7 @@ async def test_drop_after_first_write_applied_keeps_map_and_undo_restores(
 
 
 async def test_failed_undo_keeps_map(tmp_path: Path) -> None:
+    """An undo that fails keeps the map."""
     ha = FakeHA(registry())
     map_path = tmp_path / "map.json"
     await tool.run_rename(
@@ -391,6 +422,7 @@ async def test_failed_undo_keeps_map(tmp_path: Path) -> None:
 
 
 async def test_existing_map_is_not_overwritten_without_force(tmp_path: Path) -> None:
+    """An existing map is not overwritten unless --force is given."""
     map_path = tmp_path / "map.json"
     map_path.write_text("keep me\n", encoding="utf-8")
     ha = FakeHA(registry())
@@ -429,6 +461,7 @@ async def test_partial_apply_raises_with_map(tmp_path: Path) -> None:
 def test_partial_apply_prints_exact_undo_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """A partial apply prints the exact undo command and no traceback."""
     map_path = tmp_path / "map.json"
     _fail_run(
         monkeypatch,
@@ -454,6 +487,7 @@ def test_partial_apply_prints_exact_undo_command(
 def test_partial_undo_also_prints_recovery(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """A partial undo also prints how to recover."""
     map_path = tmp_path / "map.json"
     _fail_run(
         monkeypatch,
@@ -473,6 +507,7 @@ class _WebsocketError(Exception):
 def test_connection_error_has_no_traceback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """A connection error prints one line and no traceback."""
     _fail_run(monkeypatch, ConnectionError("connection to Home Assistant failed"))
     code = tool.main(["--url", "ws://ha:8123", str(names_csv(tmp_path))])
     err = capsys.readouterr().err
@@ -490,6 +525,7 @@ def test_unexpected_error_keeps_its_traceback(
 
 
 def test_connection_errors_maps_aiohttp_errors() -> None:
+    """Client errors from aiohttp are mapped to ConnectionError."""
     aiohttp = pytest.importorskip("aiohttp")
     msg = "reset"
     with (
@@ -517,6 +553,7 @@ class _RefusingSession:
 async def test_transport_connect_failure_is_connection_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """A refused websocket connection is reported as a connection error."""
     aiohttp = pytest.importorskip("aiohttp")
     monkeypatch.setattr(aiohttp, "ClientSession", _RefusingSession)
     with pytest.raises(ConnectionError, match="connection refused"):
@@ -525,6 +562,8 @@ async def test_transport_connect_failure_is_connection_error(
 
 
 async def test_websocket_error_mid_apply_is_partial(tmp_path: Path) -> None:
+    """A websocket error in the middle of apply is reported as a partial apply."""
+
     class DropHA(FakeHA):
         async def call(self, message: dict[str, Any]) -> Any:
             if message["type"] == "config/entity_registry/update" and self.writes:

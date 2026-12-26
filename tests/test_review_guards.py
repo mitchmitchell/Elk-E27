@@ -1,4 +1,4 @@
-# ruff: noqa: S101
+# ruff: noqa: S101 -- asserts are the contract under test
 """
 Guards for review findings that kept coming back.
 

@@ -1,11 +1,11 @@
-# ruff: noqa: S101, TC001, TC003, D103, ARG001, PLC0415, FBT001
+# ruff: noqa: S101 -- asserts are the contract under test
 """Tests for E1a: panel MAC from discovery as identity."""
 
 from __future__ import annotations
 
-from collections.abc import Generator
+import dataclasses
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
 
 from elke27_lib import DiscoveredPanel, LinkKeys
@@ -37,10 +37,14 @@ from custom_components.elke27.panel_mac import (
 )
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import CONF_HOST, CONF_PORT
-from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
-from tests.conftest import HOST, INTEGRATION_ID, LINK_KEYS_JSON, PORT
+from tests.conftest import HOST, INTEGRATION_ID, LINK_KEYS_JSON, PORT, panel_snapshot
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+    from homeassistant.core import HomeAssistant
 
 MAC = "00005E005300"
 MAC_FMT = "00:00:5e:00:53:00"
@@ -86,10 +90,12 @@ def _entry(
     ],
 )
 def test_normalize_panel_mac(raw: Any, expected: str | None) -> None:
+    """Discovery MACs are normalized; zero, short and non-hex values are rejected."""
     assert normalize_panel_mac(raw) == expected
 
 
 def test_panel_mac_from_discovered_shapes() -> None:
+    """The MAC is read from each discovery reply shape, and missing ones give None."""
     assert panel_mac_from_discovered(None) is None
     assert panel_mac_from_discovered({"panel_mac": "00:00:5e:00:53:00"}) == MAC
     assert panel_mac_from_discovered({"mac": "00005e005300"}) == MAC
@@ -104,13 +110,10 @@ def test_panel_mac_from_discovered_shapes() -> None:
 
 @pytest.fixture
 def flow_client() -> Generator[Any]:
+    """Patch the config flow client, integration ID and entry setup."""
     client: Any = create_autospec(Elke27Client, instance=True)
     client.async_link.return_value = LINK_KEYS
     client.wait_ready.return_value = True
-    import dataclasses
-
-    from tests.conftest import panel_snapshot
-
     snap = panel_snapshot()
     # Library 0.3.12+: mac is None in the snapshot (only discovery knows it).
     client.get_snapshot.return_value = dataclasses.replace(
@@ -142,9 +145,11 @@ async def _manual(hass: HomeAssistant) -> dict[str, Any]:
     )
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_manual_entry_with_discovery_reply_stores_mac(
-    hass: HomeAssistant, flow_client: Any, mock_discover_host: AsyncMock
+    hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
+    """A manual entry stores the discovered MAC and uses it as the unique ID."""
     mock_discover_host.return_value = _discovered("00:00:5e:00:53:00")
     result = await _manual(hass)
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -156,9 +161,9 @@ async def test_manual_entry_with_discovery_reply_stores_mac(
     assert mock_discover_host.await_args.args[0] == HOST
 
 
-async def test_manual_entry_without_reply_stores_nothing(
-    hass: HomeAssistant, flow_client: Any, mock_discover_host: AsyncMock
-) -> None:
+@pytest.mark.usefixtures("flow_client")
+async def test_manual_entry_without_reply_stores_nothing(hass: HomeAssistant) -> None:
+    """A manual entry with no discovery reply stores no MAC and no unique ID."""
     result = await _manual(hass)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     entry = result["result"]
@@ -166,18 +171,22 @@ async def test_manual_entry_without_reply_stores_nothing(
     assert entry.unique_id is None
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_manual_entry_discovery_error_is_no_reply(
-    hass: HomeAssistant, flow_client: Any, mock_discover_host: AsyncMock
+    hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
+    """A discovery error during manual setup is treated as no reply."""
     mock_discover_host.side_effect = OSError("boom")
     result = await _manual(hass)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert CONF_PANEL_MAC not in result["result"].data
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_duplicate_add_aborted_by_mac_unique_id(
-    hass: HomeAssistant, flow_client: Any, mock_discover_host: AsyncMock
+    hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
+    """Adding a panel whose MAC is already an entry unique ID aborts."""
     _entry(mac=MAC, unique_id=MAC_FMT, host="192.0.2.99").add_to_hass(hass)
     mock_discover_host.return_value = _discovered()
     result = await _manual(hass)
@@ -185,9 +194,11 @@ async def test_duplicate_add_aborted_by_mac_unique_id(
     assert result["reason"] == "already_configured"
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_discovery_flow_stores_mac_from_discovered_panel(
-    hass: HomeAssistant, flow_client: Any, mock_discover_host: AsyncMock
+    hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
+    """The discovery flow stores the MAC of the selected panel."""
     panel = SimpleNamespace(
         panel_host=HOST,
         port=PORT,
@@ -216,9 +227,11 @@ async def test_discovery_flow_stores_mac_from_discovered_panel(
     assert CONF_PANEL in result["result"].data
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_reauth_with_different_discovered_mac_aborts(
-    hass: HomeAssistant, flow_client: Any, mock_discover_host: AsyncMock
+    hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
+    """Reauth aborts wrong_panel when discovery reports a different MAC."""
     entry = _entry(mac=MAC, unique_id=MAC_FMT)
     entry.add_to_hass(hass)
     mock_discover_host.return_value = _discovered(OTHER_MAC)
@@ -230,9 +243,11 @@ async def test_reauth_with_different_discovered_mac_aborts(
     assert result["reason"] == "wrong_panel"
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_reauth_of_018_entry_fills_mac(
-    hass: HomeAssistant, flow_client: Any, mock_discover_host: AsyncMock
+    hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
+    """Reauth of a 0.1.8 entry fills in the discovered MAC."""
     entry = _entry()
     entry.add_to_hass(hass)
     mock_discover_host.return_value = _discovered()
@@ -246,9 +261,10 @@ async def test_reauth_of_018_entry_fills_mac(
     assert entry.unique_id == MAC_FMT
 
 
+@pytest.mark.usefixtures("flow_client")
 @pytest.mark.parametrize("filled", [False, True])
 async def test_reauth_no_reply_keeps_stored_mac_entry(
-    hass: HomeAssistant, flow_client: Any, filled: bool
+    hass: HomeAssistant, *, filled: bool
 ) -> None:
     """No discovery reply on reauth must not abort wrong_panel for a MAC entry."""
     extra = {CONF_PANEL_MAC_FILLED: True} if filled else {}
@@ -271,6 +287,7 @@ async def test_reauth_no_reply_keeps_stored_mac_entry(
 async def test_connect_verify_match_clears_issue(
     hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
+    """A matching MAC at connect time clears the mismatch issue."""
     entry = _entry(mac=MAC, unique_id=MAC_FMT)
     entry.add_to_hass(hass)
     issues = ir.async_get(hass)
@@ -284,6 +301,7 @@ async def test_connect_verify_match_clears_issue(
 async def test_connect_verify_mismatch_raises_repairs_and_keeps_identity(
     hass: HomeAssistant, mock_discover_host: AsyncMock, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """A different MAC at connect time raises a repair and keeps the stored identity."""
     entry = _entry(mac=MAC, unique_id=MAC_FMT)
     entry.add_to_hass(hass)
     mock_discover_host.return_value = _discovered(OTHER_MAC)
@@ -299,9 +317,8 @@ async def test_connect_verify_mismatch_raises_repairs_and_keeps_identity(
     assert "keeping the existing identity" in caplog.text
 
 
-async def test_connect_verify_no_reply_keeps_stored_mac(
-    hass: HomeAssistant, mock_discover_host: AsyncMock
-) -> None:
+async def test_connect_verify_no_reply_keeps_stored_mac(hass: HomeAssistant) -> None:
+    """No discovery reply at connect time keeps the stored MAC and raises nothing."""
     entry = _entry(mac=MAC, unique_id=MAC_FMT)
     entry.add_to_hass(hass)
     await async_verify_panel_mac(hass, entry)
@@ -312,6 +329,7 @@ async def test_connect_verify_no_reply_keeps_stored_mac(
 async def test_connect_fill_on_018_entry(
     hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
+    """Connect-time fill stores the discovered MAC on a 0.1.8 entry."""
     entry = _entry()
     entry.add_to_hass(hass)
     mock_discover_host.return_value = _discovered()
@@ -325,6 +343,7 @@ async def test_connect_fill_on_018_entry(
 async def test_connect_fill_skipped_when_unique_id_taken(
     hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
+    """Connect-time fill skips a MAC that is another entry's unique ID."""
     other = _entry(mac=MAC, unique_id=MAC_FMT, host="192.0.2.99")
     other.add_to_hass(hass)
     entry = _entry()
@@ -343,6 +362,7 @@ async def test_connect_fill_skipped_when_unique_id_taken(
 async def test_connect_fill_keeps_existing_serial_unique_id(
     hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
+    """Connect-time fill stores the MAC but keeps a real serial unique ID."""
     entry = _entry(unique_id="real-serial-1")
     entry.add_to_hass(hass)
     mock_discover_host.return_value = _discovered()
@@ -361,6 +381,7 @@ def _hub_coord(mac: str | None = None) -> tuple[Any, Any]:
 
 
 def test_identity_key_stored_mac_is_tier_one() -> None:
+    """An entry with a stored MAC uses that MAC as its identity key."""
     _hub, coord = _hub_coord()
     entry = _entry(mac=MAC)
     assert entry_identity_key(coord, entry) == MAC_FMT  # type: ignore[arg-type]
@@ -373,9 +394,11 @@ def test_identity_key_ignores_filled_mac() -> None:
     assert entry_identity_key(coord, entry) == entry.entry_id  # type: ignore[arg-type]
 
 
+@pytest.mark.usefixtures("mock_client")
 async def test_hub_connect_schedules_mac_check(
-    hass: HomeAssistant, mock_client: Any, mock_discover_host: AsyncMock
+    hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
+    """Setting up an entry runs the connect-time MAC check."""
     entry = _entry()
     entry.add_to_hass(hass)
     mock_discover_host.return_value = _discovered()
@@ -386,8 +409,9 @@ async def test_hub_connect_schedules_mac_check(
     assert entry.unique_id == MAC_FMT
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_reauth_discovery_entry_rediscovers_and_rejects_new_mac(
-    hass: HomeAssistant, flow_client: Any, mock_discover_host: AsyncMock
+    hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
     """Reauth ignores the saved discovery record's MAC and checks the live one."""
     entry = _entry(
@@ -407,8 +431,9 @@ async def test_reauth_discovery_entry_rediscovers_and_rejects_new_mac(
     assert entry.data[CONF_PANEL_MAC] == MAC
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_reauth_018_discovery_entry_fills_live_not_saved_mac(
-    hass: HomeAssistant, flow_client: Any, mock_discover_host: AsyncMock
+    hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
     """A 0.1.8 discovery entry is filled from the live reply, not CONF_PANEL."""
     entry = _entry(
@@ -428,6 +453,7 @@ async def test_reauth_018_discovery_entry_fills_live_not_saved_mac(
 async def test_connect_fill_replaces_placeholder_serial_unique_id(
     hass: HomeAssistant, mock_discover_host: AsyncMock, placeholder: str
 ) -> None:
+    """Connect-time fill replaces a placeholder serial unique ID with the MAC."""
     entry = _entry(unique_id=placeholder)
     entry.add_to_hass(hass)
     mock_discover_host.return_value = _discovered()
@@ -436,8 +462,9 @@ async def test_connect_fill_replaces_placeholder_serial_unique_id(
     assert entry.data[CONF_PANEL_MAC] == MAC
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_duplicate_add_aborted_by_other_entry_stored_mac(
-    hass: HomeAssistant, flow_client: Any, mock_discover_host: AsyncMock
+    hass: HomeAssistant, mock_discover_host: AsyncMock
 ) -> None:
     """An entry with CONF_PANEL_MAC but a different unique_id still blocks a re-add."""
     _entry(mac=MAC, unique_id="real-serial-1", host="192.0.2.99").add_to_hass(hass)
@@ -447,8 +474,9 @@ async def test_duplicate_add_aborted_by_other_entry_stored_mac(
     assert result["reason"] == "already_configured"
 
 
+@pytest.mark.usefixtures("flow_client")
 async def test_duplicate_check_does_not_match_on_live_serial_vs_stored_mac(
-    hass: HomeAssistant, flow_client: Any, mock_discover_host: AsyncMock
+    hass: HomeAssistant,
 ) -> None:
     """No live MAC: another entry's stored MAC is not compared with the serial."""
     _entry(mac=MAC, unique_id=MAC_FMT, host="192.0.2.99").add_to_hass(hass)
@@ -456,10 +484,10 @@ async def test_duplicate_check_does_not_match_on_live_serial_vs_stored_mac(
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
+@pytest.mark.usefixtures("flow_client")
 @pytest.mark.parametrize("owner_by", ["unique_id", "stored_mac"])
 async def test_reauth_fill_skips_mac_owned_by_other_entry(
     hass: HomeAssistant,
-    flow_client: Any,
     mock_discover_host: AsyncMock,
     owner_by: str,
 ) -> None:
@@ -486,11 +514,12 @@ async def test_reauth_fill_skips_mac_owned_by_other_entry(
     assert issue is not None
 
 
+@pytest.mark.usefixtures("flow_client")
 @pytest.mark.parametrize("via_reauth", [False, True])
 async def test_connect_fill_skipped_when_stored_mac_taken(
     hass: HomeAssistant,
-    flow_client: Any,
     mock_discover_host: AsyncMock,
+    *,
     via_reauth: bool,
 ) -> None:
     """Connect-time fill refuses a MAC another entry stores (Bugbot 4264098717)."""

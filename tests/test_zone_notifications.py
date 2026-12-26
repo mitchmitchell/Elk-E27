@@ -1,4 +1,4 @@
-# ruff: noqa: S101, D103, FBT001, FBT003
+# ruff: noqa: S101 -- asserts are the contract under test
 """Repairs issues for zone bypass state left changed after a refusal."""
 
 from __future__ import annotations
@@ -67,8 +67,10 @@ def _expect_issue(
 def test_notify_still_changed_creates_repair_issue(
     hass: HomeAssistant,
     issue_registry: IssueRegistry,
+    *,
     bypass: bool,
 ) -> None:
+    """Zones left changed after a refusal create a repair issue."""
     entry_id = "entry-1"
     zones = (ZoneState(zone_id=2, name="", area_id=1, open=False, bypassed=bypass),)
     notify_still_changed_zones_by_panel(
@@ -84,7 +86,8 @@ async def test_remove_entry_clears_zones_still_changed_issues(
     setup: Setup,
     issue_registry: IssueRegistry,
 ) -> None:
-    client = FakeClient(command_result(True))
+    """Removing the entry clears its zones-still-changed issues."""
+    client = FakeClient(command_result(refresh=True))
     await setup(client)
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     bypassed_zones = (
@@ -116,6 +119,7 @@ def test_notify_still_changed_merges_zone_ids_on_repeat_failure(
     hass: HomeAssistant,
     issue_registry: IssueRegistry,
 ) -> None:
+    """A repeat failure merges the new zone IDs into the existing issue."""
     entry_id = "entry-1"
     notify_still_changed_zones_by_panel(
         hass,
@@ -147,6 +151,7 @@ def test_still_bypassed_and_still_unbypassed_issues_stay_separate(
     hass: HomeAssistant,
     issue_registry: IssueRegistry,
 ) -> None:
+    """Still-bypassed and still-unbypassed issues stay separate."""
     entry_id = "entry-1"
     notify_still_changed_zones_by_panel(
         hass,
@@ -184,9 +189,10 @@ def test_zone_is_listed_only_in_latest_still_changed_issue(
     hass: HomeAssistant,
     issue_registry: IssueRegistry,
 ) -> None:
+    """A zone is listed only in the latest still-changed issue."""
     entry_id = "entry-1"
 
-    def notify(zone_ids: tuple[int, ...], bypass: bool) -> None:
+    def notify(zone_ids: tuple[int, ...], *, bypass: bool) -> None:
         notify_still_changed_zones_by_panel(
             hass,
             zones_by_config_entry={
@@ -200,11 +206,11 @@ def test_zone_is_listed_only_in_latest_still_changed_issue(
             bypass=bypass,
         )
 
-    notify((5, 7), True)
-    notify((5,), False)
+    notify((5, 7), bypass=True)
+    notify((5,), bypass=False)
     _expect_issue(issue_registry, entry_id=entry_id, bypass=True, zone_ids="7")
     _expect_issue(issue_registry, entry_id=entry_id, bypass=False, zone_ids="5")
-    notify((5,), True)
+    notify((5,), bypass=True)
     _expect_issue(issue_registry, entry_id=entry_id, bypass=True, zone_ids="5, 7")
     unbypassed_issue_id = zones_still_unbypassed_issue_id(entry_id)
     assert issue_registry.async_get_issue(DOMAIN, unbypassed_issue_id) is None
@@ -214,9 +220,10 @@ def test_every_raised_zone_leaves_the_opposite_still_changed_issue(
     hass: HomeAssistant,
     issue_registry: IssueRegistry,
 ) -> None:
+    """Zones raised the other way leave the opposite still-changed issue."""
     entry_id = "entry-1"
 
-    def notify(zone_ids: tuple[int, ...], bypass: bool) -> None:
+    def notify(zone_ids: tuple[int, ...], *, bypass: bool) -> None:
         notify_still_changed_zones_by_panel(
             hass,
             zones_by_config_entry={
@@ -230,8 +237,8 @@ def test_every_raised_zone_leaves_the_opposite_still_changed_issue(
             bypass=bypass,
         )
 
-    notify((3, 5, 7), True)
-    notify((3, 5, 7), False)
+    notify((3, 5, 7), bypass=True)
+    notify((3, 5, 7), bypass=False)
     bypassed_issue_id = zones_still_bypassed_issue_id(entry_id)
     assert issue_registry.async_get_issue(DOMAIN, bypassed_issue_id) is None
     _expect_issue(issue_registry, entry_id=entry_id, bypass=False, zone_ids="3, 5, 7")
