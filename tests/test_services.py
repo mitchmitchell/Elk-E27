@@ -9,6 +9,7 @@ import contextvars
 import dataclasses
 import importlib.util
 import json
+import logging
 from pathlib import Path
 import sys
 from types import MappingProxyType
@@ -46,7 +47,7 @@ if _HAS_DEPS:
         coordinator as elke27_hub,
         services as integration,
     )
-    from custom_components.elke27.arming import ZoneBypassFailedError
+    from custom_components.elke27.arming import ZoneBypassFailedError, area_is_armed
     from homeassistant.components.alarm_control_panel import AlarmControlPanelState
     from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
@@ -265,8 +266,6 @@ def _alarm_runtime(snapshot: Any) -> Any:
         snap = hub.get_snapshot()
         if snap is None:
             return None, None
-        from custom_components.elke27.arming import area_is_armed  # noqa: PLC0415
-
         return snap, area_is_armed(snap, _area_id)
 
     async def _refresh(_area_id: int) -> tuple[Any, bool | None]:
@@ -297,7 +296,7 @@ class ZoneBypassServiceTest(unittest.IsolatedAsyncioTestCase):
         self, data: dict[str, Any], entities: dict[str, tuple[Any, Any]]
     ) -> None:
         _ENTITIES.set(entities)
-        await integration._async_handle_zone_bypass(MagicMock(), _call(data))  # noqa: SLF001
+        await integration._async_handle_zone_bypass(MagicMock(), _call(data))  # noqa: SLF001 -- the unit test calls the private zone bypass handler directly
 
     async def test_bypass_each_targeted_zone(self) -> None:
         """Each targeted zone is bypassed with the given code."""
@@ -412,7 +411,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         entities: dict[str, tuple[Any, Any]],
     ) -> None:
         _ENTITIES.set(entities)
-        await integration._async_handle_alarm_arm_automatic(hass, _call(data))  # noqa: SLF001
+        await integration._async_handle_alarm_arm_automatic(hass, _call(data))  # noqa: SLF001 -- the unit test calls the private automatic arm handler directly
 
     async def test_geofence_arm_bypasses_faulted_zones_then_arms(self) -> None:
         """Open zones in the targeted area are bypassed, then the area is armed."""
@@ -1255,7 +1254,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             return _WRITE_OK
 
         client.async_arm_area = AsyncMock(side_effect=_panel_arm)
-        hub._client = client  # noqa: SLF001
+        hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         runtime = _runtime_for_hub(hub)
         entities = {
@@ -1301,7 +1300,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
                 "ee_timer": 45,
             },
         )
-        hub._client = client  # noqa: SLF001
+        hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         runtime = _runtime_for_hub(hub)
         entities = {
@@ -1353,7 +1352,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             return _WRITE_OK
 
         client.async_arm_area = AsyncMock(side_effect=_panel_arm)
-        hub._client = client  # noqa: SLF001
+        hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         runtime = _runtime_for_hub(hub)
         entities.clear()
@@ -1452,7 +1451,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             arm_state="DISARMED",
             area_status_extra=_exit_delay_fields,
         )
-        hub._client = client  # noqa: SLF001
+        hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         hub.async_disarm_area = AsyncMock(return_value=True)
         runtime = _runtime_for_hub(hub)
@@ -1516,7 +1515,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             return MagicMock(ok=True, data={}, error=None)
 
         client.async_execute = AsyncMock(side_effect=_execute)
-        hub._client = client  # noqa: SLF001
+        hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         runtime = _runtime_for_hub(hub)
         entities = {
@@ -1554,7 +1553,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             return _WRITE_OK
 
         client.async_arm_area = AsyncMock(side_effect=_panel_arm)
-        hub._client = client  # noqa: SLF001
+        hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         runtime = _runtime_for_hub(hub)
         entities = {
@@ -1808,7 +1807,9 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         }
         with (
             patch.object(integration, "notify_arm_automatic_failure") as note,
-            self.assertLogs(integration._LOGGER, "INFO") as logs,  # noqa: SLF001
+            self.assertLogs(
+                logging.getLogger("custom_components.elke27"), "INFO"
+            ) as logs,
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         hub.async_set_zone_bypass.assert_awaited_once_with(
@@ -2128,7 +2129,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         client.async_execute = AsyncMock(side_effect=_execute)
         client.get_snapshot = MagicMock(return_value=before)
         client.async_arm_area = AsyncMock(return_value=_WRITE_OK)
-        hub._client = client  # noqa: SLF001
+        hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         runtime = _runtime_for_hub(hub)
         entities = {
@@ -2157,7 +2158,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             before,
             arm_state=lambda: "ARMED_AWAY" if panel["armed"] else "DISARMED",
         )
-        hub._client = client  # noqa: SLF001
+        hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         await hub.async_arm_area(1, ArmMode.ARMED_AWAY, "1234")
         panel["armed"] = False
@@ -2183,7 +2184,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             before,
             arm_state=lambda: "ARMED_AWAY" if panel["armed"] else "DISARMED",
         )
-        hub._client = client  # noqa: SLF001
+        hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         panel["armed"] = False
         runtime = _runtime_for_hub(hub)
@@ -2205,12 +2206,12 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         hub = _hub()
         armed_client = _area_status_client(armed_cache, arm_state="ARMED_AWAY")
         armed_client.get_snapshot = MagicMock(return_value=armed_cache)
-        hub._client = armed_client  # noqa: SLF001
+        hub._client = armed_client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         await hub.async_arm_area(1, ArmMode.ARMED_AWAY, "1234")
-        await hub._async_disconnect()  # noqa: SLF001
+        await hub._async_disconnect()  # noqa: SLF001 -- the test disconnects the hub without stopping it for unload
         disarmed_client = _area_status_client(before, arm_state="DISARMED")
         disarmed_client.get_snapshot = MagicMock(return_value=armed_cache)
-        hub._client = disarmed_client  # noqa: SLF001
+        hub._client = disarmed_client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         runtime = _runtime_for_hub(hub)
         entities = {
@@ -2241,7 +2242,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
             return MagicMock(ok=True, data={}, error=None)
 
         client.async_execute = AsyncMock(side_effect=_execute)
-        hub._client = client  # noqa: SLF001
+        hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         runtime = _runtime_for_hub(hub)
         entities = {
@@ -2308,7 +2309,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         before = _two_area_snapshot()
         hub = _hub()
         client = _area_status_client(before, arm_state="DISARMED")
-        hub._client = client  # noqa: SLF001
+        hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         runtime = _runtime_for_hub(hub)
         entities = {
@@ -2334,7 +2335,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         client.async_disarm_area = AsyncMock(
             side_effect=HomeAssistantError("panel rejected disarm")
         )
-        hub._client = client  # noqa: SLF001
+        hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
         hub.async_set_zone_bypass = AsyncMock(return_value=True)
         await hub.async_arm_area(1, ArmMode.ARMED_AWAY, "1234")
         panel["armed"] = False

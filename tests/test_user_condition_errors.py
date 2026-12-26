@@ -541,7 +541,7 @@ async def test_multi_area_mixed_user_refusals_combined_message(
     )
     await setup(client)
     panels = sorted(entity_ids(hass, "alarm_control_panel"))
-    assert len(panels) == 2  # noqa: PLR2004
+    assert len(panels) == len(_two_area_panel_snapshot().areas)
     with pytest.raises(HomeAssistantError) as err:
         await hass.services.async_call(
             "elke27",

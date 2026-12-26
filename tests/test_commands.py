@@ -31,7 +31,18 @@ if _HAS_DEPS:
         ZoneState,
     )
     from elke27_lib.client import Elke27Client
-    from elke27_lib.errors import Elke27PanelError, Elke27PinRequiredError
+    from elke27_lib.errors import (
+        Elke27AuthError,
+        Elke27ConnectionError,
+        Elke27DisconnectedError,
+        Elke27InvalidArgument,
+        Elke27LinkRequiredError,
+        Elke27PanelError,
+        Elke27PermissionError,
+        Elke27PinRequiredError,
+        Elke27ProtocolError,
+        Elke27TimeoutError,
+    )
     from elke27_lib.types import DelayStateNone
 
     from custom_components.elke27 import coordinator as elke27_hub
@@ -42,10 +53,13 @@ if _HAS_DEPS:
         area_faulted_zones,
         area_is_armed,
         area_skip_automatic_arm_from_status_reply,
+        is_already_armed_refusal,
+        is_definitive_refusal,
         zone_bypass_label,
     )
     from homeassistant.exceptions import HomeAssistantError
     from tests.conftest import make_coordinator
+    from tests.status_snapshot_fake import make_status_read_client
 
 
 ZONE_2 = 2
@@ -122,7 +136,7 @@ def _hub() -> Any:
 
 
 def _attach_client(hub: Any, client: Any) -> None:
-    hub._client = client  # noqa: SLF001
+    hub._client = client  # noqa: SLF001 -- the test installs the mock client on the coordinator
 
 
 @unittest.skipUnless(_HAS_DEPS, "homeassistant and elke27 are required")
@@ -329,23 +343,6 @@ class DefinitiveRefusalTest(unittest.TestCase):
 
     def test_classification(self) -> None:
         """Panel codes, PIN and argument errors are definitive; transport is not."""
-        from elke27_lib.errors import (  # noqa: PLC0415
-            Elke27AuthError,
-            Elke27ConnectionError,
-            Elke27DisconnectedError,
-            Elke27InvalidArgument,
-            Elke27LinkRequiredError,
-            Elke27PanelError,
-            Elke27PermissionError,
-            Elke27PinRequiredError,
-            Elke27ProtocolError,
-            Elke27TimeoutError,
-        )
-
-        from custom_components.elke27.arming import (  # noqa: PLC0415
-            is_already_armed_refusal,
-            is_definitive_refusal,
-        )
 
         def _wrapped(cause: BaseException) -> HomeAssistantError:
             err = HomeAssistantError(str(cause))
@@ -388,8 +385,6 @@ class RefreshAreaStateTest(unittest.IsolatedAsyncioTestCase):
         before: PanelSnapshot | None = None,
         after: PanelSnapshot | None = None,
     ) -> Any:
-        from tests.status_snapshot_fake import make_status_read_client  # noqa: PLC0415
-
         stale = before if before is not None else _two_area_snapshot()
         if isinstance(area, Exception) or isinstance(zones, Exception):
             client = MagicMock()
@@ -493,8 +488,6 @@ class RefreshAreaStateTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_failed_refresh_falls_back_to_snapshot(self) -> None:
         """A failed status request is not retried; that part uses the snapshot."""
-        from elke27_lib.errors import Elke27TimeoutError  # noqa: PLC0415
-
         hub = _hub()
         client = self._client(
             area=Elke27TimeoutError("timeout"), zones=Elke27TimeoutError("timeout")
@@ -546,8 +539,6 @@ class RefreshAreaStateTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_area_refresh_reads_snapshot_after_status_requests(self) -> None:
         """Main area refresh must not call get_snapshot before status reads (M06)."""
-        from tests.status_snapshot_fake import make_status_read_client  # noqa: PLC0415
-
         hub = _hub()
         before = _two_area_snapshot()
         after = _snapshot_with_area_arm_state(before, "ARMED_AWAY")
@@ -565,8 +556,6 @@ class RefreshAreaStateTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_zone_fallback_reads_snapshot_after_zone_status(self) -> None:
         """Zone-only bypass fallback must publish snapshot after zone status (M07)."""
-        from tests.status_snapshot_fake import make_status_read_client  # noqa: PLC0415
-
         hub = _hub()
         before = _two_area_snapshot()
         assert before.zones[1].bypassed is not True

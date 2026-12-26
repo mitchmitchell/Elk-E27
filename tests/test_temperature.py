@@ -29,7 +29,7 @@ class TemperatureTest(unittest.TestCase):
 
     def test_setpoint_encoder_removed(self) -> None:
         """Setpoints are passed as degrees; elke27 sends whole degrees."""
-        assert not hasattr(temperature, "encode_temperature_setpoint")  # noqa: S101
+        assert not hasattr(temperature, "encode_temperature_setpoint")  # noqa: S101 -- asserts are the contract under test
 
     def test_normalize_temperature_preserves_existing_read_behavior(self) -> None:
         """Normalize raw panel values without changing existing whole-degree reads."""
@@ -43,4 +43,4 @@ class TemperatureTest(unittest.TestCase):
         )
         for raw_value, degrees in cases:
             with self.subTest(raw_value=raw_value):
-                assert temperature.normalize_temperature(raw_value) == degrees  # noqa: S101
+                assert temperature.normalize_temperature(raw_value) == degrees  # noqa: S101 -- asserts are the contract under test

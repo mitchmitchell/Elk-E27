@@ -541,7 +541,7 @@ def test_connection_errors_maps_aiohttp_errors() -> None:
 
 class _RefusingSession:
     async def ws_connect(self, _url: str) -> Any:
-        import aiohttp  # noqa: PLC0415
+        aiohttp = pytest.importorskip("aiohttp")
 
         msg = "connection refused"
         raise aiohttp.ClientConnectionError(msg)
