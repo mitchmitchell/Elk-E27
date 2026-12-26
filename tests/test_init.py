@@ -142,15 +142,14 @@ async def test_two_macless_entries_have_separate_devices_and_entity_ids(
         and any(identifier[0] == DOMAIN for identifier in device.identifiers)
         and device.via_device_id is None
     ]
-    assert len(elke27_devices) == len({PANEL_SERIAL, PANEL_SERIAL_2})
     # E2: each panel also has one area device linked to it.
     assert {
         device.via_device_id
         for device in device_registry.devices
         if device.via_device_id is not None
     } == {device.id for device in elke27_devices}
-    device_keys = {next(iter(device.identifiers))[1] for device in elke27_devices}
-    assert device_keys == {PANEL_SERIAL, PANEL_SERIAL_2}
+    device_keys = sorted(next(iter(device.identifiers))[1] for device in elke27_devices)
+    assert device_keys == [PANEL_SERIAL, PANEL_SERIAL_2]
 
     entity_registry = er.async_get(hass)
     area_entities = [
@@ -158,10 +157,10 @@ async def test_two_macless_entries_have_separate_devices_and_entity_ids(
         for entity in entity_registry.entities.values()
         if entity.platform == DOMAIN and entity.domain == "alarm_control_panel"
     ]
-    assert len(area_entities) == len({PANEL_SERIAL, PANEL_SERIAL_2})
-    assert area_entities[0].unique_id != area_entities[1].unique_id
-    assert PANEL_SERIAL in area_entities[0].unique_id
-    assert PANEL_SERIAL_2 in area_entities[1].unique_id
+    assert sorted(entity.unique_id.split(":")[0] for entity in area_entities) == [
+        PANEL_SERIAL,
+        PANEL_SERIAL_2,
+    ]
 
     issues = ir.async_get(hass).issues
     assert not any(
@@ -230,15 +229,14 @@ async def test_two_panels_without_mac_or_serial_use_entry_id_identity(
         and any(identifier[0] == DOMAIN for identifier in device.identifiers)
         and device.via_device_id is None
     ]
-    assert len(elke27_devices) == len({entry_a.entry_id, entry_b.entry_id})
     # E2: each panel also has one area device linked to it.
     assert {
         device.via_device_id
         for device in device_registry.devices
         if device.via_device_id is not None
     } == {device.id for device in elke27_devices}
-    device_keys = {next(iter(device.identifiers))[1] for device in elke27_devices}
-    assert device_keys == {entry_a.entry_id, entry_b.entry_id}
+    device_keys = sorted(next(iter(device.identifiers))[1] for device in elke27_devices)
+    assert device_keys == sorted([entry_a.entry_id, entry_b.entry_id])
 
     entity_registry = er.async_get(hass)
     area_entities = [
@@ -246,9 +244,8 @@ async def test_two_panels_without_mac_or_serial_use_entry_id_identity(
         for entity in entity_registry.entities.values()
         if entity.platform == DOMAIN and entity.domain == "alarm_control_panel"
     ]
-    assert len(area_entities) == len({entry_a.entry_id, entry_b.entry_id})
-    entity_bases = {entity.unique_id.split(":")[0] for entity in area_entities}
-    assert entity_bases == {entry_a.entry_id, entry_b.entry_id}
+    entity_bases = sorted(entity.unique_id.split(":")[0] for entity in area_entities)
+    assert entity_bases == sorted([entry_a.entry_id, entry_b.entry_id])
 
     issues = ir.async_get(hass).issues
     assert not any(

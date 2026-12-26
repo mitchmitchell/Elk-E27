@@ -90,7 +90,7 @@ NOQA_CEILING: dict[str, int] = {
     "tests/test_commands.py:SLF001": 1,
     "tests/test_coordinator.py:SLF001:file": 1,
     "tests/test_coordinator_d3.py:SLF001:file": 1,
-    "tests/test_services.py:SLF001": 17,
+    "tests/test_services.py:SLF001": 3,
 }
 
 
