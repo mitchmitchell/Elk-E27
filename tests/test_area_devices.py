@@ -17,7 +17,6 @@ the MAC and entry-id identity tiers and a missing coordinator snapshot.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import dataclasses
 from types import MappingProxyType
 from typing import TYPE_CHECKING
@@ -42,7 +41,7 @@ from custom_components.elke27.services import _entity_ids_from_service_call
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from tests.conftest import ClientHarness, panel_snapshot, store_panel_mac
+from tests.conftest import ClientHarness, UsePanel, panel_snapshot, store_panel_mac
 
 if TYPE_CHECKING:
     from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -62,9 +61,6 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
 def _device(hass: HomeAssistant, identifier: str) -> dr.DeviceEntry | None:
     devices = dr.async_get(hass).async_get_devices(identifiers={(DOMAIN, identifier)})
     return devices[0] if devices else None
-
-
-type UsePanel = Callable[[SimulatedPanel], SimulatedPanel]
 
 
 def _zones_panel(zones: dict[int, SimulatedZone]) -> SimulatedPanel:

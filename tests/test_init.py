@@ -892,19 +892,13 @@ async def test_connect_cancellation_disconnects_client(
     mock_client.client.async_disconnect.assert_awaited()
 
 
-async def test_reconnect_listener_removed_on_unload(
+async def test_reconnect_refreshes_panel_while_loaded(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
 ) -> None:
-    """
-    A supervisor reconnect refreshes the panel while loaded (D3).
-
-    Unload stops the reconnect loop, so a reconnect still waiting on the panel
-    is cancelled and no refresh follows it.
-    """
+    """A supervisor reconnect refreshes the panel while loaded (D3)."""
     await setup_entry(hass, mock_config_entry)
-    hub = mock_config_entry.runtime_data.coordinator
     alarm = "alarm_control_panel.house"
 
     async def _connect_ok(*_args: object, **_kwargs: object) -> None:
@@ -917,24 +911,6 @@ async def test_reconnect_listener_removed_on_unload(
     await hass.async_block_till_done()
     assert mock_client.client.async_refresh_csm.await_count == refreshes + 1
     assert hass.states.get(alarm).state == "disarmed"
-
-    marks = script_connect(mock_client, [])
-    mock_client.client.is_ready = False
-    await disconnect_link(mock_client)
-    await hass.async_block_till_done()
-    assert marks == ["blocked"]
-    assert hass.states.get(alarm).state == STATE_UNAVAILABLE
-    task = hub.reconnect.task
-    assert task is not None
-    assert not task.done()
-
-    refreshes = mock_client.client.async_refresh_csm.await_count
-    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
-    await hass.async_block_till_done()
-    assert marks == ["blocked", "cancelled"]
-    assert task.done()
-    assert hub.reconnect.task is None
-    assert mock_client.client.async_refresh_csm.await_count == refreshes
 
 
 def _connection_lost(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
@@ -1024,8 +1000,10 @@ async def test_reconnect_task_cancelled_on_unload(
     """The reconnect loop is an entry task, so unload cancels it."""
     await setup_entry(hass, mock_config_entry)
     marks = script_connect(mock_client, [])
+    mock_client.client.is_ready = False
     await disconnect_link(mock_client)
     assert marks == ["blocked"]
+    assert hass.states.get("alarm_control_panel.house").state == STATE_UNAVAILABLE
 
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
     await hass.async_block_till_done()

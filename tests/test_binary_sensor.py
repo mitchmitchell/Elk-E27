@@ -44,13 +44,14 @@ from homeassistant.const import Platform
 from homeassistant.helpers import entity_registry as er
 from tests.conftest import (
     ClientHarness,
+    UsePanel,
     settle_panel,
     simulated_panel_client,
     store_panel_mac,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping
+    from collections.abc import Iterator, Mapping
 
     from syrupy.assertion import SnapshotAssertion
 
@@ -385,7 +386,7 @@ async def test_padded_or_lower_case_fire_matches_canonical(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
+    use_panel: UsePanel,
     raw: str,
 ) -> None:
     """Each spelling of FIRE gets the smoke class and the fire icons."""
@@ -404,7 +405,7 @@ async def test_padded_or_lower_case_entry_delay_matches_canonical(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
+    use_panel: UsePanel,
     raw: str,
 ) -> None:
     """A multi-word definition gets the same class and both icons in any spelling."""
@@ -425,7 +426,7 @@ async def test_definition_attribute_keeps_panel_text(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
+    use_panel: UsePanel,
     raw: str,
 ) -> None:
     """The definition attribute is the panel's own text, not the lookup key."""
@@ -440,7 +441,7 @@ async def test_unknown_definition_stays_generic(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
+    use_panel: UsePanel,
     raw: str,
 ) -> None:
     """An unknown definition has no class and no icon, closed or open."""
@@ -462,7 +463,7 @@ async def test_undefined_in_any_spelling_is_skipped(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
+    use_panel: UsePanel,
     raw: str,
 ) -> None:
     """UNDEFINED in any case or padding creates no entity; other zones still do."""
@@ -476,7 +477,7 @@ async def test_blank_definition_is_generic_and_not_skipped(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
+    use_panel: UsePanel,
     raw: str | None,
 ) -> None:
     """A missing or blank definition gives a generic entity with no icon."""
@@ -492,7 +493,7 @@ async def test_show_as_on_padded_definition_uses_home_assistant_state_icons(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
+    use_panel: UsePanel,
 ) -> None:
     """#235 holds for a padded definition: Show as Door drops both icons."""
     panel = use_panel(_definition_panel({1: " burg ee delay ", 2: "Burg Perim Inst"}))
@@ -519,7 +520,7 @@ async def test_show_as_on_zone_without_default_class_drops_icon(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
+    use_panel: UsePanel,
     raw: str,
     icon: str,
 ) -> None:
@@ -540,7 +541,7 @@ async def test_clearing_show_as_restores_definition_icon(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
+    use_panel: UsePanel,
 ) -> None:
     """Clearing Show as brings back the definition icon for a padded definition."""
     use_panel(_definition_panel({1: " burg ee delay "}))
@@ -558,7 +559,7 @@ async def test_padded_definition_and_show_as_survive_reload(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
+    use_panel: UsePanel,
 ) -> None:
     """After a reload the same entities keep their class, icons and Show as."""
     use_panel(_definition_panel({1: " burg ee delay ", 2: "fire "}))
@@ -581,7 +582,7 @@ async def test_zone_has_no_icon_translation_while_show_as_relies_on_icon_none(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
+    use_panel: UsePanel,
 ) -> None:
     """
     icons.json must not give the zone translation key an icon (#260 item 7).
@@ -624,13 +625,12 @@ async def test_reload_takes_new_definition_without_duplicate(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
-    use_panel: Callable[[SimulatedPanel], SimulatedPanel],
+    use_panel: UsePanel,
 ) -> None:
     """After a reload the class follows the new definition on the same entity."""
-    panel = use_panel(_definition_panel({1: "BURG EE DELAY"}))
+    use_panel(_definition_panel({1: "BURG EE DELAY"}))
     await _setup(hass, mock_config_entry)
     before = _entity_id_by_zone(entity_registry, mock_config_entry)
-    await _panel_opens(hass, panel, 1)
     use_panel(_definition_panel({1: " water "}))
     assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
     await hass.async_block_till_done()

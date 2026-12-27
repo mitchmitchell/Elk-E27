@@ -225,8 +225,11 @@ async def settle_panel(hass: HomeAssistant, panel: SimulatedPanel) -> None:
     await hass.async_block_till_done()
 
 
+type UsePanel = Callable[[SimulatedPanel], SimulatedPanel]
+
+
 @pytest.fixture
-def use_panel() -> Iterator[Callable[[SimulatedPanel], SimulatedPanel]]:
+def use_panel() -> Iterator[UsePanel]:
     """Return a function that connects the hub to a panel for this test."""
     with ExitStack() as stack:
 
