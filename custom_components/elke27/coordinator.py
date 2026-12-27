@@ -177,15 +177,9 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         self._last_stale_refresh: float | None = None
         self._unsubscribe_stale_timer: Callable[[], None] | None = None
         self._stale_task: asyncio.Task[None] | None = None
-        # Every fallback read task still running, and a lock so only one of
-        # them reads the panel at a time (Q5 also skips while any is running).
         self._fallback_tasks: set[asyncio.Task[PanelSnapshot | None]] = set()
         self._fallback_lock = asyncio.Lock()
-        # Bumped on every disconnect. A fallback read that started before a
-        # disconnect read the old session, so its result is discarded.
         self._connection_epoch = 0
-        # Bumped on every snapshot push. A fallback read that saw a push while
-        # it ran is re-read once, so it never overwrites newer state.
         self._snapshot_seq = 0
         self._status_stamps = itertools.count(1)
         self._listed_stamp: dict[int, int] = {}
@@ -299,7 +293,8 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
 
         Reads only, never while reconnecting or disconnected, at most once per
         STALE_REFRESH_AFTER seconds, in its own task (the refresh lock
-        serializes it with other refreshes).
+        serializes it with other refreshes). It also skips while a
+        post-command fallback read is running or queued.
         """
         snapshot = self.get_snapshot()
         now = _monotonic()
@@ -329,7 +324,6 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         if self._fallback_lock.locked() or any(
             not task.done() for task in self._fallback_tasks
         ):
-            # D4: a post-command fallback read is running or queued.
             return
         self._last_stale_refresh = now
         self._stale_auto_refresh_count += 1
@@ -1070,10 +1064,6 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
         )
         return True
 
-    # D4: the three writes call the elke27 public methods with
-    # return_result=True (elke27 CommandResult, since 0.3.14) and return its
-    # status_refresh_ok. Failures raise the library's public errors.
-
     async def _async_write_arm(
         self,
         client: Elke27Client,
@@ -1185,7 +1175,15 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
     async def _async_locked_fallback_status(
         self, kind: str, *, area_id: int | None, zone_id: int | None, epoch: int
     ) -> None:
-        """Wait for the lock and any refresh in flight, read, then publish."""
+        """
+        Wait for the lock and any refresh in flight, read, then publish.
+
+        ``_connection_epoch`` is bumped on every disconnect, so a read that
+        started before a disconnect belongs to the old session and its result
+        is discarded. ``_snapshot_seq`` is bumped on every snapshot push, so a
+        read that saw a push while it ran is re-read once and never overwrites
+        newer state.
+        """
         async with self._fallback_lock:
             # Never overlap the Q5 stale refresh or the post-reconnect refresh.
             running = [
