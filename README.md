@@ -245,7 +245,7 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
-| 0.7.0 | [0.8.0](https://pypi.org/project/elke27/0.8.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage door covers left out until verified on hardware) |
+| 0.7.0 | [0.8.0](https://pypi.org/project/elke27/0.8.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 24 at `fb3d1c5` (TEST Home Assistant 2026.10.2) | `elke27.alarm_arm_automatic` without response data, with response data, and called again on an area that was already armed (`already_armed`, no zones listed) passed on TEST hardware Dec 24 at `fb3d1c5` with elke27 0.8.0, as did arming with 16 open zones bypassed and listed in the response; the already-armed case reported by panel error 11028 is unit-test-only; TEST E27 panel, model 260, firmware 2.6.1; garage door covers left out until verified on hardware |
 | 0.6.0 | [0.7.0](https://pypi.org/project/elke27/0.7.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage door covers left out until verified on hardware) |
 | 0.5.3 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
 | 0.5.2 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 5 at `c167ae9` (install and restart only) | Docs-only release: installed on TEST hardware Dec 5 at `c167ae9` with elke27 0.6.0, entities and registry unchanged; no arm or disarm run; garage doors waived (not hardware-tested) |
