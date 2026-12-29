@@ -20,9 +20,12 @@ the explanation. A comment is allowed only when it is one of:
   reasons are required).
 
 Shell scripts, ``.gitignore`` and ``.gitattributes`` get none of the config
-allowances. In YAML a quote opens a string only where a scalar can start, so the
-apostrophe in ``name: Mitch's job`` is text; in ``.gitignore`` and
-``.gitattributes`` only a line that starts with ``#`` is a comment.
+allowances. In YAML a ``#`` is a comment only outside every token the PyYAML
+scanner reads, so the apostrophe in ``name: Mitch's job`` is text; a comment on a
+block scalar's ``|`` or ``>`` header line still counts, and a YAML file that does
+not parse fails the check. In ``.gitignore`` only a line that starts with ``#`` is
+a comment; in ``.gitattributes`` so is a line whose first non-blank character is
+``#``.
 
 Every other comment is a finding. Existing findings are frozen per file in the
 ``ceiling`` table of ``[tool.elke27.commentcheck]``; the counts must match
@@ -50,10 +53,12 @@ import tokenize
 import tomllib
 from typing import TYPE_CHECKING, Any, Literal
 
+import yaml
+
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
-type Syntax = Literal["toml", "yaml", "git", "plain"]
+type Syntax = Literal["toml", "yaml", "gitignore", "gitattributes", "plain"]
 
 SHELL_SHEBANG = "#!"
 CONFIG_SUFFIXES = {".toml", ".ini", ".cfg", ".txt", ".yml", ".yaml", ".sh"}
@@ -78,11 +83,14 @@ LIST_ENTRY = re.compile(r"^\s*[\"'][^\"']+[\"']\s*,?\s*$")
 ONE_LINE_EXCLUDE = re.compile(
     r"^\s*(?:extend-)?exclude\s*=\s*\[\s*[\"'][^\"']+[\"']\s*,?\s*\]\s*$"
 )
-YAML_SCALAR_START = re.compile(r"(?:^|[\[{,]|(?:^|\s)[-?]\s|:\s)\s*$")
 
 
 class BaseError(Exception):
     """The base ceilings cannot be read, so the check fails closed."""
+
+
+class YamlError(Exception):
+    """A YAML file does not parse, so its comments cannot be found."""
 
 
 @dataclass(frozen=True, order=True)
@@ -164,8 +172,10 @@ def syntax_of(path: Path) -> Syntax:
         return "toml"
     if path.suffix in {".yml", ".yaml"}:
         return "yaml"
-    if path.name in GIT_DOTFILES:
-        return "git"
+    if path.name == ".gitignore":
+        return "gitignore"
+    if path.name == ".gitattributes":
+        return "gitattributes"
     return "plain"
 
 
@@ -249,36 +259,6 @@ def _hash_index(line: str) -> int | None:
     return None
 
 
-def _yaml_quoted_end(line: str, start: int) -> int:
-    """Return the index just past the quoted scalar opened at ``start``."""
-    quote = line[start]
-    index = start + 1
-    while index < len(line):
-        char = line[index]
-        if quote == '"' and char == "\\":
-            index += 2
-        elif char != quote:
-            index += 1
-        elif quote == "'" and line.startswith("''", index):
-            index += 2
-        else:
-            return index + 1
-    return len(line)
-
-
-def _yaml_hash_index(line: str) -> int | None:
-    index = 0
-    while index < len(line):
-        char = line[index]
-        if char in {"'", '"'} and YAML_SCALAR_START.search(line[:index]):
-            index = _yaml_quoted_end(line, index)
-            continue
-        if char == "#" and (index == 0 or line[index - 1].isspace()):
-            return index
-        index += 1
-    return None
-
-
 def _skip_quoted(line: str, index: int, state: str) -> tuple[int, str | None]:
     """Advance through string content from ``index``; return ``(index, state)``."""
     quote = state[0]
@@ -327,18 +307,69 @@ def toml_hash_indexes(source: str) -> dict[int, int]:
     return found
 
 
+def _yaml_spans(source: str) -> list[tuple[tuple[int, int], tuple[int, int]]]:
+    """
+    Return ``((line, column), (line, column))`` spans of every YAML token.
+
+    Lines are 1-based. A block scalar's span starts on the line after its ``|``
+    or ``>`` header, so a comment on the header line stays outside it. Raises
+    YamlError when the source does not scan and parse as YAML.
+    """
+    spans: list[tuple[tuple[int, int], tuple[int, int]]] = []
+    try:
+        for token in yaml.scan(source, Loader=yaml.SafeLoader):
+            start, end = token.start_mark, token.end_mark
+            begin = (start.line + 1, start.column)
+            if isinstance(token, yaml.ScalarToken) and token.style in {"|", ">"}:
+                begin = (start.line + 2, 0)
+            spans.append((begin, (end.line + 1, end.column)))
+        list(yaml.parse(source, Loader=yaml.SafeLoader))
+    except yaml.YAMLError as error:
+        detail = " ".join(str(error).split())
+        msg = f"does not parse as YAML: {detail}"
+        raise YamlError(msg) from error
+    return spans
+
+
+def yaml_hash_indexes(source: str) -> dict[int, int]:
+    """
+    Return ``{line: column}`` for the ``#`` that starts a YAML comment on a line.
+
+    A ``#`` starts a comment when it opens the line or follows whitespace and lies
+    outside every token span from ``yaml.scan``. Raises YamlError when the source
+    does not parse.
+    """
+    spans = _yaml_spans(source)
+    found: dict[int, int] = {}
+    for number, line in enumerate(source.splitlines(), 1):
+        for index, char in enumerate(line):
+            if char != "#" or (index and not line[index - 1].isspace()):
+                continue
+            if not any(begin <= (number, index) < end for begin, end in spans):
+                found[number] = index
+                break
+    return found
+
+
 def hash_indexes(source: str, *, syntax: Syntax) -> dict[int, int]:
     """Return ``{line: column}`` of each comment-starting ``#`` in a config file."""
     if syntax == "toml":
         return toml_hash_indexes(source)
+    if syntax == "yaml":
+        return yaml_hash_indexes(source)
     lines = source.splitlines()
-    if syntax == "git":
+    if syntax == "gitignore":
         return {n: 0 for n, line in enumerate(lines, 1) if line.startswith("#")}
-    find = _yaml_hash_index if syntax == "yaml" else _hash_index
+    if syntax == "gitattributes":
+        return {
+            number: len(line) - len(stripped)
+            for number, line in enumerate(lines, 1)
+            if (stripped := line.lstrip(" \t")).startswith("#")
+        }
     return {
         number: index
         for number, line in enumerate(lines, 1)
-        if (index := find(line)) is not None
+        if (index := _hash_index(line)) is not None
     }
 
 
@@ -398,7 +429,11 @@ def check_file(path: Path, rel: str) -> list[Finding]:
                 findings.append(Finding(rel, number, raw.strip()))
         return findings
     lines = source.splitlines()
-    hashes = hash_indexes(source, syntax=syntax_of(path))
+    try:
+        hashes = hash_indexes(source, syntax=syntax_of(path))
+    except YamlError as error:
+        msg = f"{rel} {error}"
+        raise YamlError(msg) from error
     excluded_entries = exclusion_entry_lines(lines, hashes)
     allowances = gets_config_allowances(path)
     for number, raw, code in config_comments(source, hashes):
@@ -521,7 +556,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--base", metavar="REF")
     args = parser.parse_args(argv)
     config = Config.load(args.config)
-    found = collect(config)
+    try:
+        found = collect(config)
+    except YamlError as error:
+        sys.stdout.write(f"commentcheck: {error}\n")
+        return 1
     if args.counts:
         sys.stdout.write(f"{render_counts(found)}\n")
         return 0

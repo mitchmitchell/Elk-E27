@@ -955,7 +955,16 @@ def test_commentcheck_license_comment_stands_alone_and_leads(
         ("'a # b': 1\n", []),
         ('x: [a, "b # c"]\n', []),
         ("x: {a: 'b # c'}  # x\n", [1]),
-        ("x: 'unterminated # b\n", []),
+        ("msg: one,'two  # c\n", [1]),
+        ("k: a ['b  # c\n", [1]),
+        ("k: a {'b  # c\n", [1]),
+        ("k: a - 'b  # c\n", [1]),
+        ("k: a ? 'b  # c\n", [1]),
+        ("- a - 'b  # c\n", [1]),
+        ("k: one\n  'two  # c\n", [2]),
+        ('k: "a\n  # in the string"\n', []),
+        ("k: >- # c\n  text # not a comment\n", [1]),
+        ("k: |\n  # inside the block\nz: 1  # d\n", [3]),
     ],
 )
 def test_commentcheck_yaml_apostrophe_in_plain_text_is_not_a_quote(
@@ -994,6 +1003,9 @@ def test_commentcheck_one_line_exclusion_takes_its_reason(
         (".gitignore", " # a pattern, not a comment\n\\#literal\n", []),
         (".gitattributes", '# why\n* text=auto eol=lf\n"S101" text\n', [1]),
         (".gitattributes", "# vendored upstream file kept\nexclude = [\n", [1]),
+        (".gitattributes", "  # indented comment here\n* text\n", [1]),
+        (".gitattributes", "\t#x foo\n", [1]),
+        (".gitignore", "  # indented comment here\n*.tmp\n", []),
     ],
 )
 def test_commentcheck_reads_git_dotfiles(
@@ -1004,6 +1016,24 @@ def test_commentcheck_reads_git_dotfiles(
     sample.write_text(source, encoding="utf-8")
     assert commentcheck.in_scope(sample)
     assert [f.line for f in commentcheck.check_file(sample, name)] == lines
+
+
+@pytest.mark.parametrize("source", ["x: 'unterminated # b\n", "a: [\n", "a: b: c\n"])
+def test_commentcheck_fails_closed_on_yaml_that_does_not_parse(
+    tmp_path: Path, source: str
+) -> None:
+    """An unparseable YAML file fails the check instead of hiding its comments."""
+    bad = tmp_path / "bad.yml"
+    bad.write_text(source, encoding="utf-8")
+    with pytest.raises(commentcheck.YamlError, match=r"^bad\.yml does not parse"):
+        commentcheck.check_file(bad, "bad.yml")
+    cfg = tmp_path / "commentcheck.toml"
+    cfg.write_text(
+        '[tool.elke27.commentcheck]\npaths = ["bad.yml"]\n'
+        '[tool.elke27.commentcheck.ceiling]\n"bad.yml" = 1\n',
+        encoding="utf-8",
+    )
+    assert commentcheck.main(["--config", str(cfg)]) == 1
 
 
 def test_gate_comments_step_checks_ceilings_against_the_merge_base() -> None:
