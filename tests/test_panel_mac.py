@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
 from elke27_lib import DiscoveredPanel, LinkKeys
 from elke27_lib.client import Elke27Client
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.elke27.config_flow import (
     CONF_ACCESS_CODE,

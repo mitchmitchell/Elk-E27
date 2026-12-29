@@ -20,7 +20,7 @@ from elke27_lib.errors import (
 )
 from elke27_lib.generators.registry import COMMANDS
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.elke27 import coordinator as hub_module
 from custom_components.elke27.const import CONF_PANEL, DOMAIN

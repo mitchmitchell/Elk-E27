@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 from elke27_lib import ArmMode
 from elke27_lib.errors import Elke27PanelError, Elke27PinRequiredError
 import pytest
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.elke27.coordinator import (
     STALE_CHECK_INTERVAL,

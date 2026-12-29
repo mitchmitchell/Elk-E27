@@ -27,7 +27,7 @@ from elke27_lib.errors import (
     InvalidCredentials,
 )
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.elke27.config_flow import (
     CONF_ACCESS_CODE,

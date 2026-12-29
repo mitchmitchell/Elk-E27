@@ -22,7 +22,7 @@ from elke27_lib import AreaState, ZoneState
 from elke27_lib.client import Result
 from elke27_lib.errors import Elke27AuthError, Elke27PanelError
 import pytest
-from pytest_homeassistant_custom_component.common import async_capture_events
+from pytest_homeassistant.common import async_capture_events
 
 from custom_components.elke27 import coordinator as hub_module
 from custom_components.elke27.const import DOMAIN

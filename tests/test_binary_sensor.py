@@ -33,11 +33,8 @@ from elke27_lib.events import (
 )
 from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 import pytest
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    snapshot_platform,
-)
-from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
+from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
+from pytest_homeassistant.syrupy import HomeAssistantSnapshotExtension
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.const import Platform

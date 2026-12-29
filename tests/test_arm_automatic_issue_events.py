@@ -28,7 +28,7 @@ from elke27_lib.events import (
     ZoneStatusUpdated,
 )
 import pytest
-from pytest_homeassistant_custom_component.common import async_capture_events
+from pytest_homeassistant.common import async_capture_events
 
 from custom_components.elke27 import async_remove_entry
 from custom_components.elke27.arm_automatic_errors import (

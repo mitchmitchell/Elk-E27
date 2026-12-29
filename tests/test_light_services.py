@@ -13,7 +13,7 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from tests.conftest import ClientHarness, entity_ids, settle, snapshot_with
 
 if TYPE_CHECKING:
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from homeassistant.core import HomeAssistant
 

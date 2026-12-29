@@ -5,7 +5,16 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+### Upgrade
+- **Minimum Home Assistant is now 2026.12.0** (was 2026.10.0). Home Assistant 2026.10 and
+  2026.11 are no longer supported. On those versions the Marketplace or HACS won't offer
+  this release; update Home Assistant first, or stay on 0.7.0.
+  ([#315](https://github.com/mitchmitchell/Elk-E27/issues/315))
+
 ### Changed
+- Thermostats use Home Assistant's own temperature conversion only. The fallback kept for
+  Home Assistant 2026.10 is removed; thermostat readings and setpoints are unchanged.
+  ([#315](https://github.com/mitchmitchell/Elk-E27/issues/315))
 - `elke27.alarm_arm_automatic` and `elke27.zone_bypass` now refuse a `device_id` target
   that names the Elk E27 panel device. The action fails before anything is sent, with a
   message that says to target an area device, or the alarm panel or zone entities, instead.
@@ -14,6 +23,12 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   entity. Area devices, entities, Home Assistant areas and labels work as before. See
   [Action targets](README.md#to-021).
   ([#257](https://github.com/mitchmitchell/Elk-E27/issues/257))
+
+### Development
+- Test against Home Assistant 2026.12.4 with `pytest-homeassistant` 2026.12.4, Home
+  Assistant's own test package, which replaces `pytest-homeassistant-custom-component`
+  (no longer published for new Home Assistant releases). The hassfest gate installs
+  Home Assistant's `hassfest` package. ([#315](https://github.com/mitchmitchell/Elk-E27/issues/315))
 
 ## [0.7.0] - 2026-12-24
 

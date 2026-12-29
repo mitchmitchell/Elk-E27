@@ -1,5 +1,5 @@
 # ruff: noqa: S101, FBT001 -- asserts are the contract under test; command_result takes its flag positionally
-"""Shared fixtures for the Elke27 tests (pytest-homeassistant-custom-component)."""
+"""Shared fixtures for the Elke27 tests (pytest-homeassistant)."""
 
 from __future__ import annotations
 
@@ -28,11 +28,8 @@ from elke27_lib.client import Elke27Client, Result
 from elke27_lib.events import ConnectionStateChanged
 from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 import pytest
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    mock_device_registry,
-)
-from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
+from pytest_homeassistant.common import MockConfigEntry, mock_device_registry
+from pytest_homeassistant.syrupy import HomeAssistantSnapshotExtension
 
 from custom_components.elke27.const import (
     CONF_INTEGRATION_ID,

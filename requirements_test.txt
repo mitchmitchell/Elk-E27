@@ -1,10 +1,11 @@
-# Test-only dependencies. pytest-homeassistant-custom-component pins Home Assistant
+# Test-only dependencies. pytest-homeassistant pins Home Assistant
 # and pytest; keep it matched to the homeassistant version in requirements.txt.
 -r requirements.txt
-pytest-homeassistant-custom-component==0.13.375
+pytest-homeassistant==2026.12.4
+pytest-cov==7.1.0
+pytest-timeout==2.4.0
 elke27==0.8.0
 mypy>=2.5.0
 diff-cover==12.0.0
 markdown-it-py==4.4.0
 linkify-it-py==2.2.3
-habluetooth==9.0.0

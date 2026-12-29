@@ -82,7 +82,7 @@ if _HAS_DEPS:
     if TYPE_CHECKING:
         from collections.abc import Iterator
 
-        from pytest_homeassistant_custom_component.common import MockConfigEntry
+        from pytest_homeassistant.common import MockConfigEntry
 
         from homeassistant.core import HomeAssistant
 
@@ -538,10 +538,10 @@ class PanelEntityHelpersTest(unittest.TestCase):
         hub.panel_name = None
         assert panel_display_name(snapshot, hub, entry) == "Main"
         info = device_info_for_entry(_bound(hub, snapshot), entry)
-        assert info["serial_number"] == "S1"
-        assert info["model"] == "E27"
-        assert info["sw_version"] == "1.2"
-        assert info["connections"] == {
+        assert info.serial_number == "S1"
+        assert info.model == "E27"
+        assert info.sw_version == "1.2"
+        assert info.connections == {
             (CONNECTION_NETWORK_MAC, format_mac("aa:bb:cc:dd:ee:ff")),
         }
 

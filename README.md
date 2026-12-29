@@ -214,9 +214,10 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 ## Requirements
 
-- **Home Assistant 2026.10.0 or newer.** Starting with 0.2.1 the minimum is 2026.10.0
-  (it was 2026.1.0). On an older Home Assistant, HACS won't offer 0.2.1; update Home
-  Assistant first, or stay on 0.2.0.
+- **Home Assistant 2026.12.0 or newer.** Starting with the first release after 0.7.0 the
+  minimum is 2026.12.0 (it was 2026.10.0). Home Assistant 2026.10 and 2026.11 are no longer
+  supported: on them, the Marketplace or HACS won't offer that release; update Home
+  Assistant first, or stay on 0.7.0. (0.2.1 raised the minimum from 2026.1.0 to 2026.10.0.)
 - An **Elk E27** panel on your local network that Home Assistant can reach over TCP. Manual
   setup connects on port **2101**.
   Tested on an E27 with firmware **2.6.1**, shown on the panel's device page in Home Assistant
@@ -242,6 +243,10 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 <!-- ha-marketplace:exclude-end -->
 
 ### Compatibility
+
+Releases after 0.7.0 need Home Assistant 2026.12.0 or newer and are tested in CI against
+2026.12.4. Home Assistant 2026.10 and 2026.11 are no longer supported; the rows below show
+what each earlier release was tested with.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|

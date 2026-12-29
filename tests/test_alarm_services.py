@@ -40,7 +40,7 @@ from tests.conftest import (
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
 ALARM = "alarm_control_panel.house"
 FRONT_DOOR = "binary_sensor.house_front_door"

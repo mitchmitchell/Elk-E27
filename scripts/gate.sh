@@ -149,6 +149,9 @@ ensure_hassfest() {
     VIRTUAL_ENV="$venv" uv pip install --quiet \
         -c "$core/homeassistant/package_constraints.txt" \
         -r "$core/requirements.txt" || return 1
+    VIRTUAL_ENV="$venv" uv pip install --quiet --no-deps \
+        --config-settings editable_mode=compat \
+        -e "$core/packages/hassfest" || return 1
     touch "$venv/.gate-ready"
 }
 

@@ -20,7 +20,7 @@ from homeassistant.const import ATTR_CODE, STATE_UNAVAILABLE
 from homeassistant.exceptions import HomeAssistantError
 
 if TYPE_CHECKING:
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from homeassistant.core import HomeAssistant
     from tests.conftest import ClientHarness

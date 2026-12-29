@@ -27,10 +27,8 @@ from elke27_lib.errors import (
     Elke27ProtocolError,
 )
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.components.diagnostics import (
-    get_diagnostics_for_config_entry,
-)
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.diagnostics import get_diagnostics_for_config_entry
 
 from custom_components.elke27.config_flow import (
     CONF_ACCESS_CODE,
@@ -81,7 +79,7 @@ from tests.conftest import HOST, INTEGRATION_ID, PORT, ClientHarness, reauth_flo
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-    from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
+    from pytest_homeassistant.typing import ClientSessionGenerator
     from syrupy.assertion import SnapshotAssertion
 
     from homeassistant.core import HomeAssistant
@@ -1938,7 +1936,7 @@ _STRINGS_DIR = Path(__file__).parent.parent / "custom_components/elke27"
 
 async def _flow_manager(hass: HomeAssistant) -> Any:
     assert await async_setup_component(hass, "repairs", {})
-    return hass.data["repairs"]["flow_manager"]
+    return hass.data["repairs"].flow_manager
 
 
 def _registry_view(hass: HomeAssistant, entry_id: str) -> dict[str, tuple[Any, ...]]:

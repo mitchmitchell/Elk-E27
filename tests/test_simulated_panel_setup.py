@@ -16,7 +16,7 @@ from tests.conftest import setup_entry
 
 if TYPE_CHECKING:
     from elke27_lib.testing import SimulatedPanel
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from homeassistant.core import HomeAssistant
 

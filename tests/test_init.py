@@ -22,7 +22,7 @@ from elke27_lib.errors import (
     Elke27TimeoutError,
 )
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.elke27 import async_remove_entry
 from custom_components.elke27.alarm_control_panel import _normalize_code

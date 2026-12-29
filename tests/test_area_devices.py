@@ -25,7 +25,7 @@ from unittest.mock import MagicMock
 from elke27_lib import AreaState, ZoneState
 from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.elke27 import async_remove_config_entry_device
 from custom_components.elke27.const import DOMAIN
@@ -281,9 +281,9 @@ async def test_area_device_info_entry_id_tier(hass: HomeAssistant) -> None:
     entry = _bare_entry()
     assert entry_identity_key(coordinator, entry) == "entry-1"
     info = area_device_info(coordinator, entry, 3, AreaState(area_id=3, name=None))
-    assert info["identifiers"] == {(DOMAIN, "entry-1:area:3")}
-    assert info["via_device_id"] == coordinator.panel_device_id
-    assert info["name"] == "Area 3"
+    assert info.identifiers == {(DOMAIN, "entry-1:area:3")}
+    assert info.via_device_id == coordinator.panel_device_id
+    assert info.name == "Area 3"
 
 
 async def test_area_device_info_mac_tier(hass: HomeAssistant) -> None:
@@ -292,9 +292,9 @@ async def test_area_device_info_mac_tier(hass: HomeAssistant) -> None:
     info = area_device_info(
         coordinator, _bare_entry(), 1, AreaState(area_id=1, name="House")
     )
-    assert info["identifiers"] == {(DOMAIN, f"{KEY}:area:1")}
-    assert info["via_device_id"] == coordinator.panel_device_id
-    assert info["name"] == "House"
+    assert info.identifiers == {(DOMAIN, f"{KEY}:area:1")}
+    assert info.via_device_id == coordinator.panel_device_id
+    assert info.name == "House"
 
 
 async def test_zone_device_fallbacks(hass: HomeAssistant) -> None:
@@ -304,10 +304,10 @@ async def test_zone_device_fallbacks(hass: HomeAssistant) -> None:
     for area_id in (None, 0, 42):
         zone = ZoneState(zone_id=1, name="Z", area_id=area_id)
         info = device_info_for_zone(coordinator, entry, zone)
-        assert info["identifiers"] == {(DOMAIN, KEY)}
+        assert info.identifiers == {(DOMAIN, KEY)}
     coordinator.data = None
     info = device_info_for_zone(coordinator, entry, ZoneState(zone_id=1, area_id=1))
-    assert info["identifiers"] == {(DOMAIN, "entry-1")}
+    assert info.identifiers == {(DOMAIN, "entry-1")}
 
 
 def test_q2_every_reported_area_has_device() -> None:
@@ -406,8 +406,8 @@ async def test_area_device_info_links_by_panel_device_id(hass: HomeAssistant) ->
     info = area_device_info(
         coordinator, _bare_entry(), 1, AreaState(area_id=1, name="House")
     )
-    assert info["via_device_id"] == "panel-device-id"
-    assert "via_device" not in info
+    assert info.via_device_id == "panel-device-id"
+    assert "via_device" not in info.as_dict()
 
 
 ARM = "alarm_arm_automatic"

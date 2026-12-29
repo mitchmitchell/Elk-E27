@@ -14,13 +14,8 @@ from unittest.mock import patch
 from elke27_lib import ArmMode, CommandResult, PanelInfo
 from elke27_lib.client import Result
 import pytest
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
-from pytest_homeassistant_custom_component.components.diagnostics import (
-    get_diagnostics_for_config_entry,
-)
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.components.diagnostics import get_diagnostics_for_config_entry
 
 from custom_components.elke27.const import (
     CONF_INTEGRATION_ID,
@@ -41,7 +36,7 @@ from tests.conftest import ClientHarness, connection_event, link_event
 
 if TYPE_CHECKING:
     from freezegun.api import FrozenDateTimeFactory
-    from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
+    from pytest_homeassistant.typing import ClientSessionGenerator
 
     from homeassistant.core import HomeAssistant
 
