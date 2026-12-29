@@ -12,6 +12,7 @@ from custom_components.elke27.repairs import (
     BlockedUpgradeFlow,
     RecordRebuildFlow,
     RetryFlow,
+    ZonesNotOnPanelFlow,
     async_create_fix_flow,
 )
 
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
         ("rebuild", RecordRebuildFlow),
         ("blocked", BlockedUpgradeFlow),
         ("retry", RetryFlow),
+        ("zones_not_on_panel", ZonesNotOnPanelFlow),
     ],
 )
 async def test_fix_flow_follows_issue_data(

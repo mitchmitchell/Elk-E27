@@ -47,6 +47,7 @@ ignore = [
 "tests/test_arm_automatic_response.py" = [
     "S101",  # assertions are the contract under test
 ]
+"tests/test_zones_not_on_panel.py" = ["S101"]
 "tests/test_simulated_panel_setup.py" = [
     "S101",  # assertions are the contract under test
 ]

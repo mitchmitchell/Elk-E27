@@ -921,6 +921,21 @@
       "title": "Elk E27 zones are no longer bypassed",
       "description": "After a failed Bypass zone action these zones are no longer bypassed or could not be confirmed as restored: {zone_ids}. Check them in Home Assistant or on the panel, or bypass them again with the Bypass zone action."
     },
+    "zones_not_on_panel": {
+      "title": "Elk E27 zones no longer on the panel",
+      "fix_flow": {
+        "abort": {
+          "entry_missing": "This Elk E27 integration no longer exists.",
+          "entry_not_loaded": "This Elk E27 integration isn't loaded. Reload it under Settings → Devices & services, then open this issue again."
+        },
+        "step": {
+          "confirm": {
+            "title": "Delete zones no longer on the panel",
+            "description": "The panel no longer reports zones {zones}, so Elk E27 disabled their entities. Nothing was deleted, and names, areas and other settings you gave them are kept. If a zone is added back on the panel, its entity is turned back on the next time the panel connects.\n\nEntities to delete ({count}):{entities}\n\nSelect **Submit** to delete these entities. This removes their history link. To keep them, close this."
+          }
+        }
+      }
+    },
     "zones_still_bypassed_one": {
       "title": "Elk E27 zone is still bypassed",
       "description": "After a failed Bypass zone action this zone is still bypassed or could not be confirmed as restored: {zones}. Check it in Home Assistant or on the panel, or clear it with the Bypass zone action."

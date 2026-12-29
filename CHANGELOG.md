@@ -31,6 +31,16 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   ([#257](https://github.com/mitchmitchell/Elk-E27/issues/257))
 
 ### Fixed
+- A zone the panel no longer reports, such as an unused zone an installer removed, no
+  longer sits `unavailable`. The next time Elk E27 connects to the panel, it disables that
+  zone's entity, logs one `WARNING` and raises one Repairs issue, *Elk E27 zones no longer
+  on the panel*, listing the zones. Nothing is deleted on its own: submit the issue to delete
+  those entities, or close it to keep them disabled. A zone added back on the panel is turned
+  back on, and a zone you disabled yourself is never changed. Zone entities are now
+  `unavailable` only while the panel link is down, and nothing changes while the panel is
+  disconnected or still loading. Diagnostics list the zones as `zones_not_on_panel`. See
+  [Zones no longer on the panel](README.md#zones-no-longer-on-the-panel).
+  ([#316](https://github.com/mitchmitchell/Elk-E27/issues/316))
 - Setup with **Discover panels**: if the network scan fails, for example on a socket
   error, setup now opens manual setup with *"No panels were discovered…"* instead of an
   unexpected-error screen. The panel list no longer reserves a place for a model, which the

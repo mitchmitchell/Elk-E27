@@ -7,11 +7,13 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
+from homeassistant.const import Platform
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .coordinator import Elke27DataUpdateCoordinator
 from .entity import (
     area_has_device,
+    async_reconcile_inventory,
     build_unique_id,
     device_info_for_zone,
     snapshot_is_full,
@@ -20,7 +22,7 @@ from .entity import (
 )
 
 if TYPE_CHECKING:
-    from elke27_lib import PanelSnapshot, ZoneDefinition, ZoneState
+    from elke27_lib import PanelInventory, PanelSnapshot, ZoneDefinition, ZoneState
 
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -78,7 +80,7 @@ _DEVICE_CLASS_BY_DEFINITION: dict[str, BinarySensorDeviceClass] = {
 
 
 async def async_setup_entry(
-    _hass: HomeAssistant,
+    hass: HomeAssistant,
     entry: Elke27ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
@@ -139,8 +141,23 @@ async def async_setup_entry(
         if entities:
             async_add_entities(entities)
 
+    reconciled: PanelInventory | None = None
+
+    def _async_reconcile_zones() -> None:
+        nonlocal reconciled
+        snapshot = coordinator.data
+        inventory = snapshot.inventory
+        if inventory is None or inventory is reconciled:
+            return
+        reconciled = inventory
+        async_reconcile_inventory(
+            hass, entry, snapshot, Platform.BINARY_SENSOR, inventory.zones
+        )
+
     _async_add_zones()
+    _async_reconcile_zones()
     entry.async_on_unload(coordinator.async_add_listener(_async_add_zones))
+    entry.async_on_unload(coordinator.async_add_listener(_async_reconcile_zones))
 
 
 class Elke27ZoneBinarySensor(
@@ -178,7 +195,6 @@ class Elke27ZoneBinarySensor(
             zone_id,
         )
         self._attr_device_info = device_info_for_zone(coordinator, entry, zone)
-        self._missing_logged = False
         self._attr_device_class = _zone_device_class(zone_definition)
 
     @property
@@ -186,7 +202,6 @@ class Elke27ZoneBinarySensor(
         """Return if the zone is open."""
         zone = _get_zone(self.coordinator.data, self._zone_id)
         if zone is None:
-            self._log_missing()
             return None
         open_state = zone.open
         if open_state is None:
@@ -233,18 +248,7 @@ class Elke27ZoneBinarySensor(
     @property
     def available(self) -> bool:
         """Return if the entity is available."""
-        return (
-            super().available
-            and self.coordinator.is_ready
-            and _get_zone(self.coordinator.data, self._zone_id) is not None
-        )
-
-    def _log_missing(self) -> None:
-        """Log when the zone snapshot is missing."""
-        if self._missing_logged:
-            return
-        self._missing_logged = True
-        _LOGGER.debug("Zone %s missing from snapshot", self._zone_id)
+        return super().available and self.coordinator.is_ready
 
 
 def _get_zone(snapshot: PanelSnapshot, zone_id: int) -> ZoneState | None:

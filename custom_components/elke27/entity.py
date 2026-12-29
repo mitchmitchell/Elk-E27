@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import TYPE_CHECKING
 
-from homeassistant.helpers import device_registry as dr
+from homeassistant.core import callback
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.helpers.device_registry import (
     CONNECTION_NETWORK_MAC,
     ChildDeviceInfo,
@@ -14,7 +20,12 @@ from homeassistant.helpers.device_registry import (
 )
 from homeassistant.helpers.typing import Undefined
 
-from .const import CONF_PANEL_MAC, CONF_PANEL_MAC_FILLED, DOMAIN
+from .const import (
+    CONF_PANEL_MAC,
+    CONF_PANEL_MAC_FILLED,
+    DOMAIN,
+    ISSUE_ZONES_NOT_ON_PANEL,
+)
 from .errors import (
     NOT_ACCEPTED_TRANSLATION_KEY,
     NOT_CONNECTED_TRANSLATION_KEY,
@@ -31,6 +42,8 @@ if TYPE_CHECKING:
 
     from .coordinator import Elke27DataUpdateCoordinator
     from .models import Elke27ConfigEntry
+
+_LOGGER = logging.getLogger(__name__)
 
 _NAME_SAFE_RE = re.compile(r"[^A-Za-z0-9 _-]")
 
@@ -244,10 +257,10 @@ def entry_identity_key(
     if stored_mac and not entry.data.get(CONF_PANEL_MAC_FILLED):
         return format_mac(stored_mac)
     snapshot = coordinator.data
-    mac = get_panel_field(snapshot, coordinator.panel_name, "mac")
+    mac = get_panel_field(snapshot, None, "mac")
     if mac:
         return format_mac(str(mac))
-    serial = get_panel_field(snapshot, coordinator.panel_name, "serial")
+    serial = get_panel_field(snapshot, None, "serial")
     if serial is not None:
         panel_serial = panel_serial_from_info({"serial": serial})
         if panel_serial:
@@ -272,6 +285,116 @@ def build_unique_id(base: str, numeric_id: int | str) -> str:
     `<key>:area:<N>` shape.
     """
     return f"{base}:{numeric_id}"
+
+
+def numeric_id_from_unique_id(base: str, unique_id: str) -> int | None:
+    """Return N for a unique ID `<base>:<N>` of this entry, else None."""
+    prefix = f"{base}:"
+    if not unique_id.startswith(prefix):
+        return None
+    suffix = unique_id[len(prefix) :]
+    if not suffix.isascii() or not suffix.isdecimal():
+        return None
+    return int(suffix)
+
+
+def not_on_panel_issue_id(entry_id: str) -> str:
+    """Return the Repairs issue id for this entry's zones not on the panel."""
+    return f"{ISSUE_ZONES_NOT_ON_PANEL}_{entry_id}"
+
+
+def _platform_entries(
+    hass: HomeAssistant, entry: Elke27ConfigEntry, platform: str
+) -> list[tuple[int, er.RegistryEntry]]:
+    """Return (id, registry entry) for this entry's `<base>:<id>` entities."""
+    base = unique_base(entry.runtime_data.coordinator, entry)
+    return sorted(
+        (
+            (numeric_id, reg)
+            for reg in er.async_entries_for_config_entry(
+                er.async_get(hass), entry.entry_id
+            )
+            if reg.domain == platform
+            and (numeric_id := numeric_id_from_unique_id(base, reg.unique_id))
+            is not None
+        ),
+        key=lambda item: item[0],
+    )
+
+
+def not_on_panel_entries(
+    hass: HomeAssistant, entry: Elke27ConfigEntry, platform: str
+) -> list[tuple[int, er.RegistryEntry]]:
+    """
+    Return the entities the integration disabled as not on the panel.
+
+    Only the integration disables these entities, so disabled_by=INTEGRATION
+    marks the ids a complete inventory left out. Sorted by id.
+    """
+    return [
+        (numeric_id, reg)
+        for numeric_id, reg in _platform_entries(hass, entry, platform)
+        if reg.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    ]
+
+
+@callback
+def async_reconcile_inventory(
+    hass: HomeAssistant,
+    entry: Elke27ConfigEntry,
+    snapshot: PanelSnapshot,
+    platform: str,
+    ids: frozenset[int],
+) -> None:
+    """
+    Match this platform's registry entries to the panel's complete inventory.
+
+    Nothing happens unless the snapshot carries an inventory. An entity whose
+    id is missing from ids is disabled by the integration, and one Repairs
+    issue per entry lists those ids; nothing is deleted. An id that is back is
+    re-enabled only if the integration disabled it. Any other disabled_by,
+    such as the user's own, is never changed.
+    """
+    if snapshot.inventory is None:
+        return
+    registry = er.async_get(hass)
+    retired: list[int] = []
+    for numeric_id, reg in _platform_entries(hass, entry, platform):
+        if numeric_id in ids:
+            if reg.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
+                registry.async_update_entity(reg.entity_id, disabled_by=None)
+        elif reg.disabled_by is None:
+            registry.async_update_entity(
+                reg.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION
+            )
+            retired.append(numeric_id)
+    if retired:
+        _LOGGER.warning(
+            "Zones no longer on the panel, their entities are disabled: %s; "
+            "see Settings > System > Repairs",
+            _id_list(retired),
+        )
+    issue_id = not_on_panel_issue_id(entry.entry_id)
+    absent = [
+        numeric_id for numeric_id, _reg in not_on_panel_entries(hass, entry, platform)
+    ]
+    if not absent:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        data={"entry_id": entry.entry_id, "flow": ISSUE_ZONES_NOT_ON_PANEL},
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_ZONES_NOT_ON_PANEL,
+        translation_placeholders={"zones": _id_list(absent)},
+    )
+
+
+def _id_list(ids: list[int]) -> str:
+    return ", ".join(str(numeric_id) for numeric_id in ids)
 
 
 def panel_display_name(

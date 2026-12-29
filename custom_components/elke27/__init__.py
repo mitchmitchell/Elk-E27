@@ -27,6 +27,7 @@ from .entity import (
     area_id_from_device_identifier,
     device_info_for_entry,
     entry_identity_key,
+    not_on_panel_issue_id,
     snapshot_is_full,
 )
 from .identity import is_valid_integration_id
@@ -203,7 +204,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: Elke27ConfigEntry) -> b
     """Unload an Elke27 config entry."""
     # The coordinator and client are stopped by the async_on_unload callbacks
     # registered in setup, which Home Assistant runs only when this succeeds.
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        ir.async_delete_issue(hass, DOMAIN, not_on_panel_issue_id(entry.entry_id))
+    return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: Elke27ConfigEntry) -> None:
@@ -260,4 +264,5 @@ def _async_delete_entry_issues(hass: HomeAssistant, entry: Elke27ConfigEntry) ->
     ir.async_delete_issue(hass, DOMAIN, record_issue_id(entry.entry_id))
     ir.async_delete_issue(hass, DOMAIN, zones_still_bypassed_issue_id(entry.entry_id))
     ir.async_delete_issue(hass, DOMAIN, zones_still_unbypassed_issue_id(entry.entry_id))
+    ir.async_delete_issue(hass, DOMAIN, not_on_panel_issue_id(entry.entry_id))
     async_delete_arm_automatic_issues(hass, entry.entry_id)
