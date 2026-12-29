@@ -62,6 +62,7 @@ from custom_components.elke27.migration import (
     record_issue_id,
     validate_legacy_migration_record,
 )
+from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.data_entry_flow import FlowResultType
@@ -1936,7 +1937,7 @@ _STRINGS_DIR = Path(__file__).parent.parent / "custom_components/elke27"
 
 async def _flow_manager(hass: HomeAssistant) -> Any:
     assert await async_setup_component(hass, "repairs", {})
-    return hass.data["repairs"].flow_manager
+    return repairs_flow_manager(hass)
 
 
 def _registry_view(hass: HomeAssistant, entry_id: str) -> dict[str, tuple[Any, ...]]:

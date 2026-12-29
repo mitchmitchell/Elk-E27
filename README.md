@@ -26,8 +26,8 @@ through the [`elke27`](https://github.com/mitchmitchell/elke27) Python library
 ## Quick start
 
 <!-- ha-marketplace:exclude-start -->
-Install the integration from the Marketplace (Home Assistant 2026.11 or
-newer) or from HACS. Details under [Installation](#installation).
+Install the integration from the built-in Marketplace (**Settings → Marketplace**).
+Details under [Installation](#installation).
 <!-- ha-marketplace:exclude-end -->
 
 1. Get the panel's **access code** and **passphrase** from your installer. These link Home
@@ -217,7 +217,7 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 - **Home Assistant 2026.12.0 or newer.** Starting with the first release after 0.7.0 the
   minimum is 2026.12.0 (it was 2026.10.0). Home Assistant 2026.10 and 2026.11 are no longer
   supported: on them, the Marketplace or HACS won't offer that release; update Home
-  Assistant first, or stay on 0.7.0. (0.2.1 raised the minimum from 2026.1.0 to 2026.10.0.)
+  Assistant first, or stay on 0.7.0.
 - An **Elk E27** panel on your local network that Home Assistant can reach over TCP. Manual
   setup connects on port **2101**.
   Tested on an E27 with firmware **2.6.1**, shown on the panel's device page in Home Assistant
@@ -233,13 +233,11 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
   must use host networking for discovery to work. If discovery can't reach the panel, use
   manual setup.
 <!-- ha-marketplace:exclude-start -->
-- On **Home Assistant 2026.11 or newer**, install from the built-in **Marketplace**
-  (**Settings → Marketplace**). Until the integration appears in the default catalog,
-  use **Add from link** with `https://github.com/ElkProducts/Elk-E27`, select
-  **Add**, then open the repository and select **Install**. A first install opens
-  setup without a restart; later updates still need a restart. On 2026.10, use
-  **[HACS](https://hacs.xyz/)** and add it as a custom repository. See
-  [Installation](#installation).
+- Install from the built-in **Marketplace** (**Settings → Marketplace**). Until the
+  integration appears in the default catalog, use **Add from link** with
+  `https://github.com/ElkProducts/Elk-E27`, select **Add**, then open the repository and
+  select **Install**. A first install opens setup without a restart; later updates still
+  need a restart. See [Installation](#installation).
 <!-- ha-marketplace:exclude-end -->
 
 ### Compatibility
@@ -273,9 +271,7 @@ what each earlier release was tested with.
 <!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### Marketplace or HACS (recommended)
-
-#### Home Assistant 2026.11 or newer (Marketplace)
+### Marketplace (recommended)
 
 1. Go to **Settings → Marketplace**. The first time you open it, read the community
    notice and select **I understand the risks and agree**. You can browse before that;
@@ -292,22 +288,11 @@ what each earlier release was tested with.
 Updates still need a restart. After an update, a repair under **Settings → System →
 Repairs** can restart Home Assistant for you.
 
-#### Home Assistant 2026.10 (HACS)
+The button below opens the official repository in the Marketplace and offers to add it:
 
-1. Open **HACS**.
-2. Open the **⋮** (three-dot) menu in the top right and choose **Custom repositories**.
-3. Enter `https://github.com/ElkProducts/Elk-E27`, set **Type** to **Integration**,
-   and click **Add**.
-4. Search HACS for **Elk E27 Alarm Engine Integration**, open it and click **Download**.
-5. **Restart Home Assistant.**
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ElkProducts&repository=Elk-E27&category=integration)
 
-The button below opens the official repository in the Marketplace (Home Assistant 2026.11
-or newer) or in HACS (2026.10) and offers to add it:
-
-[![Open your Home Assistant instance and open this repository in the Marketplace or HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ElkProducts&repository=Elk-E27&category=integration)
-
-The `hacs_repository` link works in both places. Once added, you are notified when new
-releases come out.
+Once added, you are notified when new releases come out.
 
 ### Manual
 
@@ -1125,13 +1110,10 @@ refuses the disarm (for example a wrong code). A refused disarm, or one that's n
 [`elke27.alarm_arm_automatic`](#elke27alarm_arm_automatic).
 
 <!-- ha-marketplace:exclude-start -->
-**Why can't I find it in the Marketplace or in HACS?** It isn't in the default
-Marketplace catalog (or the older HACS store) yet. On Home Assistant 2026.11 or
-newer, open **Settings → Marketplace**, select **Add from link**, enter
+**Why can't I find it in the Marketplace?** It isn't in the default Marketplace
+catalog yet. Open **Settings → Marketplace**, select **Add from link**, enter
 `https://github.com/ElkProducts/Elk-E27`, and select **Add**. Then open the
-repository and select **Install**. A first install opens setup without a restart.
-On 2026.10, add that URL as a custom repository (type **Integration**) in HACS,
-then download it and restart. See
+repository and select **Install**. A first install opens setup without a restart. See
 [Installation](#installation). Add only the official Elk Products repository,
 not the development repository as well.
 <!-- ha-marketplace:exclude-end -->
@@ -1444,11 +1426,10 @@ these changes:
 
 1. Go to **Settings → Devices & services → Elk E27 Alarm Engine Integration**, open the **⋮** menu on the entry and
    choose **Delete**.
-2. If you installed from the Marketplace (Home Assistant 2026.11 or newer), open
-   **Settings → Marketplace**, open the repository, and choose **Uninstall** from the
-   **⋮** menu. If you installed through HACS (2026.10), open **HACS**, find
-   **Elk E27 Alarm Engine Integration**, and choose **Remove**. Then restart Home
-   Assistant. After a Marketplace uninstall, a repair can restart Home Assistant
+2. If you installed from the Marketplace, open **Settings → Marketplace**, open the
+   repository, and choose **Uninstall** from the **⋮** menu. If you installed through
+   HACS, open **HACS**, find **Elk E27 Alarm Engine Integration**, and choose **Remove**.
+   Then restart Home Assistant. After a Marketplace uninstall, a repair can restart Home Assistant
    for you if the integration is still running.
 3. If you installed manually, delete `<config>/custom_components/elke27` and restart.
 
