@@ -1,12 +1,11 @@
 # ruff: noqa: S101 -- asserts are the contract under test
-"""Climate thermostat temperatures in Home Assistant state and service calls."""
+"""Climate thermostat temperatures and setpoint limits in Home Assistant state."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
 from elke27_lib import ThermostatState
-from elke27_lib.client import Result
 import pytest
 
 from homeassistant.util.unit_system import (
@@ -134,43 +133,3 @@ async def test_climate_state_reports_setpoint_limits_in_display_unit(
         "min_temp": state.attributes["min_temp"],
         "max_temp": state.attributes["max_temp"],
     } == expected
-
-
-@pytest.mark.parametrize(
-    ("units", "requested", "sent"),
-    [
-        (METRIC_SYSTEM, (20.0, 25.0), (68.0, 77.0)),
-        (US_CUSTOMARY_SYSTEM, (68.0, 77.0), (68.0, 77.0)),
-    ],
-    ids=["metric", "us_customary"],
-)
-async def test_set_temperature_sends_panel_fahrenheit(
-    hass: HomeAssistant,
-    mock_config_entry: MockConfigEntry,
-    mock_client: ClientHarness,
-    units: UnitSystem,
-    requested: tuple[float, float],
-    sent: tuple[float, float],
-) -> None:
-    """Setpoints entered in the Home Assistant unit reach the panel in Fahrenheit."""
-    hass.config.units = units
-    await _load_climate(hass, mock_config_entry, mock_client)
-    mock_client.client.async_execute.reset_mock()
-    mock_client.client.async_execute.return_value = Result.success({})
-    (entity_id,) = entity_ids(hass, "climate")
-    await hass.services.async_call(
-        "climate",
-        "set_temperature",
-        {
-            "entity_id": entity_id,
-            "target_temp_low": requested[0],
-            "target_temp_high": requested[1],
-        },
-        blocking=True,
-    )
-    mock_client.client.async_execute.assert_awaited_once_with(
-        "tstat_set_status",
-        tstat_id=1,
-        heat_setpoint=pytest.approx(sent[0]),
-        cool_setpoint=pytest.approx(sent[1]),
-    )

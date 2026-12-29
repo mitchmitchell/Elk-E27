@@ -14,6 +14,11 @@ from elke27_lib import ThermostatState
 from elke27_lib.client import Result
 import pytest
 
+from homeassistant.util.unit_system import (
+    METRIC_SYSTEM,
+    US_CUSTOMARY_SYSTEM,
+    UnitSystem,
+)
 from tests.conftest import ClientHarness, entity_ids, snapshot_with
 
 if TYPE_CHECKING:
@@ -90,3 +95,39 @@ async def test_climate_state_reports_mode_and_fan(hass: HomeAssistant) -> None:
     state = hass.states.get(entity)
     assert state.state == "heat"
     assert state.attributes["fan_mode"] == "auto"
+
+
+@pytest.mark.parametrize(
+    ("units", "requested", "sent"),
+    [
+        (METRIC_SYSTEM, (20.0, 25.0), (68.0, 77.0)),
+        (US_CUSTOMARY_SYSTEM, (68.0, 77.0), (68.0, 77.0)),
+    ],
+    ids=["metric", "us_customary"],
+)
+async def test_set_temperature_sends_panel_fahrenheit(
+    hass: HomeAssistant,
+    tstat_loaded: ClientHarness,
+    units: UnitSystem,
+    requested: tuple[float, float],
+    sent: tuple[float, float],
+) -> None:
+    """Setpoints entered in the Home Assistant unit reach the panel in Fahrenheit."""
+    hass.config.units = units
+    (entity,) = entity_ids(hass, "climate")
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {
+            "entity_id": entity,
+            "target_temp_low": requested[0],
+            "target_temp_high": requested[1],
+        },
+        blocking=True,
+    )
+    tstat_loaded.client.async_execute.assert_awaited_once_with(
+        "tstat_set_status",
+        tstat_id=1,
+        heat_setpoint=pytest.approx(sent[0]),
+        cool_setpoint=pytest.approx(sent[1]),
+    )
