@@ -5,6 +5,16 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+### Changed
+- `elke27.alarm_arm_automatic` and `elke27.zone_bypass` now refuse a `device_id` target
+  that names the Elk E27 panel device. The action fails before anything is sent, with a
+  message that says to target an area device, or the alarm panel or zone entities, instead.
+  On installs upgraded from 0.2.0, a panel device target no longer arms every area. A zone
+  with no panel area sits on the panel device, so area-less zones are targeted by their zone
+  entity. Area devices, entities, Home Assistant areas and labels work as before. See
+  [Action targets](README.md#to-021).
+  ([#257](https://github.com/mitchmitchell/Elk-E27/issues/257))
+
 ## [0.7.0] - 2026-12-24
 
 ### Upgrade

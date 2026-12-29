@@ -197,6 +197,9 @@
     "no_zone_target": {
       "message": "No Elk E27 zone was selected. Select a zone and try again."
     },
+    "panel_device_target": {
+      "message": "The {service} action can't target the Elk E27 panel device, because it could stand for every area on the panel. Target an area device, or the alarm panel or zone entities, instead. A zone with no panel area is targeted by its zone entity."
+    },
     "not_accepted": {
       "message": "The panel didn't accept the command. Check the device, then try again."
     },

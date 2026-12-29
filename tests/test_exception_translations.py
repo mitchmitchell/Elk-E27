@@ -733,3 +733,24 @@ def test_error_helpers_set_translation_metadata(
     err = factory(translation_key=key)
     assert err.translation_domain == "elke27"
     assert err.translation_key == key
+
+
+def test_panel_device_target_message_names_what_to_target() -> None:
+    """
+    The panel_device_target text says what to target instead, in both catalogs.
+
+    It names the panel device, the area device and the zone entity route for a
+    zone with no panel area, and strings.json and en.json carry the same entry.
+    """
+    entries = [
+        json.loads(path.read_text(encoding="utf-8"))["exceptions"][
+            "panel_device_target"
+        ]
+        for path in (STRINGS_PATH, COMPONENT / "translations" / "en.json")
+    ]
+    assert entries[0] == entries[1]
+    for entry in entries:
+        message = entry["message"]
+        assert "{service}" in message
+        for phrase in ("panel device", "area device", "zone entity"):
+            assert phrase in message

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 from types import MappingProxyType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from elke27_lib import AreaState, PanelSnapshot, ZoneState
 import pytest
@@ -22,12 +22,14 @@ from custom_components.elke27.const import (
     CONF_LINK_KEYS_JSON,
     DOMAIN,
 )
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_CODE, CONF_HOST, CONF_PORT
-from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from tests.conftest import (
     HOST_2,
     LINK_KEYS_JSON,
+    PANEL_MAC,
     PANEL_SERIAL_2,
     PORT,
     FakeClient,
@@ -172,3 +174,213 @@ async def test_rejects_unloaded_entry_with_valid_area(
     assert err.value.translation_key == "config_entry_not_loaded"
     assert (err.value.translation_placeholders or {})["entity_id"] == unloaded_panel
     _no_bypass_or_arm(two_area_client)
+
+
+ARM = "alarm_arm_automatic"
+BYPASS = "zone_bypass"
+SERVICES = [ARM, BYPASS]
+FRONT_DOOR = "binary_sensor.house_front_door"
+
+
+def _panel_device_id(entry: MockConfigEntry) -> str:
+    return entry.runtime_data.coordinator.panel_device_id
+
+
+def _area_device_id(hass: HomeAssistant, area_id: int) -> str:
+    (device,) = dr.async_get(hass).async_get_devices(
+        identifiers={(DOMAIN, f"{PANEL_MAC}:area:{area_id}")}
+    )
+    return device.id
+
+
+def _service_data(service: str, target: dict[str, Any]) -> dict[str, Any]:
+    data: dict[str, Any] = {**target, ATTR_CODE: CODE}
+    if service == ARM:
+        data["mode"] = "away"
+    return data
+
+
+async def _rejected(
+    hass: HomeAssistant, service: str, target: dict[str, Any]
+) -> ServiceValidationError:
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN, service, _service_data(service, target), blocking=True
+        )
+    return err.value
+
+
+def _assert_panel_device_target(err: ServiceValidationError, service: str) -> None:
+    assert err.translation_domain == DOMAIN
+    assert err.translation_key == "panel_device_target"
+    assert err.translation_placeholders == {"service": service}
+
+
+def _second_panel_entry() -> MockConfigEntry:
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="Panel B",
+        unique_id=PANEL_SERIAL_2,
+        data={
+            CONF_HOST: HOST_2,
+            CONF_PORT: PORT,
+            CONF_LINK_KEYS_JSON: LINK_KEYS_JSON,
+            CONF_INTEGRATION_ID: "987654321098",
+        },
+    )
+
+
+@pytest.mark.parametrize("service", SERVICES)
+@pytest.mark.parametrize("shape", ["list", "string"])
+async def test_panel_device_target_is_rejected_before_any_command(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    two_area_client: FakeClient,
+    service: str,
+    shape: str,
+) -> None:
+    """A panel device_id fails with panel_device_target before any panel call."""
+    panel = _panel_device_id(mock_config_entry)
+    two_area_client.calls.clear()
+    target: dict[str, Any] = {"device_id": [panel] if shape == "list" else panel}
+    _assert_panel_device_target(await _rejected(hass, service, target), service)
+    assert two_area_client.calls == []
+
+
+async def test_unbypass_panel_device_target_is_rejected(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    two_area_client: FakeClient,
+) -> None:
+    """bypass: false on the panel device is rejected the same way."""
+    two_area_client.calls.clear()
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN,
+            BYPASS,
+            {
+                "device_id": [_panel_device_id(mock_config_entry)],
+                ATTR_CODE: CODE,
+                "bypass": False,
+            },
+            blocking=True,
+        )
+    _assert_panel_device_target(err.value, BYPASS)
+    assert two_area_client.calls == []
+
+
+@pytest.mark.parametrize("service", SERVICES)
+@pytest.mark.parametrize("extra", ["area_device", "entity"])
+async def test_mixed_panel_and_valid_target_is_rejected_whole(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    two_area_client: FakeClient,
+    service: str,
+    extra: str,
+) -> None:
+    """A panel device next to a valid target rejects the whole call."""
+    panel = _panel_device_id(mock_config_entry)
+    if extra == "area_device":
+        target: dict[str, Any] = {"device_id": [_area_device_id(hass, 1), panel]}
+    else:
+        entity = ALARM if service == ARM else FRONT_DOOR
+        target = {"device_id": [panel], "entity_id": [entity]}
+    two_area_client.calls.clear()
+    _assert_panel_device_target(await _rejected(hass, service, target), service)
+    assert two_area_client.calls == []
+
+
+@pytest.mark.parametrize(
+    ("service", "key"), [(ARM, "no_alarm_panel_target"), (BYPASS, "no_zone_target")]
+)
+async def test_other_integration_device_keeps_no_target_error(
+    hass: HomeAssistant,
+    two_area_client: FakeClient,
+    service: str,
+    key: str,
+) -> None:
+    """A device from another integration keeps the empty-target error."""
+    other = MockConfigEntry(domain="demo")
+    other.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=other.entry_id, identifiers={("demo", "hub")}
+    )
+    two_area_client.calls.clear()
+    err = await _rejected(hass, service, {"device_id": [device.id]})
+    assert err.translation_key == key
+    assert two_area_client.calls == []
+
+
+@pytest.mark.parametrize("service", SERVICES)
+async def test_second_loaded_panel_device_is_rejected(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    two_area_client: FakeClient,
+    service: str,
+) -> None:
+    """The panel device of every loaded entry is rejected, not only the first."""
+    entry_b = _second_panel_entry()
+    entry_b.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry_b.entry_id)
+    await hass.async_block_till_done()
+    assert entry_b.state is ConfigEntryState.LOADED
+    panels = [_panel_device_id(entry_b), _panel_device_id(mock_config_entry)]
+    assert panels[0] != panels[1]
+    two_area_client.calls.clear()
+    for panel in panels:
+        err = await _rejected(hass, service, {"device_id": [panel]})
+        _assert_panel_device_target(err, service)
+    assert two_area_client.calls == []
+
+
+@pytest.mark.parametrize(
+    ("service", "domain", "object_id"),
+    [
+        (ARM, "alarm_control_panel", "panel_b_house"),
+        (BYPASS, "binary_sensor", "panel_b_house_front_door"),
+    ],
+)
+async def test_unloaded_entry_panel_device_target_sends_nothing(
+    hass: HomeAssistant,
+    two_area_client: FakeClient,
+    service: str,
+    domain: str,
+    object_id: str,
+) -> None:
+    """
+    An unloaded entry's 0.2.0 panel device reaches no loaded panel.
+
+    HA expands the panel device to its child area device, whose entity belongs to
+    an entry that isn't loaded, so the call fails and nothing is sent.
+    """
+    entry_b = _second_panel_entry()
+    entry_b.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    panel_b = devices.async_get_or_create(
+        config_entry_id=entry_b.entry_id,
+        identifiers={(DOMAIN, PANEL_SERIAL_2)},
+        name="Panel B",
+    )
+    child = devices.async_get_or_create_child(
+        config_entry_id=entry_b.entry_id,
+        identifiers={(DOMAIN, f"{PANEL_SERIAL_2}:area:1")},
+        name="House",
+        parent_device_id=panel_b.id,
+    )
+    er.async_get(hass).async_get_or_create(
+        domain,
+        DOMAIN,
+        f"{PANEL_SERIAL_2}:1",
+        suggested_object_id=object_id,
+        config_entry=entry_b,
+        device_id=child.id,
+    )
+    two_area_client.calls.clear()
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            DOMAIN,
+            service,
+            _service_data(service, {"device_id": [panel_b.id]}),
+            blocking=True,
+        )
+    assert two_area_client.calls == []

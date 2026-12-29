@@ -439,7 +439,7 @@ and zones) or occupancy sensors. Your Home Assistant automation decides **when**
 
 | Field | Required | Description |
 |---|---|---|
-| `target` | yes | One or more Elk E27 alarm control panel entities, or a device or area that contains them |
+| `target` | yes | One or more Elk E27 alarm control panel entities, or an area device or Home Assistant area that contains them. Not the Elk E27 panel device |
 | `mode` | yes | `away` or `home` |
 | `code` | yes | Numeric alarm user code |
 
@@ -651,7 +651,7 @@ Bypasses one or more zones so they are ignored while the area is armed, or remov
 
 | Field | Required | Description |
 |---|---|---|
-| `target` | yes | One or more Elk E27 zone binary sensors |
+| `target` | yes | One or more Elk E27 zone binary sensors, or an area device that contains them. Not the Elk E27 panel device: a zone with no panel area is targeted by its zone entity |
 | `code` | yes | Numeric alarm user code |
 | `bypass` | no | `true` (default) to bypass, `false` to remove the bypass |
 
@@ -1290,6 +1290,9 @@ not change that path.
 Action targets: `elke27.alarm_arm_automatic` and `elke27.zone_bypass` must target the area
 device (or an alarm panel or zone entity), not the panel device. Since each area is now its own
 device, an automation that targeted the panel device needs to target the area device instead.
+A zone with no panel area stays on the panel device, so target it by its zone entity. A call
+that names the panel device as a `device_id` fails with an error that says what to target,
+and nothing is armed or bypassed.
 
 What changes: each area the panel reports is now its own device, and its alarm panel and
 zones sit under it, named after the area (for example "Main House Front Door"). Entity IDs
