@@ -1311,24 +1311,33 @@ def _approved(match: re.Match[str]) -> bool:
     return match["approver"].casefold() in _APPROVER_KEYS
 
 
+def _first_line(node: ast.stmt) -> int:
+    """Return the first line of ``node``, counting its decorators."""
+    decorators = getattr(node, "decorator_list", None) or []
+    return min([node.lineno, *(d.lineno for d in decorators)])
+
+
 def _statement_spans(tree: ast.Module) -> list[tuple[int, int]]:
     """
     Return ``(first, last)`` lines of every statement in ``tree``.
 
-    A compound statement (``with``, ``if``, ``def``, ``class``, ``match`` ...)
-    spans only its header, so an exception on it never covers its body.
+    A decorated statement starts at its first decorator. A compound statement
+    (``with``, ``if``, ``def``, ``class``, ``match`` ...) spans only its header,
+    ending before the first body statement and that statement's decorators, so
+    an exception on it never covers its body.
     """
     spans: list[tuple[int, int]] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.stmt):
             continue
+        first = _first_line(node)
         last = node.end_lineno or node.lineno
         body = getattr(node, "body", None)
         if isinstance(node, ast.Match):
             last = node.cases[0].pattern.lineno - 1
         elif isinstance(body, list) and body:
-            last = body[0].lineno - 1
-        spans.append((node.lineno, max(node.lineno, last)))
+            last = _first_line(body[0]) - 1
+        spans.append((first, max(node.lineno, last)))
     return spans
 
 
@@ -1502,6 +1511,62 @@ def test_guard_exception_covers_its_whole_statement(tmp_path: Path) -> None:
         10,
     }
     assert _private_reach_lines(module, in_tests=True) == [11, 12]
+
+
+def test_guard_exception_header_stops_before_a_decorated_body(tmp_path: Path) -> None:
+    """An exception on a header never covers the decorators of its first member."""
+    tail = " - expires 2999-01-01 - approved by Mitch\n"
+    module = tmp_path / "test_sample.py"
+    module.write_text(
+        f"class TestA:{_EXCEPTION_HEAD}{tail}"
+        "    @patch.object(m, '_a')\n"
+        "    def test(self):\n"
+        "        pass\n"
+        f"if True:{_EXCEPTION_HEAD}{tail}"
+        "    @patch.object(\n"
+        "        m, '_b'\n"
+        "    )\n"
+        "    def f():\n"
+        "        pass\n",
+        encoding="utf-8",
+    )
+    assert _guard_exception_lines(module, "private-access") == {1, 5}
+
+
+def test_guard_exception_covers_a_whole_decorated_statement(tmp_path: Path) -> None:
+    """An exception on a multi-line decorator covers the decorator and its def."""
+    tail = " - expires 2999-01-01 - approved by Mitch\n"
+    module = tmp_path / "test_sample.py"
+    module.write_text(
+        f"@patch.object({_EXCEPTION_HEAD}{tail}"
+        "    m,\n"
+        "    '_a',\n"
+        ")\n"
+        "def test_one():\n"
+        "    patch.object(m, '_b')\n"
+        "class TestB:\n"
+        "    def test_first(self):\n"
+        "        pass\n"
+        f"    @patch.object(m, '_c'){_EXCEPTION_HEAD}{tail}"
+        "    @patch.object(\n"
+        "        m, '_d'\n"
+        "    )\n"
+        "    def test_second(self):\n"
+        "        pass\n",
+        encoding="utf-8",
+    )
+    assert _guard_exception_lines(module, "private-access") == {
+        1,
+        2,
+        3,
+        4,
+        5,
+        10,
+        11,
+        12,
+        13,
+        14,
+    }
 
 
 privacc = _load_script("privacc")
