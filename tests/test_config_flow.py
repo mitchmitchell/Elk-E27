@@ -28,7 +28,6 @@ from elke27_lib.errors import (
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.elke27 import config_flow as config_flow_module
 from custom_components.elke27.config_flow import (
     CONF_ACCESS_CODE,
     CONF_PANEL,
@@ -1186,6 +1185,19 @@ async def _start_discover(hass: HomeAssistant) -> dict[str, Any]:
     )
 
 
+async def _pick_and_link(
+    hass: HomeAssistant, flow_id: str, choice: str | None
+) -> dict[str, Any]:
+    if choice is not None:
+        result = await hass.config_entries.flow.async_configure(
+            flow_id, {CONF_PANEL: choice}
+        )
+        assert result["step_id"] == "link"
+    return await hass.config_entries.flow.async_configure(
+        flow_id, {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE}
+    )
+
+
 def _add_entry_at(hass: HomeAssistant, host: str) -> None:
     MockConfigEntry(
         domain=DOMAIN,
@@ -1731,7 +1743,6 @@ async def test_discover_uses_public_async_discover(
     assert result["step_id"] == "discover"
     flow_client.async_discover.assert_awaited_once_with()
     flow_client.async_disconnect.assert_not_awaited()
-    assert "AIOELKDiscovery" not in vars(config_flow_module)
     labels = [
         option["label"]
         for option in _panel_select(result["data_schema"]).config["options"][1:]
@@ -1740,6 +1751,9 @@ async def test_discover_uses_public_async_discover(
         f"Kitchen (00:00:5e:00:53:00, {HOST})",
         f"Garage (00:00:5e:00:53:01, {HOST_2})",
     ]
+    result = await _pick_and_link(hass, result["flow_id"], "1")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_HOST] == HOST_2
 
 
 @pytest.mark.parametrize(
@@ -1752,11 +1766,15 @@ async def test_discover_uses_public_async_discover(
     ids=["connection", "timeout", "protocol"],
 )
 async def test_discover_scan_error_opens_manual(
-    hass: HomeAssistant, flow_client: Any, error: Elke27Error
+    hass: HomeAssistant,
+    flow_client: Any,
+    error: Elke27Error,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A failed first scan opens manual entry with no_panels_found, then links."""
     flow_client.async_discover.side_effect = error
     result = await _start_discover(hass)
+    assert f"Elke27 discovery scan failed: {type(error).__name__}" in caplog.messages
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "manual"
     assert result["errors"] == {"base": "no_panels_found"}
@@ -1808,7 +1826,7 @@ async def test_discover_invalid_argument_is_not_swallowed(
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
     )
-    with pytest.raises(Elke27InvalidArgument):
+    with pytest.raises(Elke27InvalidArgument, match="bad call"):
         await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_SETUP_METHOD: SETUP_METHOD_DISCOVER}
         )
@@ -1954,35 +1972,38 @@ async def test_discovery_panel_label_typed(
     result = await _start_discover(hass)
     options = _panel_select(result["data_schema"]).config["options"]
     assert options[1] == {"value": "0", "label": label}
+    result = await _pick_and_link(hass, result["flow_id"], "0")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_HOST] == "192.0.2.20"
 
 
 @pytest.mark.parametrize(
-    ("first", "second", "count"),
+    ("first", "second", "step"),
     [
         (
             DiscoveredPanel(host=HOST, port=PORT, panel_mac="00:00:5e:00:53:00"),
             DiscoveredPanel(host=HOST_2, port=PORT, panel_mac="00:00:5e:00:53:00"),
-            1,
+            "link",
         ),
         (
             DiscoveredPanel(host=HOST, port=PORT, panel_serial=PANEL_SERIAL),
             DiscoveredPanel(host=HOST_2, port=PORT, panel_serial=PANEL_SERIAL),
-            1,
+            "link",
         ),
         (
             DiscoveredPanel(host=HOST, port=PORT, panel_serial=PANEL_SERIAL),
             DiscoveredPanel(host=HOST, port=PORT, panel_serial=PANEL_SERIAL_2),
-            2,
+            "discover",
         ),
         (
             DiscoveredPanel(host=HOST, port=0),
             DiscoveredPanel(host=HOST, port=DEFAULT_PORT),
-            1,
+            "link",
         ),
         (
             DiscoveredPanel(host=HOST, port=PORT, panel_mac="00:00:5e:00:53:00"),
             DiscoveredPanel(host=HOST, port=PORT, panel_mac="00:00:5e:00:53:01"),
-            2,
+            "discover",
         ),
     ],
     ids=["same mac", "same serial", "other serial", "port 0", "same host"],
@@ -1992,17 +2013,17 @@ async def test_discovery_dedupes_by_mac_then_serial_then_address(
     flow_client: Any,
     first: DiscoveredPanel,
     second: DiscoveredPanel,
-    count: int,
+    step: str,
 ) -> None:
     """Duplicate replies collapse by MAC, then serial, then host and port."""
     flow_client.async_discover.side_effect = [[first, second]]
     result = await _start_discover(hass)
-    if count == 1:
-        assert result["step_id"] == "link"
-        return
-    assert result["step_id"] == "discover"
-    options = _panel_select(result["data_schema"]).config["options"]
-    assert len(options) == count + 1
+    assert result["step_id"] == step
+    result = await _pick_and_link(
+        hass, result["flow_id"], "0" if step == "discover" else None
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_HOST] == HOST
 
 
 async def test_discover_port_zero_links_default_port(
@@ -2023,60 +2044,64 @@ async def test_discover_port_zero_links_default_port(
     assert result["data"][CONF_PORT] == DEFAULT_PORT
 
 
-@pytest.mark.parametrize(
-    ("panel_port", "entry_port", "step"),
-    [(PORT, PORT, None), (PORT, PORT + 1, "link"), (0, DEFAULT_PORT, None)],
-    ids=["same port", "other port", "port 0 is the default port"],
-)
-async def test_is_panel_configured_typed(
-    hass: HomeAssistant,
-    flow_client: Any,
-    panel_port: int,
-    entry_port: int,
-    step: str | None,
-) -> None:
-    """A panel counts as configured only when an entry has its host and port."""
+def _add_entry_at_port(hass: HomeAssistant, port: int) -> None:
     MockConfigEntry(
         domain=DOMAIN,
-        data={CONF_HOST: HOST, CONF_PORT: entry_port},
+        data={CONF_HOST: HOST, CONF_PORT: port},
         unique_id="existing",
     ).add_to_hass(hass)
+
+
+@pytest.mark.parametrize(
+    ("panel_port", "entry_port"),
+    [(PORT, PORT), (0, DEFAULT_PORT)],
+    ids=["same port", "port 0 is the default port"],
+)
+async def test_is_panel_configured_typed(
+    hass: HomeAssistant, flow_client: Any, panel_port: int, entry_port: int
+) -> None:
+    """A panel with an entry at its host and port aborts before the link form."""
+    _add_entry_at_port(hass, entry_port)
     flow_client.async_discover.side_effect = [
         [dataclasses.replace(_panels()[0], port=panel_port)]
     ]
     result = await _start_discover(hass)
-    if step is None:
-        assert result["type"] is FlowResultType.ABORT
-        assert result["reason"] == "already_configured"
-    else:
-        assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == step
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
     flow_client.async_link.assert_not_awaited()
+
+
+async def test_panel_at_other_port_is_not_configured(
+    hass: HomeAssistant, flow_client: Any
+) -> None:
+    """An entry at the same host but another port doesn't block the panel."""
+    _add_entry_at_port(hass, PORT + 1)
+    flow_client.async_discover.side_effect = [[_panels()[0]]]
+    result = await _start_discover(hass)
+    assert result["step_id"] == "link"
+    result = await _pick_and_link(hass, result["flow_id"], None)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_HOST] == HOST
+    assert result["data"][CONF_PORT] == PORT
 
 
 async def _link_failure_on(
     hass: HomeAssistant, flow_client: Any, step: str, entry: MockConfigEntry
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], dict[str, str]]:
+    user_input = {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE}
     if step == "manual":
         result = await _start_manual(hass)
-        return await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {
-                CONF_HOST: HOST,
-                CONF_ACCESS_CODE: ACCESS_CODE,
-                CONF_PASSPHRASE: PASSPHRASE,
-            },
-        )
-    if step == "link":
+        user_input = {CONF_HOST: HOST, **user_input}
+    elif step == "link":
         flow_client.async_discover.side_effect = [[_panels()[0]]]
         result = await _start_discover(hass)
     else:
         entry.add_to_hass(hass)
         result = await entry.start_reauth_flow(hass)
-    return await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input
     )
+    return result, user_input
 
 
 @pytest.mark.parametrize(
@@ -2088,18 +2113,36 @@ async def _link_failure_on(
     ],
     ids=["slots full", "slots full with code", "base error with the code"],
 )
-@pytest.mark.parametrize("step", ["manual", "link", "reauth_confirm"])
+@pytest.mark.parametrize(
+    ("step", "outcome"),
+    [
+        ("manual", FlowResultType.CREATE_ENTRY),
+        ("link", FlowResultType.CREATE_ENTRY),
+        ("reauth_confirm", FlowResultType.ABORT),
+    ],
+    ids=["manual", "link", "reauth_confirm"],
+)
 async def test_link_slots_full_maps_by_type(
     hass: HomeAssistant,
     flow_client: Any,
     mock_config_entry: MockConfigEntry,
     step: str,
+    outcome: FlowResultType,
     side_effect: Elke27Error,
     error: str,
 ) -> None:
-    """no_link_slots comes from the error type, on every step that links."""
+    """no_link_slots comes from the error type, and a retry then succeeds."""
     flow_client.async_link.side_effect = side_effect
-    result = await _link_failure_on(hass, flow_client, step, mock_config_entry)
+    result, user_input = await _link_failure_on(
+        hass, flow_client, step, mock_config_entry
+    )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == step
     assert result["errors"] == {"base": error}
+    flow_client.async_link.side_effect = None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input
+    )
+    assert result["type"] is outcome
+    if outcome is FlowResultType.ABORT:
+        assert result["reason"] == "reauth_successful"

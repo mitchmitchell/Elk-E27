@@ -230,7 +230,8 @@ class Elke27ConfigFlow(ConfigFlow, domain=DOMAIN):
 
         try:
             panels = await _create_client().async_discover()
-        except Elke27Error:
+        except Elke27Error as err:
+            _LOGGER.warning("Elke27 discovery scan failed: %s", type(err).__name__)
             return await self._async_enter_manual_from_empty_discovery()
         self._discovered_panels = self._dedupe_panels(panels)
         if not self._discovered_panels:
