@@ -640,3 +640,64 @@ async def test_flow_aborts_when_entry_removed(
 
     assert done["type"] is FlowResultType.ABORT
     assert done["reason"] == "entry_missing"
+
+
+@pytest.mark.usefixtures("fast_backoff")
+async def test_zone_deleted_by_fix_flow_comes_back_when_listed_again(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    router: PanelRouter,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A live zone retired and deleted in the fix flow returns once listed again."""
+    manager = await _flow_manager(hass)
+    await _load(hass, entry, router)
+    assert hass.states.get(SPARE).state == "off"
+    await _reconnect(hass, router, _panel(1))
+    _assert_retired(hass, entry, caplog)
+    result = await _start_flow(manager, entry)
+    done = await manager.async_configure(result["flow_id"], {})
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    assert _zone_entry(hass) is None
+
+    await _reconnect(hass, router, _panel(1, ZONE))
+
+    zone = _zone_entry(hass)
+    assert zone is not None
+    assert zone.disabled_by is None
+    assert _issue(hass, entry) is None
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await hass.async_block_till_done()
+    assert router.panel is not None
+    await settle_panel(hass, router.panel)
+    assert hass.states.get(zone.entity_id).state == "off"
+    assert _issue(hass, entry) is None
+
+
+async def test_inventory_reconciles_once_per_session(
+    hass: HomeAssistant, entry: MockConfigEntry, router: PanelRouter
+) -> None:
+    """Zone events in one session don't rescan or re-disable a re-enabled zone."""
+    orphan = _orphan(hass, entry)
+    panel = _panel(1)
+    router.panel = panel
+    await _load(hass, entry, router)
+    registry = er.async_get(hass)
+    retired = registry.async_get(orphan.entity_id)
+    assert retired is not None
+    assert retired.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    registry.async_update_entity(orphan.entity_id, disabled_by=None)
+
+    with patch(
+        "custom_components.elke27.binary_sensor.async_reconcile_inventory",
+        wraps=async_reconcile_inventory,
+    ) as reconcile:
+        for opened in (True, False, True):
+            panel.set_zone(1, open=opened)
+            await settle_panel(hass, panel)
+
+    assert hass.states.get(FRONT_DOOR).state == "on"
+    assert reconcile.call_count == 0
+    current = registry.async_get(orphan.entity_id)
+    assert current is not None
+    assert current.disabled_by is None
