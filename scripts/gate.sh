@@ -30,7 +30,9 @@ With no arguments every step runs, in this order:
   format       ruff format --check .
   mypy         mypy $PACKAGE
   loopcheck    scripts/loopcheck.py on $PACKAGE
-  comments     scripts/commentcheck.py: no comment beyond the frozen ceiling
+  comments     scripts/commentcheck.py: no comment beyond the frozen ceiling,
+               and no ceiling above its value at the merge base with
+               \$GATE_BASE; fails when there is no merge base
   passthrough  the integration never uses the elke27 raw pass-through
   releasenotes docs/release-notes links are absolute https and tag-pinned
   pytest       pytest with runtime, unraisable and thread warnings as errors,
@@ -84,7 +86,12 @@ step_loopcheck() {
 }
 
 step_comments() {
-    "$PY" scripts/commentcheck.py --config commentcheck.toml
+    local base
+    base="$(git merge-base "$GATE_BASE" HEAD 2>/dev/null)" || {
+        echo "no merge base with $GATE_BASE; fetch origin/main (git fetch origin main; in CI, fetch-depth: 0)"
+        return 1
+    }
+    "$PY" scripts/commentcheck.py --config commentcheck.toml --base "$base"
 }
 
 step_passthrough() {

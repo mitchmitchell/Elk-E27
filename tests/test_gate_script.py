@@ -1,4 +1,9 @@
-"""Behaviour of the ``diffcov`` step of scripts/gate.sh in a throwaway repository."""
+"""
+Behaviour of scripts/gate.sh steps in a throwaway repository.
+
+Covers the ``diffcov`` step and the merge-base ceiling check of the ``comments``
+step (``scripts/commentcheck.py --base``).
+"""
 
 from __future__ import annotations
 
@@ -16,6 +21,7 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parent.parent
 GATE = ROOT / "scripts" / "gate.sh"
+COMMENTCHECK = ROOT / "scripts" / "commentcheck.py"
 COVERAGE_XML = (
     '<?xml version="1.0" ?>\n'
     '<coverage version="7"><packages><package name="p"><classes>'
@@ -146,4 +152,146 @@ def test_no_merge_base_fails_with_a_message_not_a_traceback(repo: Path) -> None:
     if code != 1 or message not in output:
         pytest.fail(f"rc {code}: {output}")
     if "Traceback" in output or "fatal" in output:
+        pytest.fail(output)
+
+
+def _set_comments(repo: Path, counts: Mapping[str, int]) -> None:
+    for rel, count in counts.items():
+        body = "".join(f"v{n} = {n}  # note {n}\n" for n in range(count))
+        (repo / rel).write_text(body or "v = 0\n", encoding="utf-8")
+
+
+def _set_ceilings(repo: Path, ceilings: Mapping[str, int]) -> None:
+    rows = "".join(f'"{rel}" = {value}\n' for rel, value in ceilings.items())
+    (repo / "commentcheck.toml").write_text(
+        '[tool.elke27.commentcheck]\npaths = ["pkg"]\n'
+        f"[tool.elke27.commentcheck.ceiling]\n{rows}",
+        encoding="utf-8",
+    )
+
+
+@pytest.fixture
+def ceiling_repo(tmp_path: Path) -> Path:
+    """Return a repository whose ``origin/main`` freezes ``pkg/a.py`` at 2 comments."""
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(GATE, tmp_path / "scripts" / "gate.sh")
+    shutil.copy(COMMENTCHECK, tmp_path / "scripts" / "commentcheck.py")
+    (tmp_path / "pkg").mkdir()
+    _set_comments(tmp_path, {"pkg/a.py": 2})
+    _set_ceilings(tmp_path, {"pkg/a.py": 2})
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _commit_all(tmp_path, "base")
+    _git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
+    return tmp_path
+
+
+def _commentcheck(repo: Path, *args: str) -> tuple[int, str]:
+    return _run(
+        repo,
+        sys.executable,
+        "scripts/commentcheck.py",
+        "--config",
+        "commentcheck.toml",
+        *args,
+    )
+
+
+def _gate_comments(repo: Path) -> tuple[int, str]:
+    return _run(
+        repo,
+        "bash",
+        str(repo / "scripts" / "gate.sh"),
+        "comments",
+        PYTHON=sys.executable,
+    )
+
+
+CEILING_CASES = [
+    pytest.param(
+        {"pkg/a.py": 3}, 1, "pkg/a.py: ceiling raised from 2 to 3", id="raised"
+    ),
+    pytest.param(
+        {"pkg/a.py": 2, "pkg/b.py": 1},
+        1,
+        "pkg/b.py: new ceiling 1; a new path starts at 0",
+        id="new-path",
+    ),
+    pytest.param({"pkg/a.py": 1}, 0, "none new", id="lowered"),
+    pytest.param({"pkg/a.py": 2}, 0, "none new", id="unchanged"),
+    pytest.param({"pkg/a.py": 2, "pkg/b.py": 0}, 0, "none new", id="new-path-at-0"),
+]
+
+
+@pytest.mark.parametrize(("counts", "code", "expected"), CEILING_CASES)
+def test_commentcheck_base_rejects_a_ceiling_that_grows(
+    ceiling_repo: Path, counts: dict[str, int], code: int, expected: str
+) -> None:
+    """With ``--base``, ceilings may only stay or go down against the base (S3)."""
+    _set_comments(ceiling_repo, counts)
+    _set_ceilings(ceiling_repo, counts)
+    rc, output = _commentcheck(ceiling_repo, "--base", "origin/main")
+    if rc != code or expected not in output:
+        pytest.fail(f"rc {rc}: {output}")
+
+
+@pytest.mark.parametrize(("counts", "code", "expected"), CEILING_CASES)
+def test_gate_comments_step_checks_the_merge_base(
+    ceiling_repo: Path, counts: dict[str, int], code: int, expected: str
+) -> None:
+    """``scripts/gate.sh comments`` runs the ceiling check against the merge base."""
+    _set_comments(ceiling_repo, counts)
+    _set_ceilings(ceiling_repo, counts)
+    rc, output = _gate_comments(ceiling_repo)
+    if rc != code or expected not in output:
+        pytest.fail(f"rc {rc}: {output}")
+
+
+def test_gate_comments_step_compares_with_the_merge_base_not_the_tip(
+    ceiling_repo: Path,
+) -> None:
+    """A ceiling lowered on main after the branch point does not fail the branch."""
+    _git(ceiling_repo, "checkout", "-q", "-b", "feature")
+    _git(ceiling_repo, "checkout", "-q", "main")
+    _set_comments(ceiling_repo, {"pkg/a.py": 1})
+    _set_ceilings(ceiling_repo, {"pkg/a.py": 1})
+    _commit_all(ceiling_repo, "lower on main")
+    _git(ceiling_repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(ceiling_repo, "checkout", "-q", "feature")
+    rc, output = _gate_comments(ceiling_repo)
+    if rc != 0:
+        pytest.fail(f"rc {rc}: {output}")
+
+
+@pytest.mark.parametrize("base", ["origin/missing", "", "--all"])
+def test_commentcheck_base_fails_closed_when_unresolved(
+    ceiling_repo: Path, base: str
+) -> None:
+    """A base that names no commit fails and says to fetch ``origin/main``."""
+    rc, output = _commentcheck(ceiling_repo, f"--base={base}")
+    if rc != 1 or "cannot resolve base" not in output:
+        pytest.fail(f"rc {rc}: {output}")
+    if "fetch origin/main" not in output or "Traceback" in output:
+        pytest.fail(output)
+
+
+def test_commentcheck_base_fails_closed_without_the_config(ceiling_repo: Path) -> None:
+    """A base commit without ``commentcheck.toml`` fails instead of passing."""
+    _git(ceiling_repo, "rm", "-q", "commentcheck.toml")
+    _commit_all(ceiling_repo, "drop config")
+    _git(ceiling_repo, "update-ref", "refs/tags/without-config", "HEAD")
+    _git(ceiling_repo, "checkout", "-q", "HEAD~1", "--", "commentcheck.toml")
+    rc, output = _commentcheck(ceiling_repo, "--base", "without-config")
+    if rc != 1 or "commentcheck.toml is not in base" not in output:
+        pytest.fail(f"rc {rc}: {output}")
+
+
+def test_gate_comments_step_fails_closed_without_origin_main(
+    ceiling_repo: Path,
+) -> None:
+    """With no ``origin/main`` to find a merge base, the step fails with the fix."""
+    _git(ceiling_repo, "update-ref", "-d", "refs/remotes/origin/main")
+    rc, output = _gate_comments(ceiling_repo)
+    if rc != 1 or "no merge base with origin/main; fetch origin/main" not in output:
+        pytest.fail(f"rc {rc}: {output}")
+    if "gate: comments FAILED" not in output:
         pytest.fail(output)

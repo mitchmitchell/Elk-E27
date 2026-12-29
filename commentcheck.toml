@@ -5,6 +5,8 @@ paths = [
     "tests",
     "scripts",
     ".github",
+    ".gitattributes",
+    ".gitignore",
     ".ruff.toml",
     "commentcheck.toml",
     "loopcheck.toml",
