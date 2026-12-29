@@ -47,7 +47,7 @@ if TYPE_CHECKING:
 
     from homeassistant.core import HomeAssistant
 
-PANEL_MAC = "00:11:22:33:44:55"
+PANEL_MAC = "00:00:5e:00:53:02"
 PANEL_SERIAL = "elk-panel-serial-001"
 PANEL_SERIAL_2 = "elk-panel-serial-002"
 HOST = "192.0.2.10"

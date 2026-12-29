@@ -138,17 +138,7 @@ async def test_rejects_unloaded_entry_with_valid_area(
     two_area_client: FakeClient,
 ) -> None:
     """An entity on an unloaded config entry is rejected before bypass or arm."""
-    entry_b = MockConfigEntry(
-        domain=DOMAIN,
-        title="Panel B",
-        unique_id=PANEL_SERIAL_2,
-        data={
-            CONF_HOST: HOST_2,
-            CONF_PORT: PORT,
-            CONF_LINK_KEYS_JSON: LINK_KEYS_JSON,
-            CONF_INTEGRATION_ID: "987654321098",
-        },
-    )
+    entry_b = _second_panel_entry()
     entry_b.add_to_hass(hass)
     unloaded_panel = (
         er.async_get(hass)

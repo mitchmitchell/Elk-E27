@@ -61,7 +61,7 @@ def _hub(client: Any) -> Any:
 
 def _snapshot(**kwargs: Any) -> Any:
     values = {key: MappingProxyType(value) for key, value in kwargs.items()}
-    values["panel"] = PanelInfo(mac="00:11:22:33:44:55")
+    values["panel"] = PanelInfo(mac="00:00:5e:00:53:02")
     return dataclasses.replace(PanelSnapshot.empty(), **values)
 
 

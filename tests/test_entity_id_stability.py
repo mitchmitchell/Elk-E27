@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.usefixtures("mock_client")
 
-KEY = "00:11:22:33:44:55"
+KEY = "00:00:5e:00:53:02"
 
 
 async def test_area_and_zone_entity_ids_unchanged_on_fresh_setup(

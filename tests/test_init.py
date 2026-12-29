@@ -450,7 +450,7 @@ async def test_setup_bad_link_keys_start_reauth(
     """Unreadable stored link keys start reauth without connecting."""
     entry = MockConfigEntry(
         domain=DOMAIN,
-        unique_id="00:11:22:33:44:55",
+        unique_id="00:00:5e:00:53:02",
         data={
             "host": "192.0.2.10",
             "port": 2101,

@@ -9,7 +9,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -32,7 +32,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:5',
+    'unique_id': '00:00:5e:00:53:02:5',
     'unit_of_measurement': None,
   })
 # ---
@@ -64,7 +64,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -87,7 +87,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:13',
+    'unique_id': '00:00:5e:00:53:02:13',
     'unit_of_measurement': None,
   })
 # ---
@@ -119,7 +119,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -142,7 +142,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:1',
+    'unique_id': '00:00:5e:00:53:02:1',
     'unit_of_measurement': None,
   })
 # ---
@@ -174,7 +174,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -197,7 +197,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:11',
+    'unique_id': '00:00:5e:00:53:02:11',
     'unit_of_measurement': None,
   })
 # ---
@@ -229,7 +229,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -252,7 +252,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:7',
+    'unique_id': '00:00:5e:00:53:02:7',
     'unit_of_measurement': None,
   })
 # ---
@@ -284,7 +284,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -307,7 +307,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:4',
+    'unique_id': '00:00:5e:00:53:02:4',
     'unit_of_measurement': None,
   })
 # ---
@@ -339,7 +339,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -362,7 +362,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:9',
+    'unique_id': '00:00:5e:00:53:02:9',
     'unit_of_measurement': None,
   })
 # ---
@@ -394,7 +394,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -417,7 +417,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:3',
+    'unique_id': '00:00:5e:00:53:02:3',
     'unit_of_measurement': None,
   })
 # ---
@@ -449,7 +449,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -472,7 +472,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:2',
+    'unique_id': '00:00:5e:00:53:02:2',
     'unit_of_measurement': None,
   })
 # ---
@@ -504,7 +504,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -527,7 +527,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:12',
+    'unique_id': '00:00:5e:00:53:02:12',
     'unit_of_measurement': None,
   })
 # ---
@@ -558,7 +558,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -581,7 +581,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:15',
+    'unique_id': '00:00:5e:00:53:02:15',
     'unit_of_measurement': None,
   })
 # ---
@@ -612,7 +612,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -635,7 +635,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:10',
+    'unique_id': '00:00:5e:00:53:02:10',
     'unit_of_measurement': None,
   })
 # ---
@@ -666,7 +666,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -689,7 +689,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:6',
+    'unique_id': '00:00:5e:00:53:02:6',
     'unit_of_measurement': None,
   })
 # ---
@@ -721,7 +721,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -744,7 +744,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:16',
+    'unique_id': '00:00:5e:00:53:02:16',
     'unit_of_measurement': None,
   })
 # ---
@@ -774,7 +774,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -797,7 +797,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:14',
+    'unique_id': '00:00:5e:00:53:02:14',
     'unit_of_measurement': None,
   })
 # ---
@@ -828,7 +828,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('elke27', '00:11:22:33:44:55:area:1')]>,
+    'device_id': <DeviceEntry identifiers=[('elke27', '00:00:5e:00:53:02:area:1')]>,
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': None,
@@ -851,7 +851,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'zone',
-    'unique_id': '00:11:22:33:44:55:8',
+    'unique_id': '00:00:5e:00:53:02:8',
     'unit_of_measurement': None,
   })
 # ---

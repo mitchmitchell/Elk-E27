@@ -59,7 +59,7 @@ from tests.conftest import (
     store_panel_mac,
 )
 
-KEY = "00:11:22:33:44:55"
+KEY = "00:00:5e:00:53:02"
 AREA_ID = 4
 UNLISTED_AREA_ID = 9
 
