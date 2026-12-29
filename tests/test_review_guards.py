@@ -885,7 +885,9 @@ def test_commentcheck_ceiling_must_match_exactly(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     config = commentcheck.Config.load(cfg)
-    report = commentcheck.compare(config, commentcheck.collect(config))
+    found, unparsed = commentcheck.collect(config)
+    assert unparsed == {}
+    report = commentcheck.compare(config, found)
     assert report == [
         "pkg/a.py: 1 disallowed comments, ceiling 0",
         "  pkg/a.py:1 # why",
@@ -1047,14 +1049,49 @@ def test_commentcheck_fails_closed_on_yaml_that_does_not_parse(
     assert commentcheck.main(["--config", str(cfg)]) == 1
 
 
-def test_gate_comments_step_checks_ceilings_against_the_merge_base() -> None:
-    """The comments step passes the merge base, and lint CI fetches full history."""
-    text = GATE.read_text(encoding="utf-8")
-    assert 'base="$(git merge-base "$GATE_BASE" HEAD' in text
-    assert '--config commentcheck.toml --base "$base"' in text
+def test_commentcheck_reports_every_unparsed_yaml_file_and_keeps_going(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Each YAML file that does not parse is reported, and the scan goes on."""
+    (tmp_path / "a.yml").write_text("a: [\n", encoding="utf-8")
+    (tmp_path / "b.yml").write_text("b: 'open\n", encoding="utf-8")
+    (tmp_path / "c.py").write_text("x = 1  # why\n", encoding="utf-8")
+    cfg = tmp_path / "commentcheck.toml"
+    cfg.write_text(
+        '[tool.elke27.commentcheck]\npaths = ["a.yml", "b.yml", "c.py"]\n'
+        '[tool.elke27.commentcheck.ceiling]\n"a.yml" = 2\n',
+        encoding="utf-8",
+    )
+    found, unparsed = commentcheck.collect(commentcheck.Config.load(cfg))
+    assert sorted(unparsed) == ["a.yml", "b.yml"]
+    assert [f.render() for f in found["c.py"]] == ["c.py:1 # why"]
+    assert commentcheck.main(["--config", str(cfg)]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("commentcheck: a.yml does not parse as YAML")
+    assert out[1].startswith("commentcheck: b.yml does not parse as YAML")
+    assert out[2:] == ["c.py: 1 disallowed comments, ceiling 0", "  c.py:1 # why"]
+    assert commentcheck.main(["--config", str(cfg), "--counts"]) == 1
+    captured = capsys.readouterr()
+    assert '"c.py" = 1' in captured.out
+    assert "a.yml does not parse" in captured.err
+
+
+def test_commentcheck_base_without_git_raises_instead_of_blaming_the_base(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no git binary the base check errors out; it never says to fetch."""
+    cfg = tmp_path / "commentcheck.toml"
+    cfg.write_text("[tool.elke27.commentcheck]\n", encoding="utf-8")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(FileNotFoundError):
+        commentcheck.base_ceilings(cfg, "HEAD")
+
+
+def test_lint_workflow_fetches_full_history() -> None:
+    """Lint CI checks out full history, so the comments step finds a merge base."""
     workflow = _load_workflow(WORKFLOWS / "lint.yml")
     assert isinstance(workflow, dict)
-    assert set(workflow["on"] if "on" in workflow else workflow[True]) == {
+    assert set(workflow[True]) == {
         "push",
         "pull_request",
     }

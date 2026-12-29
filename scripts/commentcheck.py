@@ -57,7 +57,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import yaml
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Collection, Iterator, Sequence
 
 type Syntax = Literal["toml", "yaml", "gitignore", "gitattributes", "plain"]
 
@@ -451,21 +451,36 @@ def check_file(path: Path, rel: str) -> list[Finding]:
     return findings
 
 
-def collect(config: Config) -> dict[str, list[Finding]]:
-    """Return findings per relative path, for files that have any."""
+def collect(config: Config) -> tuple[dict[str, list[Finding]], dict[str, str]]:
+    """
+    Return findings per relative path, and the files that do not parse.
+
+    The first mapping holds files that have findings. The second maps each YAML
+    file that does not parse to its report line; scanning goes on past it, and
+    any entry in it fails the check.
+    """
     out: dict[str, list[Finding]] = {}
+    unparsed: dict[str, str] = {}
     for path in iter_files(config):
         rel = path.relative_to(config.root).as_posix()
-        found = check_file(path, rel)
+        try:
+            found = check_file(path, rel)
+        except YamlError as error:
+            unparsed[rel] = f"commentcheck: {error}"
+            continue
         if found:
             out[rel] = found
-    return out
+    return out, unparsed
 
 
-def compare(config: Config, found: dict[str, list[Finding]]) -> list[str]:
-    """Report lines for every file whose count differs from its ceiling."""
+def compare(
+    config: Config,
+    found: dict[str, list[Finding]],
+    skip: Collection[str] = (),
+) -> list[str]:
+    """Report each file outside ``skip`` whose count differs from its ceiling."""
     report: list[str] = []
-    for rel in sorted(set(found) | set(config.ceiling)):
+    for rel in sorted((set(found) | set(config.ceiling)) - set(skip)):
         count = len(found.get(rel, []))
         limit = config.ceiling.get(rel, 0)
         if count > limit:
@@ -496,12 +511,10 @@ def git_output(root: Path, *args: str) -> str | None:
     Return the stdout of ``git -C root *args``, or None when git fails.
 
     The argv runs without a shell through asyncio's exec API, as in
-    ``tests/test_gate_script.py``; a missing git binary also returns None.
+    ``tests/test_gate_script.py``. A missing git binary raises OSError rather
+    than looking like an unresolved base.
     """
-    try:
-        return asyncio.run(_git_exec(root, args))
-    except OSError:
-        return None
+    return asyncio.run(_git_exec(root, args))
 
 
 def base_ceilings(config_file: Path, base: str) -> dict[str, int]:
@@ -558,15 +571,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--base", metavar="REF")
     args = parser.parse_args(argv)
     config = Config.load(args.config)
-    try:
-        found = collect(config)
-    except YamlError as error:
-        sys.stdout.write(f"commentcheck: {error}\n")
-        return 1
+    found, unparsed = collect(config)
     if args.counts:
         sys.stdout.write(f"{render_counts(found)}\n")
-        return 0
-    report = compare(config, found)
+        for line in unparsed.values():
+            sys.stderr.write(f"{line}\n")
+        return 1 if unparsed else 0
+    report = [*unparsed.values(), *compare(config, found, skip=unparsed)]
     if args.base is not None:
         try:
             report += raised(config, base_ceilings(args.config, args.base))
