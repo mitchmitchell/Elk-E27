@@ -92,6 +92,13 @@ def _render_arm_issue(notify_mock: Any) -> tuple[str, dict[str, Any], str]:
     return key, kwargs, text
 
 
+def _assert_issue_matches_error(notify_mock: Any, err: HomeAssistantError) -> None:
+    """Assert the Repairs issue uses the raised error's key and placeholders."""
+    kwargs = notify_mock.call_args.kwargs
+    assert kwargs["translation_key"] == err.translation_key
+    assert kwargs["translation_placeholders"] == err.translation_placeholders
+
+
 def _patch_entity_lookup(test: unittest.TestCase) -> None:
     """Patch the entity lookups for the whole test, reading _ENTITIES."""
     for name, mock in (
@@ -707,6 +714,10 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         assert ctx.value.translation_key == "arm_automatic_multi_failed"
+        first_failure = ctx.value.__cause__
+        assert isinstance(first_failure, HomeAssistantError)
+        assert "House" in (first_failure.translation_placeholders or {}).values()
+        assert str(first_failure.__cause__) == "busy"
         ph = ctx.value.translation_placeholders or {}
         assert ph.get("failed_count") == "2"
         assert ph.get("total_count") == "2"
@@ -967,6 +978,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         assert "2" in (ph.get("still_bypassed_zones") or "")
         assert "Front Door (1)" in (ph.get("restored_zones") or "")
         _key, _kwargs, note_text = _render_arm_issue(create_notification)
+        _assert_issue_matches_error(create_notification, ctx.value)
         assert "Back Door (2)" in note_text
         assert "still bypassed" in note_text
         assert "Front Door (1)" in note_text
@@ -1133,6 +1145,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         assert "1" in (ph.get("still_bypassed_zones") or "")
         assert "2" in (ph.get("still_bypassed_zones") or "")
         _key, _kwargs, note_text = _render_arm_issue(note)
+        _assert_issue_matches_error(note, ctx.value)
         assert "may or may not be armed" in note_text
         assert "1234" not in note_text
         data = hass.bus.async_fire.call_args.args[1]
@@ -1716,6 +1729,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         assert "1" in (ph.get("still_bypassed_zones") or "")
         assert not hub.area_arm_lock(1).locked()
         _key, _kwargs, message = _render_arm_issue(create_notification)
+        _assert_issue_matches_error(create_notification, ctx.value)
         assert "disarmed" in message.lower()
         assert "Bypass zone action" in message
         assert "1234" not in message

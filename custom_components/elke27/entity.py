@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import (
@@ -23,7 +23,9 @@ from .errors import (
 from .identity import panel_serial_from_info
 
 if TYPE_CHECKING:
-    from elke27_lib import AreaState, PanelSnapshot, ZoneState
+    from collections.abc import Callable
+
+    from elke27_lib import AreaState, PanelInfo, PanelSnapshot, ZoneState
 
     from homeassistant.core import HomeAssistant
 
@@ -40,24 +42,24 @@ def sanitize_name(name: str | None) -> str | None:
     return name
 
 
-_PANEL_FIELDS = {
-    "name": "panel_name",
-    "mac": "mac",
-    "serial": "serial",
-    "model": "model",
-    "firmware": "firmware",
+_PANEL_FIELDS: dict[str, Callable[[PanelInfo], str | None]] = {
+    "name": lambda panel: panel.panel_name,
+    "mac": lambda panel: panel.mac,
+    "serial": lambda panel: panel.serial,
+    "model": lambda panel: panel.model,
+    "firmware": lambda panel: panel.firmware,
 }
 
 
 def get_panel_field(
     snapshot: PanelSnapshot | None, panel_name: str | None, field: str
-) -> Any:
+) -> str | None:
     """Return a field from the current panel snapshot."""
     if field == "name" and panel_name:
         return sanitize_name(panel_name)
     if snapshot is None:
         return None
-    value = getattr(snapshot.panel, _PANEL_FIELDS[field])
+    value = _PANEL_FIELDS[field](snapshot.panel)
     return sanitize_name(value) if field == "name" else value
 
 

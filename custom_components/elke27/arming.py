@@ -10,6 +10,8 @@ from elke27_lib.client import Elke27Client
 from elke27_lib.errors import (
     Elke27AuthError,
     Elke27InvalidArgument,
+    Elke27LinkRequiredError,
+    Elke27LinkSlotsFullError,
     Elke27PanelError,
     Elke27PermissionError,
     Elke27PinRequiredError,
@@ -193,7 +195,10 @@ def is_definitive_refusal(err: BaseException) -> bool:
         ),
     ):
         return True
-    if getattr(err, "panel_error_code", None) is not None:
+    if (
+        isinstance(err, Elke27LinkRequiredError | Elke27LinkSlotsFullError)
+        and err.panel_error_code is not None
+    ):
         return True
     if isinstance(err, HomeAssistantError):
         cause = err.__cause__

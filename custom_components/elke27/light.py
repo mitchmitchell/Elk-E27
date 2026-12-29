@@ -104,10 +104,7 @@ class Elke27Light(CoordinatorEntity[Elke27DataUpdateCoordinator], LightEntity):
         if light.state is not None:
             return bool(light.state)
         level = light.level
-        # elke27_lib has no py.typed yet; narrow Any snapshot fields until typed.
-        if isinstance(level, int | float):
-            return level > 0
-        return None
+        return level > 0 if level is not None else None
 
     @property
     def brightness(self) -> int | None:
@@ -118,9 +115,7 @@ class Elke27Light(CoordinatorEntity[Elke27DataUpdateCoordinator], LightEntity):
         level = light.level
         if level is None:
             return None
-        # elke27_lib has no py.typed yet; narrow Any snapshot fields until typed.
-        level_int = int(level) if not isinstance(level, int) else level
-        return _brightness_from_level(level_int)
+        return _brightness_from_level(level)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the light on if supported by the client."""

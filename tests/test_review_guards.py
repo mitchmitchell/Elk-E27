@@ -10,7 +10,7 @@ into a check, so CI catches it before review does:
 - helpers imported from another test module instead of ``conftest.py``;
 - strict xfails without ``raises=`` or a linked issue;
 - docstrings that promise retry behaviour without a test pinning it;
-- ``getattr``/``hasattr`` with a literal name instead of a typed member;
+- any ``getattr``/``hasattr`` call outside the allowlist instead of a typed member;
 - new ``noqa`` escapes for broad ``except`` (BLE001);
 - tests that build ``AreaState``, ``ZoneState`` or ``PanelSnapshot`` by hand (#249).
 
@@ -385,18 +385,23 @@ def test_retry_docstrings_are_pinned_by_tests() -> None:
     assert missing == []
 
 
-# --- getattr/hasattr with a literal name -------------------------------------------
+# --- getattr/hasattr ----------------------------------------------------------------
 
-# Literal-name getattr/hasattr calls per file (ruff B009 only covers the no-default
-# form). Prefer typed library members; if one is truly needed, raise the count in the
-# same PR so review sees it. Lower the count when you remove one.
-GETATTR_LITERAL_CEILING: dict[str, int] = {
-    "custom_components/elke27/arming.py": 1,
-    "custom_components/elke27/errors.py": 1,
+GETATTR_ALLOWED: dict[str, int] = {
+    "custom_components/elke27/diagnostics.py": 1,
 }
+"""
+Exact getattr/hasattr call counts per file, literal name or not.
+
+A getattr or hasattr on a library object hides a renamed or missing field from
+mypy, so read typed members instead. The one allowed call is the
+diagnostics.py _to_jsonable walk over dataclasses.fields, which reads every
+field of any dataclass by its declared name and so cannot drift. A new call
+anywhere, or a second one in diagnostics.py, fails this count.
+"""
 
 
-def test_getattr_literal_names_do_not_grow() -> None:
+def test_getattr_and_hasattr_calls_are_allowlisted() -> None:
     """Typed members instead of getattr/hasattr probes (repeat review finding)."""
     counts = {
         _rel(path): n
@@ -408,11 +413,10 @@ def test_getattr_literal_names_do_not_grow() -> None:
                 if isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Name)
                 and node.func.id in {"getattr", "hasattr"}
-                and _literal_name(node) is not None
             )
         )
     }
-    assert counts == GETATTR_LITERAL_CEILING
+    assert counts == GETATTR_ALLOWED
 
 
 HAND_BUILT_STATE_BUILDERS = frozenset(

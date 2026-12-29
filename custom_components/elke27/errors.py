@@ -16,8 +16,10 @@ from elke27_lib.errors import (
     Elke27Error,
     Elke27InvalidArgument,
     Elke27LinkRequiredError,
+    Elke27LinkSlotsFullError,
     Elke27NightArmFirmwareTooOldError,
     Elke27PanelApplicationFirmwareUnknownError,
+    Elke27PanelError,
     Elke27StayInstantRequiredError,
     Elke27TimeoutError,
 )
@@ -161,12 +163,19 @@ def arm_night_command_error(err: BaseException) -> HomeAssistantError | None:
     return None
 
 
+PANEL_CODE_ERRORS = (
+    Elke27PanelError,
+    Elke27LinkRequiredError,
+    Elke27LinkSlotsFullError,
+)
+"""The public elke27 errors that carry the panel's ``panel_error_code``."""
+
+
 def panel_error_code(err: BaseException | None) -> int | None:
-    """Return the panel error code on an error or its cause chain."""
+    """Return the panel error code on a public elke27 error or its cause chain."""
     while err is not None:
-        code = getattr(err, "panel_error_code", None)
-        if code is not None:
-            return int(code)
+        if isinstance(err, PANEL_CODE_ERRORS) and err.panel_error_code is not None:
+            return err.panel_error_code
         err = err.__cause__
     return None
 

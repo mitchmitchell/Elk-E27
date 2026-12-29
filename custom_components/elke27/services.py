@@ -225,7 +225,7 @@ async def _async_handle_alarm_arm_automatic(
             failed_area_names,
             len(failures),
             len(entity_ids),
-        ) from failures[0]
+        ).error from failures[0]
     if not call.return_response:
         return None
     try:
@@ -512,7 +512,7 @@ async def _async_arm_automatic_entity(
             entity_name=entity_entry.name or entity_entry.original_name,
             bypassed_zones=attempted,
             arm_sent=bool(arm_sent),
-        ) from None
+        ).error from None
     finally:
         coordinator.unregister_arm_automatic(area_id, task)
     return dataclasses.replace(
@@ -585,7 +585,7 @@ async def _async_arm_automatic_locked(
                     ", ".join(str(item.zone_id) for item in still_bypassed),
                 )
             raise rejected
-        err = arm_automatic_not_armed_error(
+        raise arm_automatic_not_armed_error(
             area_id,
             coordinator.get_snapshot(),
             entity_name=entity_entry.name or entity_entry.original_name,
@@ -594,8 +594,7 @@ async def _async_arm_automatic_locked(
             rolled_back_zones=rolled_back,
             still_bypassed_zones=still_bypassed,
             pin_required=pin_required,
-        )
-        raise err from cause
+        ).error from cause
 
     def _uncertain(
         reason: str, bypassed: Sequence[ZoneState], cause: Exception
@@ -621,7 +620,7 @@ async def _async_arm_automatic_locked(
             coordinator.get_snapshot(),
             entity_name=entity_entry.name or entity_entry.original_name,
             bypassed_zones=bypassed,
-        ) from cause
+        ).error from cause
 
     # Read the live client snapshot inside the lock, not the debounced
     # coordinator copy, so an earlier call's bypasses and arming are seen.
@@ -738,7 +737,7 @@ def _async_report_arm_automatic_failure(
     """
     uncertain = stage == STAGE_ARM_UNCERTAIN
     if stage == STAGE_CANCELLED:
-        err = arm_automatic_cancelled_error(
+        failure = arm_automatic_cancelled_error(
             area_id,
             snapshot,
             entity_name=entity_name,
@@ -747,7 +746,7 @@ def _async_report_arm_automatic_failure(
         )
         leftover = bypassed_zones
     elif uncertain:
-        err = arm_automatic_uncertain_error(
+        failure = arm_automatic_uncertain_error(
             area_id,
             snapshot,
             entity_name=entity_name,
@@ -755,7 +754,7 @@ def _async_report_arm_automatic_failure(
         )
         leftover = bypassed_zones
     else:
-        err = arm_automatic_not_armed_error(
+        failure = arm_automatic_not_armed_error(
             area_id,
             snapshot,
             entity_name=entity_name,
@@ -766,16 +765,14 @@ def _async_report_arm_automatic_failure(
             pin_required=pin_required,
         )
         leftover = still_bypassed_zones
-    translation_key = cast("str", err.translation_key)
-    placeholders = dict(err.translation_placeholders or {})
     leftover_ids = [item.zone_id for item in leftover]
     if leftover_ids:
         notify_arm_automatic_failure(
             hass,
             config_entry_id=config_entry_id,
             area_id=area_id,
-            translation_key=translation_key,
-            translation_placeholders=placeholders,
+            translation_key=failure.translation_key,
+            translation_placeholders=failure.placeholders,
             leftover_zones=leftover,
             requested_mode=_service_mode_to_arm_mode(mode_name).value,
         )

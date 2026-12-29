@@ -19,6 +19,7 @@ import pytest
 from custom_components.elke27 import errors
 from custom_components.elke27.arm_automatic_errors import (
     ARM_NOT_SENT_REASON,
+    ArmAutomaticFailure,
     arm_automatic_cancelled_error,
     arm_automatic_multi_failed_error,
     arm_automatic_not_armed_error,
@@ -398,7 +399,12 @@ def arm_automatic_translation_samples() -> list[
     HomeAssistantError | ServiceValidationError
 ]:
     """Return one translated error per distinct arm_automatic catalog branch."""
-    samples: list[HomeAssistantError | ServiceValidationError] = []
+    return [failure.error for failure in arm_automatic_failure_samples()]
+
+
+def arm_automatic_failure_samples() -> list[ArmAutomaticFailure]:
+    """Return one automatic-arming failure per distinct catalog branch."""
+    samples: list[ArmAutomaticFailure] = []
 
     for named_area in (True, False):
         snap = _arm_automatic_snap(named_area=named_area)
@@ -754,3 +760,18 @@ def test_panel_device_target_message_names_what_to_target() -> None:
         assert "{service}" in message
         for phrase in ("panel device", "area device", "zone entity"):
             assert phrase in message
+
+
+def test_arm_automatic_failure_key_matches_its_error() -> None:
+    """Each builder returns the key and placeholders its raised error carries."""
+    failures = arm_automatic_failure_samples()
+    keys = {failure.translation_key for failure in failures}
+    assert {
+        "arm_automatic_multi_failed",
+        "pin_required_arm",
+        "arm_automatic_uncertain_named",
+        "arm_automatic_cancelled_unnamed",
+    } <= keys
+    for failure in failures:
+        assert failure.error.translation_key == failure.translation_key
+        assert (failure.error.translation_placeholders or {}) == failure.placeholders

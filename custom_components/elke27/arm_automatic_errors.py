@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from elke27_lib import PanelSnapshot, ZoneState  # noqa: TC002 -- HA entity paths use library snapshot types
 
@@ -36,6 +36,8 @@ if TYPE_CHECKING:
 ARM_NOT_SENT_REASON = "the arm command was not sent (the panel is not connected)"
 
 ARM_AUTOMATIC_MULTI_FAILED_AREA_UNNAMED = "arm_automatic_multi_failed_area_unnamed"
+
+PIN_REQUIRED_ARM_KEY = "pin_required_arm"
 
 
 def _count_suffix(*groups: Sequence[ZoneState]) -> str:
@@ -80,6 +82,24 @@ def _translated_validation_error(
     )
 
 
+class ArmAutomaticFailure(NamedTuple):
+    """An automatic-arming error with the catalog key and placeholders it uses."""
+
+    error: HomeAssistantError
+    translation_key: str
+    placeholders: dict[str, str]
+
+
+def _failure(key: str, placeholders: dict[str, str]) -> ArmAutomaticFailure:
+    return ArmAutomaticFailure(_translated_error(key, placeholders), key, placeholders)
+
+
+def _validation_failure(key: str, placeholders: dict[str, str]) -> ArmAutomaticFailure:
+    return ArmAutomaticFailure(
+        _translated_validation_error(key, placeholders), key, placeholders
+    )
+
+
 def arm_automatic_not_armed_error(
     area_id: int,
     snapshot: PanelSnapshot | None,
@@ -90,7 +110,7 @@ def arm_automatic_not_armed_error(
     rolled_back_zones: Sequence[ZoneState],
     still_bypassed_zones: Sequence[ZoneState],
     pin_required: bool,
-) -> HomeAssistantError | ServiceValidationError:
+) -> ArmAutomaticFailure:
     """Return the translated error when automatic arming did not arm an area."""
     area = area_automatic_phrase(area_id, snapshot, entity_name=entity_name)
     zone_phrase = zone_automatic_phrase(zone) if zone is not None else None
@@ -121,18 +141,16 @@ def arm_automatic_not_armed_error(
                     still_zones,
                 )
                 ph = {**placeholders, "still_bypassed_zones": still}
-            return _translated_validation_error(key, ph)
+            return _validation_failure(key, ph)
         if cleared:
             key = _arm_key(
                 "arm_automatic_not_armed_pin_required_rolled_back",
                 area,
                 cleared_zones,
             )
-            return _translated_validation_error(
-                key, {**placeholders, "restored_zones": cleared}
-            )
+            return _validation_failure(key, {**placeholders, "restored_zones": cleared})
         action: PinAction = "arm"
-        return pin_required_error(action)
+        return ArmAutomaticFailure(pin_required_error(action), PIN_REQUIRED_ARM_KEY, {})
 
     if reason == ARM_NOT_SENT_REASON:
         if still and cleared:
@@ -164,7 +182,7 @@ def arm_automatic_not_armed_error(
         else:
             key = _arm_key("arm_automatic_not_armed_disconnected", area)
             ph = placeholders
-        return _translated_error(key, ph)
+        return _failure(key, ph)
 
     if zone_phrase is not None and reason == "bypass was not acknowledged.":
         if still and cleared:
@@ -205,7 +223,7 @@ def arm_automatic_not_armed_error(
         else:
             key = _arm_key("arm_automatic_not_armed_bypass_unconfirmed", area)
             ph = {**placeholders, **_zone_placeholders(zone_phrase)}
-        return _translated_error(key, ph)
+        return _failure(key, ph)
 
     if zone_phrase is not None:
         if still and cleared:
@@ -246,7 +264,7 @@ def arm_automatic_not_armed_error(
         else:
             key = _arm_key("arm_automatic_not_armed_zone", area)
             ph = {**placeholders, **_zone_placeholders(zone_phrase)}
-        return _translated_error(key, ph)
+        return _failure(key, ph)
 
     if still and cleared:
         key = _arm_key(
@@ -260,21 +278,21 @@ def arm_automatic_not_armed_error(
             "restored_zones": cleared,
             "still_bypassed_zones": still,
         }
-        return _translated_error(key, ph)
+        return _failure(key, ph)
     if still:
         key = _arm_key(
             "arm_automatic_not_armed_refused_still_bypassed", area, still_zones
         )
         ph = {**placeholders, "still_bypassed_zones": still}
-        return _translated_error(key, ph)
+        return _failure(key, ph)
     if cleared:
         key = _arm_key(
             "arm_automatic_not_armed_refused_rolled_back", area, cleared_zones
         )
         ph = {**placeholders, "restored_zones": cleared}
-        return _translated_error(key, ph)
+        return _failure(key, ph)
     key = _arm_key("arm_automatic_not_armed_refused", area)
-    return _translated_error(key, placeholders)
+    return _failure(key, placeholders)
 
 
 def arm_automatic_uncertain_error(
@@ -283,7 +301,7 @@ def arm_automatic_uncertain_error(
     *,
     entity_name: str | None,
     bypassed_zones: Sequence[ZoneState],
-) -> HomeAssistantError:
+) -> ArmAutomaticFailure:
     """Return the translated error when the arm result is unknown."""
     area = area_automatic_phrase(area_id, snapshot, entity_name=entity_name)
     placeholders = _area_placeholders(area)
@@ -293,9 +311,9 @@ def arm_automatic_uncertain_error(
             **placeholders,
             "still_bypassed_zones": zone_display_list(list(bypassed_zones)),
         }
-        return _translated_error(key, placeholders)
+        return _failure(key, placeholders)
     key = _arm_key("arm_automatic_uncertain", area)
-    return _translated_error(key, placeholders)
+    return _failure(key, placeholders)
 
 
 def arm_automatic_cancelled_error(
@@ -305,22 +323,22 @@ def arm_automatic_cancelled_error(
     entity_name: str | None,
     bypassed_zones: Sequence[ZoneState],
     arm_sent: bool,
-) -> HomeAssistantError:
+) -> ArmAutomaticFailure:
     """Return the translated error when a disarm cancels automatic arming."""
     area = area_automatic_phrase(area_id, snapshot, entity_name=entity_name)
     placeholders = _area_placeholders(area)
     if not bypassed_zones:
         key = _arm_key("arm_automatic_cancelled", area)
-        return _translated_error(key, placeholders)
+        return _failure(key, placeholders)
     placeholders = {
         **placeholders,
         "still_bypassed_zones": zone_display_list(list(bypassed_zones)),
     }
     if arm_sent:
         key = _arm_key("arm_automatic_cancelled_arm_sent", area, bypassed_zones)
-        return _translated_error(key, placeholders)
+        return _failure(key, placeholders)
     key = _arm_key("arm_automatic_cancelled_bypasses", area, bypassed_zones)
-    return _translated_error(key, placeholders)
+    return _failure(key, placeholders)
 
 
 async def async_arm_automatic_multi_failed_area_label(
@@ -348,7 +366,7 @@ def arm_automatic_multi_failed_error(
     failed_area_names: Sequence[str],
     failed_count: int,
     total_count: int,
-) -> HomeAssistantError:
+) -> ArmAutomaticFailure:
     """Return the translated error when several areas fail automatic arming."""
     key = "arm_automatic_multi_failed"
     placeholders = {
@@ -356,7 +374,7 @@ def arm_automatic_multi_failed_error(
         "total_count": str(total_count),
         "failed_area_names": ", ".join(failed_area_names),
     }
-    return _translated_error(key, placeholders)
+    return _failure(key, placeholders)
 
 
 def zone_bypass_failed_pin_required(err: ZoneBypassFailedError) -> bool:

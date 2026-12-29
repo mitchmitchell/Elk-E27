@@ -66,6 +66,7 @@ if _HAS_DEPS:
     from custom_components.elke27.climate import Elke27Thermostat
     from custom_components.elke27.entity import (
         device_info_for_entry,
+        get_panel_field,
         panel_display_name,
     )
     from custom_components.elke27.light import Elke27Light
@@ -360,6 +361,13 @@ class LightEntityTest(unittest.TestCase):
         assert self._light(LightState(light_id=1, level=30)).is_on is True
         assert self._light(LightState(light_id=1, level=0)).is_on is False
         assert self._light(LightState(light_id=1)).is_on is None
+
+    def test_level_without_state(self) -> None:
+        """Without a state, is_on and brightness follow the typed level alone."""
+        cases = ((0, False, 0), (1, True, 3), (100, True, 255), (None, None, None))
+        for level, is_on, brightness in cases:
+            light = self._light(LightState(light_id=1, level=level))
+            assert (light.is_on, light.brightness) == (is_on, brightness), level
 
     def test_brightness_from_panel_level(self) -> None:
         """Panel level 0-100 maps to HA brightness 0-255 (#91; read 100 is full)."""
@@ -662,6 +670,41 @@ async def test_definition_and_device_class_from_zone_definition(
     entities_panel.set_zone(1, open=False)
     await settle_panel(hass, entities_panel)
     assert _state(hass, FRONT_DOOR) == "off"
+
+
+_TYPED_PANEL = PanelInfo(
+    mac="00:00:5e:00:53:00",
+    model="E27",
+    firmware="1.2.3",
+    serial="1234567890",
+    panel_name="Main Panel",
+)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("name", "Main Panel"),
+        ("mac", "00:00:5e:00:53:00"),
+        ("serial", "1234567890"),
+        ("model", "E27"),
+        ("firmware", "1.2.3"),
+    ],
+)
+def test_get_panel_field_reads_typed_panel_info(field: str, value: str) -> None:
+    """Each panel field comes from the matching PanelInfo attribute."""
+    snapshot = _snapshot(panel=_TYPED_PANEL)
+    assert get_panel_field(snapshot, None, field) == value
+
+
+def test_get_panel_field_override_missing_snapshot_and_unknown_field() -> None:
+    """A configured name wins, no snapshot gives None, an unknown field raises."""
+    snapshot = _snapshot(panel=_TYPED_PANEL)
+    assert get_panel_field(snapshot, "Configured", "name") == "Configured"
+    assert get_panel_field(snapshot, "Configured", "mac") == "00:00:5e:00:53:00"
+    assert get_panel_field(None, None, "serial") is None
+    with pytest.raises(KeyError, match="color"):
+        get_panel_field(snapshot, None, "color")
 
 
 if __name__ == "__main__":

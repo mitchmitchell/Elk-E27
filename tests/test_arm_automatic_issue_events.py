@@ -505,13 +505,13 @@ def _issue_arming_errors() -> list[HomeAssistantError]:
                     rolled_back_zones=rolled,
                     still_bypassed_zones=still,
                     pin_required=pin,
-                )
+                ).error
             )
         for bypassed in lists[1:]:
             errors.append(
                 arm_automatic_uncertain_error(
                     1, snapshot, entity_name=entity, bypassed_zones=bypassed
-                )
+                ).error
             )
             errors.extend(
                 arm_automatic_cancelled_error(
@@ -520,7 +520,7 @@ def _issue_arming_errors() -> list[HomeAssistantError]:
                     entity_name=entity,
                     bypassed_zones=bypassed,
                     arm_sent=sent,
-                )
+                ).error
                 for sent in (True, False)
             )
     return errors

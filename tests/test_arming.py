@@ -24,28 +24,18 @@ if _HAS_DEPS:
     from elke27_lib.client import Elke27Client
     from elke27_lib.errors import (
         Elke27AuthError,
+        Elke27CodeRejectedError,
+        Elke27LinkRequiredError,
+        Elke27LinkSlotsFullError,
+        Elke27PanelError,
         Elke27PinRequiredError,
-        Elke27ProtocolError,
     )
 
     from custom_components.elke27 import _service_mode_to_arm_mode
+    from custom_components.elke27.arming import is_definitive_refusal
+    from custom_components.elke27.errors import panel_error_code
     from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
     from tests.conftest import make_coordinator
-
-
-if _HAS_DEPS:
-
-    class _PanelRejectionError(Elke27ProtocolError):
-        """Stand-in for elke27 0.3.10's Elke27PanelError."""
-
-        MESSAGE = (
-            "Panel rejected the request: area not ready (open or faulted zones) "
-            "(error 11015)."
-        )
-
-        def __init__(self) -> None:
-            super().__init__(self.MESSAGE)
-            self.panel_error_code = 11015
 
 
 def _hub_with_client(client: Any) -> Any:
@@ -141,7 +131,9 @@ class HubArmingTest(unittest.IsolatedAsyncioTestCase):
     async def test_panel_rejection_reason_is_shown_and_logged(self) -> None:
         """A not-ready refusal is a translated user error; the code is logged."""
         client = _client()
-        client.async_arm_area.side_effect = _PanelRejectionError()
+        client.async_arm_area.side_effect = Elke27PanelError(
+            11015, "area not ready (open or faulted zones)"
+        )
         hub = _hub_with_client(client)
         with (
             self.assertLogs(
@@ -221,6 +213,97 @@ class HubArmingTest(unittest.IsolatedAsyncioTestCase):
         hub = _hub_with_client(None)
         assert not await hub.async_arm_area(1, ArmMode.ARMED_AWAY, "1234")
         assert not await hub.async_disarm_area(1, "1234")
+
+
+class _ForeignError(Exception):
+    """An exception outside elke27 that happens to carry a panel_error_code."""
+
+    panel_error_code = 11008
+
+
+def _caused_by(err: BaseException, cause: BaseException) -> BaseException:
+    err.__cause__ = cause
+    return err
+
+
+@pytest.mark.parametrize(
+    ("err", "code"),
+    [
+        (Elke27PanelError(11008, "not authorized"), 11008),
+        (Elke27CodeRejectedError(11037, "invalid PIN"), 11037),
+        (Elke27LinkRequiredError(panel_error_code=11006), 11006),
+        (Elke27LinkSlotsFullError(panel_error_code=11010), 11010),
+        (Elke27LinkRequiredError(), None),
+        (_ForeignError(), None),
+    ],
+    ids=["panel", "code rejected", "link required", "slots full", "no code", "foreign"],
+)
+def test_panel_error_code_reads_public_types(
+    err: BaseException, code: int | None
+) -> None:
+    """Only the public elke27 errors that carry a panel code report one."""
+    assert panel_error_code(err) == code
+
+
+@pytest.mark.parametrize(
+    ("err", "code"),
+    [
+        (
+            _caused_by(HomeAssistantError("x"), Elke27PanelError(11015, "not ready")),
+            11015,
+        ),
+        (
+            _caused_by(
+                HomeAssistantError("x"),
+                _caused_by(ValueError("y"), Elke27PanelError(11015, "not ready")),
+            ),
+            11015,
+        ),
+        (
+            _caused_by(Elke27LinkRequiredError(), Elke27PanelError(11008, "denied")),
+            11008,
+        ),
+        (_caused_by(HomeAssistantError("x"), _ForeignError()), None),
+    ],
+    ids=["one level", "two levels", "codeless public error", "foreign cause"],
+)
+def test_panel_error_code_walks_the_cause_chain(
+    err: BaseException, code: int | None
+) -> None:
+    """The code comes from the first public error in the cause chain that has one."""
+    assert panel_error_code(err) == code
+
+
+@pytest.mark.parametrize(
+    ("err", "definitive"),
+    [
+        (_ForeignError(), False),
+        (Elke27LinkRequiredError(), False),
+        (Elke27LinkRequiredError(panel_error_code=11006), True),
+        (Elke27LinkSlotsFullError(panel_error_code=11010), True),
+        (
+            _caused_by(
+                HomeAssistantError("x"),
+                Elke27LinkRequiredError(panel_error_code=11006),
+            ),
+            True,
+        ),
+        (_caused_by(HomeAssistantError("x"), _ForeignError()), False),
+    ],
+    ids=[
+        "foreign",
+        "link required without code",
+        "link required with code",
+        "slots full with code",
+        "wrapped public error",
+        "wrapped foreign",
+    ],
+)
+def test_definitive_refusal_requires_a_public_code_type(
+    err: BaseException, *, definitive: bool
+) -> None:
+    """A panel code counts as a definitive refusal only on a public elke27 error."""
+    assert is_definitive_refusal(err) is definitive
 
 
 if __name__ == "__main__":

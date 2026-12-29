@@ -15,8 +15,8 @@ from elke27_lib.client import Result
 from elke27_lib.errors import (
     Elke27AuthError,
     Elke27ConnectionError,
+    Elke27PanelError,
     Elke27PinRequiredError,
-    Elke27ProtocolError,
 )
 from elke27_lib.generators.registry import COMMANDS
 import pytest
@@ -256,8 +256,7 @@ class TestHubZoneBypass:
     ) -> None:
         """A panel 11008 code rejection is a translated user error, not a 500."""
         message = "Panel rejected the request: not authorized (error 11008)."
-        err = Elke27ProtocolError(message)
-        err.panel_error_code = 11008  # type: ignore[attr-defined]
+        err = Elke27PanelError(11008, "not authorized", message=message)
         mock_client.client.async_set_zone_bypass.side_effect = err
         caplog.set_level(logging.WARNING, logger=HUB_LOGGER)
         with pytest.raises(ServiceValidationError) as raised:
@@ -277,8 +276,9 @@ class TestHubZoneBypass:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         """Arm and disarm map a panel 11008 code rejection the same way."""
-        err = Elke27ProtocolError("not authorized (error 11008).")
-        err.panel_error_code = 11008  # type: ignore[attr-defined]
+        err = Elke27PanelError(
+            11008, "not authorized", message="not authorized (error 11008)."
+        )
         client = mock_client.client
         client.async_arm_area.side_effect = err
         client.async_disarm_area.side_effect = err
@@ -303,8 +303,7 @@ class TestHubZoneBypass:
     ) -> None:
         """A panel refusal with an unmapped code keeps the library reason."""
         message = "Panel rejected the request: invalid area (error 11033)."
-        err = Elke27ProtocolError(message)
-        err.panel_error_code = 11033  # type: ignore[attr-defined]
+        err = Elke27PanelError(11033, "invalid area", message=message)
         mock_client.client.async_set_zone_bypass.side_effect = err
         with pytest.raises(HomeAssistantError) as raised:
             await hub.async_set_zone_bypass(17, bypassed=True, pin="1234")

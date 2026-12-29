@@ -98,7 +98,7 @@ def test_m2_one_restored_zone_uses_was_restored() -> None:
     )
     assert err_one.translation_key.endswith("_one")
     message = STRINGS["exceptions"][err_one.translation_key]["message"]
-    rendered = message.format(**(err_one.translation_placeholders or {}))
+    rendered = message.format(**err_one.placeholders)
     assert "was restored" in rendered
     assert "were restored" not in rendered
 
@@ -115,7 +115,7 @@ def test_m2_one_restored_zone_uses_was_restored() -> None:
     )
     assert err_two.translation_key.endswith("_other")
     message_two = STRINGS["exceptions"][err_two.translation_key]["message"]
-    rendered_two = message_two.format(**(err_two.translation_placeholders or {}))
+    rendered_two = message_two.format(**err_two.placeholders)
     assert "were restored" in rendered_two
     assert "was restored" not in rendered_two
 
@@ -174,10 +174,10 @@ def test_m6_rollback_summary_is_in_the_translated_issue_description() -> None:
         still_bypassed_zones=[still],
         pin_required=False,
     )
-    assert "restored_zones" in (err.translation_placeholders or {})
-    assert "still_bypassed_zones" in (err.translation_placeholders or {})
+    assert "restored_zones" in err.placeholders
+    assert "still_bypassed_zones" in err.placeholders
     description = STRINGS["issues"][err.translation_key]["description"]
-    rendered = description.format(**(err.translation_placeholders or {}))
+    rendered = description.format(**err.placeholders)
     assert "Front door (1)" in rendered
     assert "was restored" in rendered
     assert "Back door (2)" in rendered
