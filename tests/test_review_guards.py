@@ -965,6 +965,15 @@ def test_commentcheck_license_comment_stands_alone_and_leads(
         ('k: "a\n  # in the string"\n', []),
         ("k: >- # c\n  text # not a comment\n", [1]),
         ("k: |\n  # inside the block\nz: 1  # d\n", [3]),
+        ("k: 'a'#c\n", [1]),
+        ('k: "a"#c\n', [1]),
+        ("k: [a]#c\n", [1]),
+        ("k: {a: b}#c\n", [1]),
+        ("k: [a,#c\n]\n", [1]),
+        ("\ufeff# c\nk: v\n", [1]),
+        ("\ufeffk: 'a'#c\n", [1]),
+        ("k: a#b\n", []),
+        ("k: http://x/#frag\n", []),
     ],
 )
 def test_commentcheck_yaml_apostrophe_in_plain_text_is_not_a_quote(
@@ -1006,6 +1015,8 @@ def test_commentcheck_one_line_exclusion_takes_its_reason(
         (".gitattributes", "  # indented comment here\n* text\n", [1]),
         (".gitattributes", "\t#x foo\n", [1]),
         (".gitignore", "  # indented comment here\n*.tmp\n", []),
+        (".gitignore", "\ufeff# c\n*.tmp\n", [1]),
+        (".gitattributes", "\ufeff# c\n* text\n", [1]),
     ],
 )
 def test_commentcheck_reads_git_dotfiles(

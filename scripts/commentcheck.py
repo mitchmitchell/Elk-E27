@@ -20,12 +20,13 @@ the explanation. A comment is allowed only when it is one of:
   reasons are required).
 
 Shell scripts, ``.gitignore`` and ``.gitattributes`` get none of the config
-allowances. In YAML a ``#`` is a comment only outside every token the PyYAML
-scanner reads, so the apostrophe in ``name: Mitch's job`` is text; a comment on a
-block scalar's ``|`` or ``>`` header line still counts, and a YAML file that does
-not parse fails the check. In ``.gitignore`` only a line that starts with ``#`` is
-a comment; in ``.gitattributes`` so is a line whose first non-blank character is
-``#``.
+allowances. A leading byte order mark is skipped in config files. In YAML the
+first ``#`` on a line outside every token the PyYAML scanner reads is a comment,
+even with no whitespace before it, so the apostrophe in ``name: Mitch's job`` is
+text; a comment on a block scalar's ``|`` or ``>`` header line still counts, and
+a YAML file that does not parse fails the check. In ``.gitignore`` only a line
+that starts with ``#`` is a comment; in ``.gitattributes`` so is a line whose
+first non-blank character is ``#``.
 
 Every other comment is a finding. Existing findings are frozen per file in the
 ``ceiling`` table of ``[tool.elke27.commentcheck]``; the counts must match
@@ -335,17 +336,17 @@ def yaml_hash_indexes(source: str) -> dict[int, int]:
     """
     Return ``{line: column}`` for the ``#`` that starts a YAML comment on a line.
 
-    A ``#`` starts a comment when it opens the line or follows whitespace and lies
-    outside every token span from ``yaml.scan``. Raises YamlError when the source
-    does not parse.
+    The first ``#`` on a line that lies outside every token span from ``yaml.scan``
+    starts a comment, with or without whitespace before it (``k: 'a'#c``). Raises
+    YamlError when the source does not parse.
     """
     spans = _yaml_spans(source)
     found: dict[int, int] = {}
     for number, line in enumerate(source.splitlines(), 1):
         for index, char in enumerate(line):
-            if char != "#" or (index and not line[index - 1].isspace()):
-                continue
-            if not any(begin <= (number, index) < end for begin, end in spans):
+            if char == "#" and not any(
+                begin <= (number, index) < end for begin, end in spans
+            ):
                 found[number] = index
                 break
     return found
@@ -428,6 +429,7 @@ def check_file(path: Path, rel: str) -> list[Finding]:
             ):
                 findings.append(Finding(rel, number, raw.strip()))
         return findings
+    source = source.removeprefix("\ufeff")
     lines = source.splitlines()
     try:
         hashes = hash_indexes(source, syntax=syntax_of(path))
