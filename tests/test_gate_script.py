@@ -41,6 +41,13 @@ GIT_IDENTITY = {
 async def _exec(
     cwd: Path, env: Mapping[str, str], argv: tuple[str, ...]
 ) -> tuple[int, str]:
+    """
+    Run ``argv`` without a shell and return its exit status and output.
+
+    This uses asyncio's exec API, driven by ``asyncio.run`` in ``_run``, because
+    ruff S603 flags every ``subprocess.run`` whose argv is computed; the argv
+    here is a tuple, never a shell string, so the call runs the same way.
+    """
     process = await asyncio.create_subprocess_exec(
         *argv,
         cwd=cwd,
@@ -49,7 +56,7 @@ async def _exec(
         stderr=asyncio.subprocess.STDOUT,
     )
     output, _ = await process.communicate()
-    return process.returncode or 0, output.decode()
+    return await process.wait(), output.decode()
 
 
 def _run(cwd: Path, *argv: str, **env: str) -> tuple[int, str]:
@@ -295,3 +302,62 @@ def test_gate_comments_step_fails_closed_without_origin_main(
         pytest.fail(f"rc {rc}: {output}")
     if "gate: comments FAILED" not in output:
         pytest.fail(output)
+
+
+def _write_config(
+    repo: Path, paths: list[str], exclude: list[str], ceilings: Mapping[str, int]
+) -> None:
+    rows = "".join(f'"{rel}" = {value}\n' for rel, value in ceilings.items())
+    quoted = ", ".join(f'"{entry}"' for entry in paths)
+    excluded = ", ".join(f'"{entry}"' for entry in exclude)
+    (repo / "commentcheck.toml").write_text(
+        f"[tool.elke27.commentcheck]\npaths = [{quoted}]\nexclude = [{excluded}]\n"
+        f"[tool.elke27.commentcheck.ceiling]\n{rows}",
+        encoding="utf-8",
+    )
+
+
+def test_commentcheck_base_rejects_a_new_exclusion(ceiling_repo: Path) -> None:
+    """Excluding a scanned file to drop its findings fails against the base."""
+    _write_config(ceiling_repo, ["pkg"], ["pkg/a.py"], {})
+    rc, output = _commentcheck(ceiling_repo, "--base", "origin/main")
+    if rc != 1 or "exclude: pkg/a.py was added; the scanned scope only grows" not in (
+        output
+    ):
+        pytest.fail(f"rc {rc}: {output}")
+
+
+def test_commentcheck_base_rejects_dropping_a_scanned_path(ceiling_repo: Path) -> None:
+    """Dropping a path that still exists from ``paths`` fails against the base."""
+    _write_config(ceiling_repo, [], [], {})
+    rc, output = _commentcheck(ceiling_repo, "--base", "origin/main")
+    if rc != 1 or "paths: pkg was removed; the scanned scope only grows" not in output:
+        pytest.fail(f"rc {rc}: {output}")
+
+
+def test_commentcheck_base_allows_dropping_a_deleted_path(ceiling_repo: Path) -> None:
+    """A path whose files are gone may leave ``paths`` with its ceiling."""
+    shutil.rmtree(ceiling_repo / "pkg")
+    _write_config(ceiling_repo, [], [], {})
+    rc, output = _commentcheck(ceiling_repo, "--base", "origin/main")
+    if rc != 0 or "none new" not in output:
+        pytest.fail(f"rc {rc}: {output}")
+
+
+def test_commentcheck_base_allows_the_scope_to_grow(ceiling_repo: Path) -> None:
+    """A new path, or a dropped exclusion, widens the scan and passes."""
+    (ceiling_repo / "more").mkdir()
+    (ceiling_repo / "more" / "b.py").write_text("b = 1\n", encoding="utf-8")
+    _write_config(ceiling_repo, ["pkg", "more"], [], {"pkg/a.py": 2})
+    rc, output = _commentcheck(ceiling_repo, "--base", "origin/main")
+    if rc != 0 or "none new" not in output:
+        pytest.fail(f"new path: rc {rc}: {output}")
+    _commit_all(ceiling_repo, "widen")
+    _git(ceiling_repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _write_config(ceiling_repo, ["pkg", "more"], ["more/b.py"], {"pkg/a.py": 2})
+    _commit_all(ceiling_repo, "exclude b")
+    _git(ceiling_repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _write_config(ceiling_repo, ["pkg", "more"], [], {"pkg/a.py": 2})
+    rc, output = _commentcheck(ceiling_repo, "--base", "origin/main")
+    if rc != 0 or "none new" not in output:
+        pytest.fail(f"rc {rc}: {output}")

@@ -71,6 +71,17 @@ def _dotted(node: ast.AST) -> str | None:
     return None
 
 
+def _handed(node: ast.expr) -> list[ast.expr]:
+    """Return the expressions an argument passes on, through stars and displays."""
+    if isinstance(node, ast.Starred):
+        return _handed(node.value)
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return [inner for element in node.elts for inner in _handed(element)]
+    if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+        return _handed(node.elt)
+    return [node]
+
+
 class _Scanner:
     """Resolve import aliases and sleep/clock aliases (any scope) in one module."""
 
@@ -123,12 +134,18 @@ class _Scanner:
         ]
 
     def wrapped_sleeps(self) -> list[int]:
-        """Sleeps handed straight to ``gather``, ``wait_for`` or ``shield``."""
+        """
+        Sleeps handed to ``gather``, ``wait_for`` or ``shield``.
+
+        Positional and keyword arguments both count, and a starred argument, a
+        list, tuple or set display, or a comprehension is looked through.
+        """
         return [
             arg.lineno
             for node in ast.walk(self.tree)
             if isinstance(node, ast.Call) and self.qualify(node.func) in SLEEP_WRAPPERS
-            for arg in node.args
+            for given in [*node.args, *(k.value for k in node.keywords)]
+            for arg in _handed(given)
             if isinstance(arg, ast.Call) and self.qualify(arg.func) == "asyncio.sleep"
         ]
 
@@ -221,6 +238,26 @@ def test_integration_never_yields_with_sleep_zero() -> None:
     }
     if found:
         pytest.fail(f"asyncio.sleep(0) in the integration: {sorted(found)}")
+
+
+def test_scanner_sees_wrapped_sleeps_by_keyword_or_star(tmp_path: Path) -> None:
+    """A sleep passed by keyword, starred, in a display or a comprehension counts."""
+    module = tmp_path / "test_sample.py"
+    module.write_text(
+        "import asyncio\n"
+        "async def f(other, done):\n"
+        "    await asyncio.wait_for(fut=asyncio.sleep(5), timeout=1)\n"
+        "    await asyncio.gather(*[asyncio.sleep(1), asyncio.sleep(2)])\n"
+        "    await asyncio.gather(*(asyncio.sleep(n) for n in range(3)))\n"
+        "    await asyncio.gather(*[asyncio.sleep(n) for n in range(3)])\n"
+        "    await asyncio.shield(arg=asyncio.sleep(1))\n"
+        "    await asyncio.gather(*(asyncio.sleep(1),))\n"
+        "    await asyncio.gather(other(), *[done()], return_exceptions=True)\n",
+        encoding="utf-8",
+    )
+    found = sorted(_scanner(module).wrapped_sleeps())
+    if found != [3, 4, 4, 5, 6, 7, 8]:
+        pytest.fail(f"{found}")
 
 
 def test_scanner_counts_each_form(tmp_path: Path) -> None:

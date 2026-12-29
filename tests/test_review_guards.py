@@ -173,25 +173,32 @@ LEGACY_TEST_MODULE_IMPORTS = {
 }
 
 
-_TEST_PACKAGES = {"", "tests"}
+_TEST_PACKAGES = {"tests"}
+
+
+def _is_own_test_module(module: str, *, relative: bool = False) -> bool:
+    """Return True for ``test_x``, ``tests.test_x`` or a relative ``.test_x``."""
+    parts = module.split(".")
+    return parts[-1].startswith("test_") and (
+        relative or len(parts) == 1 or parts[0] in _TEST_PACKAGES
+    )
 
 
 def _imported_test_modules(path: Path) -> set[str]:
     """
-    Return every test module imported, in any import form.
+    Return every test module of this repo imported, in any import form.
 
     Covers import tests.test_x, import test_x, from tests.test_x import y,
-    from tests import test_x and from . import test_x.
+    from tests import test_x and from . import test_x. A ``test_`` module of
+    another package (``third_party.test_utils``) is not one of ours.
     """
     found: set[str] = set()
     for node in ast.walk(_tree(path)):
         if isinstance(node, ast.Import):
-            found |= {
-                a.name for a in node.names if a.name.split(".")[-1].startswith("test_")
-            }
+            found |= {a.name for a in node.names if _is_own_test_module(a.name)}
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
-            if module.split(".")[-1].startswith("test_"):
+            if module and _is_own_test_module(module, relative=bool(node.level)):
                 found.add(module)
             elif node.level or module in _TEST_PACKAGES:
                 prefix = f"{module}." if module else "." * node.level
@@ -201,6 +208,32 @@ def _imported_test_modules(path: Path) -> set[str]:
                     if a.name.startswith("test_")
                 }
     return found
+
+
+def test_imported_test_modules_counts_only_this_repos_tests(tmp_path: Path) -> None:
+    """Our own test modules count in every import form; another package's do not."""
+    module = tmp_path / "test_sample.py"
+    module.write_text(
+        "import tests.test_a\n"
+        "import test_b\n"
+        "from tests.test_c import helper\n"
+        "from tests import test_d\n"
+        "from . import test_e\n"
+        "from .test_f import helper\n"
+        "import third_party.test_utils\n"
+        "from third_party.test_utils import helper\n"
+        "from third_party import test_utils\n"
+        "import tests.helpers\n",
+        encoding="utf-8",
+    )
+    assert _imported_test_modules(module) == {
+        "tests.test_a",
+        "test_b",
+        "tests.test_c",
+        "tests.test_d",
+        ".test_e",
+        "test_f",
+    }
 
 
 def test_no_helper_imports_between_test_modules() -> None:
@@ -847,7 +880,7 @@ def test_commentcheck_toml_exclusion_reason_needs_no_space(tmp_path: Path) -> No
     assert [f.line for f in commentcheck.check_file(sample, "sample.toml")] == [3]
 
 
-def test_exclusion_entry_lines_requires_hashes_and_rejects_the_yaml_rule() -> None:
+def test_exclusion_entry_lines_need_toml_comment_columns() -> None:
     """A TOML exclude entry whose ``#`` touches the comma needs TOML comment columns."""
     source = (
         'extend-exclude = [\n    "scripts/vendored.py",# vendored upstream file\n'
@@ -858,8 +891,6 @@ def test_exclusion_entry_lines_requires_hashes_and_rejects_the_yaml_rule() -> No
     yaml_hashes = commentcheck.hash_indexes(source, syntax="yaml")
     assert commentcheck.exclusion_entry_lines(lines, toml_hashes) == {2, 3}
     assert commentcheck.exclusion_entry_lines(lines, yaml_hashes) == set()
-    with pytest.raises(TypeError):
-        commentcheck.exclusion_entry_lines(lines)
 
 
 def test_commentcheck_flags_a_new_comment_in_the_dev_ha_config(tmp_path: Path) -> None:
@@ -1084,7 +1115,7 @@ def test_commentcheck_base_without_git_raises_instead_of_blaming_the_base(
     cfg.write_text("[tool.elke27.commentcheck]\n", encoding="utf-8")
     monkeypatch.setenv("PATH", str(tmp_path))
     with pytest.raises(FileNotFoundError):
-        commentcheck.base_ceilings(cfg, "HEAD")
+        commentcheck.base_config(cfg, "HEAD")
 
 
 def test_lint_workflow_fetches_full_history() -> None:
@@ -1272,6 +1303,42 @@ GUARD_EXCEPTION = re.compile(
 )
 _GUARD_EXCEPTION_START = re.compile(r"#\s*guard-exception\b")
 _MIN_REASON_WORDS = 3
+GUARD_APPROVERS = frozenset({"Mitch", "Architect"})
+_APPROVER_KEYS = frozenset(name.casefold() for name in GUARD_APPROVERS)
+
+
+def _approved(match: re.Match[str]) -> bool:
+    return match["approver"].casefold() in _APPROVER_KEYS
+
+
+def _statement_spans(tree: ast.Module) -> list[tuple[int, int]]:
+    """
+    Return ``(first, last)`` lines of every statement in ``tree``.
+
+    A compound statement (``with``, ``if``, ``def``, ``class``, ``match`` ...)
+    spans only its header, so an exception on it never covers its body.
+    """
+    spans: list[tuple[int, int]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.stmt):
+            continue
+        last = node.end_lineno or node.lineno
+        body = getattr(node, "body", None)
+        if isinstance(node, ast.Match):
+            last = node.cases[0].pattern.lineno - 1
+        elif isinstance(body, list) and body:
+            last = body[0].lineno - 1
+        spans.append((node.lineno, max(node.lineno, last)))
+    return spans
+
+
+def _statement_lines(spans: list[tuple[int, int]], line: int) -> range:
+    """Return the lines of the innermost statement on ``line``, or just ``line``."""
+    holding = [(first, last) for first, last in spans if first <= line <= last]
+    if not holding:
+        return range(line, line + 1)
+    first, last = min(holding, key=lambda span: span[1] - span[0])
+    return range(first, last + 1)
 
 
 def _comment_tokens(path: Path) -> list[tokenize.TokenInfo]:
@@ -1284,8 +1351,14 @@ def _comment_tokens(path: Path) -> list[tokenize.TokenInfo]:
 
 
 def _guard_exception_lines(path: Path, guard: str) -> set[int]:
-    """Return the lines that carry a valid, unexpired exception for ``guard``."""
+    """
+    Return the lines a valid, unexpired, approved exception for ``guard`` covers.
+
+    An exception covers every line of the statement it sits on, from its AST
+    ``lineno`` to ``end_lineno`` (only the header of a compound statement).
+    """
     today = dt.datetime.now(tz=dt.UTC).date()
+    spans: list[tuple[int, int]] | None = None
     lines: set[int] = set()
     for tok in _comment_tokens(path):
         match = GUARD_EXCEPTION.search(tok.string)
@@ -1294,8 +1367,11 @@ def _guard_exception_lines(path: Path, guard: str) -> set[int]:
             and match["guard"] == guard
             and len(match["reason"].split()) >= _MIN_REASON_WORDS
             and dt.date.fromisoformat(match["expires"]) >= today
+            and _approved(match)
         ):
-            lines.add(tok.start[0])
+            if spans is None:
+                spans = _statement_spans(_tree(path))
+            lines.update(_statement_lines(spans, tok.start[0]))
     return lines
 
 
@@ -1311,6 +1387,9 @@ def _guard_exception_problems(path: Path, today: dt.date) -> list[tuple[int, str
         elif dt.date.fromisoformat(match["expires"]) < today:
             expired = f"guard exception expired {match['expires']}"
             problems.append((tok.start[0], expired))
+        elif not _approved(match):
+            unknown = f"guard exception approver {match['approver']!r} is not allowed"
+            problems.append((tok.start[0], unknown))
     return problems
 
 
@@ -1319,7 +1398,8 @@ def test_guard_exceptions_are_well_formed_and_unexpired() -> None:
     A guard exception sits on the offending line in one exact form.
 
     ``# guard-exception: <guard> - <reason, 3+ words> - expires YYYY-MM-DD -
-    approved by <named human>``. An expired or malformed one fails here, so an
+    approved by <approver>``, where the approver is one of ``GUARD_APPROVERS``
+    (case-folded). An expired, malformed or unapproved one fails here, so an
     exception cannot outlive its approval.
     """
     today = dt.datetime.now(tz=dt.UTC).date()
@@ -1334,7 +1414,7 @@ def test_guard_exceptions_are_well_formed_and_unexpired() -> None:
 def test_guard_exception_check_flags_malformed_and_expired(tmp_path: Path) -> None:
     """The form check reports an expired, a short-reason and a bare exception."""
     head = "  # guard-exception: private-access - "
-    tail = " - approved by Mitch Mitchell\n"
+    tail = " - approved by Mitch\n"
     module = tmp_path / "test_sample.py"
     module.write_text(
         f"a = 1{head}seam lands in #999 - expires 2999-01-01{tail}"
@@ -1348,6 +1428,80 @@ def test_guard_exception_check_flags_malformed_and_expired(tmp_path: Path) -> No
         (3, "malformed guard exception"),
         (4, "malformed guard exception"),
     ]
+
+
+_EXCEPTION_HEAD = "  # guard-exception: private-access - seam lands in #999"
+
+
+def _approved_by(tmp_path: Path, approver: str) -> Path:
+    module = tmp_path / "test_sample.py"
+    module.write_text(
+        f"patch.object(m, '_a'){_EXCEPTION_HEAD} - expires 2999-01-01"
+        f" - approved by {approver}\n",
+        encoding="utf-8",
+    )
+    return module
+
+
+@pytest.mark.parametrize("approver", ["Mitch", "Architect", "mitch", "ARCHITECT"])
+def test_guard_exception_approved_by_mitch_or_architect_counts(
+    tmp_path: Path, approver: str
+) -> None:
+    """Mitch or Architect, in any case, can approve an exception."""
+    module = _approved_by(tmp_path, approver)
+    assert _guard_exception_problems(module, dt.date(2026, 11, 26)) == []
+    assert _guard_exception_lines(module, "private-access") == {1}
+
+
+@pytest.mark.parametrize(
+    ("approver", "problem"),
+    [
+        ("mitch's friend", 'guard exception approver "mitch\'s friend" is not allowed'),
+        ("Mitch Mitchell", "guard exception approver 'Mitch Mitchell' is not allowed"),
+        ("Claude", "guard exception approver 'Claude' is not allowed"),
+        ("", "malformed guard exception"),
+    ],
+)
+def test_guard_exception_by_anyone_else_fails_and_does_not_count(
+    tmp_path: Path, approver: str, problem: str
+) -> None:
+    """Any other approver, or none, fails on its line and exempts nothing."""
+    module = _approved_by(tmp_path, approver)
+    assert _guard_exception_problems(module, dt.date(2026, 11, 26)) == [(1, problem)]
+    assert _guard_exception_lines(module, "private-access") == set()
+
+
+def test_guard_exception_covers_its_whole_statement(tmp_path: Path) -> None:
+    """An exception covers each line of its statement, and only that statement."""
+    tail = " - expires 2999-01-01 - approved by Architect\n"
+    module = tmp_path / "test_sample.py"
+    module.write_text(
+        "def f(m):\n"
+        f"    patch.object({_EXCEPTION_HEAD}{tail}"
+        "        m,\n"
+        "        '_a',\n"
+        "    )\n"
+        "    patch.multiple(\n"
+        "        m,\n"
+        f"        _b=1,\n"
+        f"    ){_EXCEPTION_HEAD}{tail}"
+        f"    with patch.object(m, '_c'):{_EXCEPTION_HEAD}{tail}"
+        "        patch.object(m, '_d')\n"
+        "    patch.object(m, '_e')\n",
+        encoding="utf-8",
+    )
+    assert _guard_exception_lines(module, "private-access") == {
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+    }
+    assert _private_reach_lines(module, in_tests=True) == [11, 12]
 
 
 privacc = _load_script("privacc")
@@ -1508,9 +1662,9 @@ def test_guard_exception_exempts_only_its_own_line(tmp_path: Path) -> None:
     module = tmp_path / "test_sample.py"
     module.write_text(
         "patch.object(m, '_a')  # guard-exception: private-access - seam lands "
-        "in #999 - expires 2999-01-01 - approved by Mitch Mitchell\n"
+        "in #999 - expires 2999-01-01 - approved by Mitch\n"
         "patch.object(m, '_b')  # guard-exception: private-access - seam lands "
-        "in #999 - expires 2000-01-01 - approved by Mitch Mitchell\n"
+        "in #999 - expires 2000-01-01 - approved by Mitch\n"
         "patch.object(m, '_c')\n",
         encoding="utf-8",
     )
