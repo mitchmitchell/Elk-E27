@@ -22,6 +22,7 @@ from elke27_lib import (
 from elke27_lib.client import Elke27Client
 from elke27_lib.errors import (
     E27Error,
+    Elke27CommandOutcomeUnknownError,
     Elke27Error,
     Elke27LinkRequiredError,
     Elke27PinRequiredError,
@@ -1628,10 +1629,8 @@ def _confirmed_area_ids(event: Any) -> tuple[int, ...]:
 
 
 def _is_outcome_unknown(err: BaseException) -> bool:
-    """Return True for Elke27CommandOutcomeUnknownError (elke27 0.3.14+)."""
-    return any(
-        cls.__name__ == "Elke27CommandOutcomeUnknownError" for cls in type(err).__mro__
-    )
+    """Return True when elke27 could not tell whether the command took effect."""
+    return isinstance(err, Elke27CommandOutcomeUnknownError)
 
 
 def _log_command_failure(

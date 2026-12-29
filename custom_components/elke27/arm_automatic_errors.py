@@ -20,12 +20,7 @@ from .arming import (
     zone_display_list,
 )
 from .const import DOMAIN
-from .errors import (
-    PinAction,
-    homeassistant_error,
-    pin_required_error,
-    service_validation_error,
-)
+from .errors import homeassistant_error, service_validation_error
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -36,8 +31,6 @@ if TYPE_CHECKING:
 ARM_NOT_SENT_REASON = "the arm command was not sent (the panel is not connected)"
 
 ARM_AUTOMATIC_MULTI_FAILED_AREA_UNNAMED = "arm_automatic_multi_failed_area_unnamed"
-
-PIN_REQUIRED_ARM_KEY = "pin_required_arm"
 
 
 def _count_suffix(*groups: Sequence[ZoneState]) -> str:
@@ -149,8 +142,7 @@ def arm_automatic_not_armed_error(
                 cleared_zones,
             )
             return _validation_failure(key, {**placeholders, "restored_zones": cleared})
-        action: PinAction = "arm"
-        return ArmAutomaticFailure(pin_required_error(action), PIN_REQUIRED_ARM_KEY, {})
+        return _validation_failure("pin_required_arm", {})
 
     if reason == ARM_NOT_SENT_REASON:
         if still and cleared:

@@ -3,39 +3,27 @@
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
-import sys
 from typing import Any
 import unittest
 from unittest.mock import MagicMock, create_autospec
 
+from elke27_lib import ArmMode
+from elke27_lib.client import Elke27Client
+from elke27_lib.errors import (
+    Elke27AuthError,
+    Elke27CodeRejectedError,
+    Elke27LinkRequiredError,
+    Elke27LinkSlotsFullError,
+    Elke27PanelError,
+    Elke27PinRequiredError,
+)
 import pytest
 
-_HAS_DEPS = all(
-    importlib.util.find_spec(name) is not None
-    for name in ("homeassistant", "elke27_lib")
-)
-
-if _HAS_DEPS:
-    sys.path.insert(0, str(Path(__file__).parents[1]))
-
-    from elke27_lib import ArmMode
-    from elke27_lib.client import Elke27Client
-    from elke27_lib.errors import (
-        Elke27AuthError,
-        Elke27CodeRejectedError,
-        Elke27LinkRequiredError,
-        Elke27LinkSlotsFullError,
-        Elke27PanelError,
-        Elke27PinRequiredError,
-    )
-
-    from custom_components.elke27 import _service_mode_to_arm_mode
-    from custom_components.elke27.arming import is_definitive_refusal
-    from custom_components.elke27.errors import panel_error_code
-    from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-    from tests.conftest import make_coordinator
+from custom_components.elke27 import _service_mode_to_arm_mode
+from custom_components.elke27.arming import is_definitive_refusal
+from custom_components.elke27.errors import panel_error_code
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from tests.conftest import make_coordinator
 
 
 def _hub_with_client(client: Any) -> Any:
@@ -49,7 +37,6 @@ def _client() -> Any:
     return create_autospec(Elke27Client, instance=True)
 
 
-@unittest.skipUnless(_HAS_DEPS, "homeassistant and elke27 are required")
 class HubArmingTest(unittest.IsolatedAsyncioTestCase):
     """Test that the hub calls the elke27 arm API with the right arguments."""
 
