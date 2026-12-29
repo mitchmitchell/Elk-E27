@@ -98,19 +98,13 @@ async def test_panel_device_name_is_the_reported_panel_name(
     mock_config_entry: MockConfigEntry,
 ) -> None:
     """The panel device takes the name the panel reports, not the entry title."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        title="Garage Entry",
-        unique_id=mock_config_entry.unique_id,
-        data=mock_config_entry.data,
-    )
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(mock_config_entry, title="Garage Entry")
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
-    coordinator = entry.runtime_data.coordinator
+    coordinator = mock_config_entry.runtime_data.coordinator
     device = dr.async_get(hass).async_get(coordinator.panel_device_id)
     assert device is not None
-    assert entry.title == "Garage Entry"
     assert device.name == "Test Panel"
 
 
