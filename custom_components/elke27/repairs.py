@@ -262,7 +262,6 @@ class ZonesNotOnPanelFlow(_EntryFlow):
                     registry.async_remove(reg.entity_id)
         retired = not_on_panel_entries(self.hass, entry, Platform.BINARY_SENSOR)
         if not retired:
-            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
             return self.async_create_entry(data={})
         self._shown = frozenset(reg.id for _numeric_id, reg in retired)
         return self._show(

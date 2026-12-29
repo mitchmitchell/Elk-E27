@@ -531,7 +531,7 @@ async def _start_flow(
     manager: RepairsFlowManager, entry: MockConfigEntry
 ) -> dict[str, Any]:
     result = await manager.async_init(
-        DOMAIN, data={"issue_id": not_on_panel_issue_id(entry.entry_id)}
+        DOMAIN, context={"issue_id": not_on_panel_issue_id(entry.entry_id)}
     )
     return dict(result)
 
@@ -675,9 +675,12 @@ async def test_zone_deleted_by_fix_flow_comes_back_when_listed_again(
 
 
 async def test_inventory_reconciles_once_per_session(
-    hass: HomeAssistant, entry: MockConfigEntry, router: PanelRouter
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    router: PanelRouter,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Zone events in one session don't rescan or re-disable a re-enabled zone."""
+    """A re-enabled zone stays enabled until the reload starts a new session."""
     orphan = _orphan(hass, entry)
     panel = _panel(1)
     router.panel = panel
@@ -701,3 +704,15 @@ async def test_inventory_reconciles_once_per_session(
     current = registry.async_get(orphan.entity_id)
     assert current is not None
     assert current.disabled_by is None
+    before_reload = _entity_warnings(caplog)
+    assert len(before_reload) == 1
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await hass.async_block_till_done()
+    await settle_panel(hass, panel)
+
+    current = registry.async_get(orphan.entity_id)
+    assert current is not None
+    assert current.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert len(_entity_warnings(caplog)) == len(before_reload) + 1
+    assert _issue(hass, entry) is not None

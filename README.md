@@ -1056,6 +1056,10 @@ on its own. Diagnostics list the zones as `zones_not_on_panel`.
   first; submitting deletes only those, along with their history link.
 - **To keep them:** close the issue's screen. The entities stay disabled, with any names,
   areas and settings you gave them.
+- **If you enable one again** while the panel still leaves the zone out, Home Assistant
+  reloads the integration about 30 seconds later, and the new session disables it again
+  with another `WARNING`. This is expected. Add the zone back on the panel instead, or
+  delete the entity through the issue.
 - **If the zone comes back on the panel,** its entity is turned back on the next time the
   panel connects, and the issue clears. Home Assistant reloads the integration shortly after
   to show it again.
