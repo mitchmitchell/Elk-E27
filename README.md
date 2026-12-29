@@ -5,9 +5,6 @@
 
 # Elk E27 Alarm Engine Integration for Home Assistant
 
-<!-- ha-marketplace:exclude-start -->
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
-<!-- ha-marketplace:exclude-end -->
 [![GitHub release](https://img.shields.io/github/v/release/ElkProducts/Elk-E27)](https://github.com/ElkProducts/Elk-E27/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -20,7 +17,7 @@ through the [`elke27`](https://github.com/mitchmitchell/elke27) Python library
 ([PyPI](https://pypi.org/project/elke27/)).
 
 > **Official repository:** [ElkProducts/Elk-E27](https://github.com/ElkProducts/Elk-E27).
-> Add only that repository in the Marketplace or in HACS, not the development repository
+> Add only that repository in the Marketplace, not the development repository
 > ([mitchmitchell/Elk-E27](https://github.com/mitchmitchell/Elk-E27)) as well.
 
 ## Quick start

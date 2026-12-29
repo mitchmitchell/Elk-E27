@@ -62,7 +62,7 @@ from custom_components.elke27.migration import (
     record_issue_id,
     validate_legacy_migration_record,
 )
-from homeassistant.components.repairs import repairs_flow_manager
+from homeassistant.components.repairs import RepairsFlowManager, repairs_flow_manager
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.data_entry_flow import FlowResultType
@@ -1935,7 +1935,7 @@ def test_issue_variant_never_leaves_a_placeholder_empty(
 _STRINGS_DIR = Path(__file__).parent.parent / "custom_components/elke27"
 
 
-async def _flow_manager(hass: HomeAssistant) -> Any:
+async def _flow_manager(hass: HomeAssistant) -> RepairsFlowManager:
     assert await async_setup_component(hass, "repairs", {})
     return repairs_flow_manager(hass)
 

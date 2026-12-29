@@ -19,5 +19,3 @@ updates:
       # Dependabot should not update Home Assistant or the test packages pinned to match it; they move together with the homeassistant key in hacs.json
       - dependency-name: "homeassistant"
       - dependency-name: "pytest-homeassistant"
-      - dependency-name: "pytest-cov"
-      - dependency-name: "pytest-timeout"

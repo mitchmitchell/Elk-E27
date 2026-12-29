@@ -92,6 +92,28 @@ async def test_setup_registers_the_panel_device_fields(
     assert device.connections == {("mac", format_mac(PANEL_MAC))}
 
 
+@pytest.mark.usefixtures("mock_client")
+async def test_panel_device_name_is_the_reported_panel_name(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """The panel device takes the name the panel reports, not the entry title."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Garage Entry",
+        unique_id=mock_config_entry.unique_id,
+        data=mock_config_entry.data,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data.coordinator
+    device = dr.async_get(hass).async_get(coordinator.panel_device_id)
+    assert device is not None
+    assert entry.title == "Garage Entry"
+    assert device.name == "Test Panel"
+
+
 @pytest.mark.parametrize("layout", ["via_device", "child"])
 @pytest.mark.usefixtures("mock_client")
 async def test_setup_raises_no_device_info_frame_warning(
