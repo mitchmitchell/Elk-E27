@@ -21,6 +21,8 @@ from .const import (
 from .identity import is_placeholder_serial
 
 if TYPE_CHECKING:
+    from elke27_lib import DiscoveredPanel
+
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
@@ -44,15 +46,9 @@ def normalize_panel_mac(value: Any) -> str | None:
     return cleaned
 
 
-def panel_mac_from_discovered(panel: Any) -> str | None:
-    """Return the normalized MAC from a discovery result object or dict."""
-    if panel is None:
-        return None
-    if isinstance(panel, dict):
-        raw = panel.get("panel_mac") or panel.get("mac")
-    else:
-        raw = getattr(panel, "panel_mac", None) or getattr(panel, "mac", None)
-    return normalize_panel_mac(raw)
+def panel_mac_from_discovered(panel: DiscoveredPanel | None) -> str | None:
+    """Return the normalized MAC from a discovery reply, or None without one."""
+    return normalize_panel_mac(panel.panel_mac) if panel is not None else None
 
 
 async def async_discover_panel_mac(host: str) -> str | None:

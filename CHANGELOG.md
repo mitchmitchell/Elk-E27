@@ -30,6 +30,13 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   [Action targets](README.md#to-021).
   ([#257](https://github.com/mitchmitchell/Elk-E27/issues/257))
 
+### Fixed
+- Setup with **Discover panels**: if the network scan fails, for example on a socket
+  error, setup now opens manual setup with *"No panels were discovered…"* instead of an
+  unexpected-error screen. The panel list no longer reserves a place for a model, which the
+  scan never reports, so the labels are unchanged.
+  ([#250](https://github.com/mitchmitchell/Elk-E27/issues/250))
+
 ### Development
 - Test against Home Assistant 2026.12.4 with `pytest-homeassistant` 2026.12.4, Home
   Assistant's own test package, which replaces `pytest-homeassistant-custom-component`

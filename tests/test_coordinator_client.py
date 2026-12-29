@@ -10,7 +10,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, patch
 
-from elke27_lib import ArmMode, Elke27Event, EventType, PanelInfo
+from elke27_lib import ArmMode, DiscoveredPanel, Elke27Event, EventType, PanelInfo
 from elke27_lib.client import Result
 from elke27_lib.errors import (
     Elke27AuthError,
@@ -166,6 +166,31 @@ class TestHubPanelName:
         await disconnect_link(mock_client)
         assert coordinator.client is None
         assert coordinator.panel_name == "Configured"
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+    async def test_panel_name_falls_back_to_stored_discovered_panel(
+        self,
+        hass: HomeAssistant,
+        mock_config_entry: MockConfigEntry,
+        mock_client: ClientHarness,
+    ) -> None:
+        """A panel stored as a DiscoveredPanel dict gives the configured name."""
+        mock_client.snapshot = dataclasses.replace(
+            mock_client.snapshot, panel=PanelInfo(mac=PANEL_MAC)
+        )
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            title=mock_config_entry.title,
+            unique_id=PANEL_MAC,
+            data={
+                **mock_config_entry.data,
+                CONF_PANEL: dataclasses.asdict(
+                    DiscoveredPanel(host="192.0.2.20", port=2101, panel_name="Kitchen")
+                ),
+            },
+        )
+        await setup_entry(hass, entry)
+        assert entry.runtime_data.coordinator.panel_name == "Kitchen"
         assert await hass.config_entries.async_unload(entry.entry_id)
 
     async def test_get_snapshot_uses_public_api(

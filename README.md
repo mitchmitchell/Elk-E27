@@ -319,14 +319,14 @@ Configuration happens entirely in the UI. There is no YAML.
 #### Discover panels
 
 - If **one** panel is found, you only need to enter the **access code** and **passphrase**.
-- If **several** panels are found, pick one from the list. Each entry shows its name, model,
-  MAC and IP, and panels you have already added are marked *(already configured)*. Then enter
-  the access code and passphrase on the next form. Picking a panel that is already
-  configured stops the setup before that form.
+- If **several** panels are found, pick one from the list. Each entry shows its name (or
+  serial number), MAC and IP, and panels you have already added are marked *(already
+  configured)*. Then enter the access code and passphrase on the next form. Picking a panel
+  that is already configured stops the setup before that form.
 - Choose **Rescan for panels** if your panel isn't listed. Rescan needs no access code or
   passphrase.
-- If no panels are found, you'll see *"No panels were discovered…"*. Rescan, or go back and
-  use manual setup.
+- If no panels are found, or the scan itself fails, the manual setup form opens with
+  *"No panels were discovered…"*. Enter the panel's IP address there.
 
 #### Manual setup
 

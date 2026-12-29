@@ -6,13 +6,11 @@ from __future__ import annotations
 import dataclasses
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, call, create_autospec, patch
 
-from elke27_lib import LinkKeys
+from elke27_lib import DiscoveredPanel, LinkKeys
 from elke27_lib.client import ClientConfig, Elke27Client
-from elke27_lib.discovery import AIOELKDiscovery
 from elke27_lib.errors import (
     E27Timeout,
     Elke27AuthError,
@@ -21,6 +19,7 @@ from elke27_lib.errors import (
     Elke27Error,
     Elke27InvalidArgument,
     Elke27LinkRequiredError,
+    Elke27LinkSlotsFullError,
     Elke27LinkTimeoutError,
     Elke27ProtocolError,
     Elke27TimeoutError,
@@ -29,6 +28,7 @@ from elke27_lib.errors import (
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.elke27 import config_flow as config_flow_module
 from custom_components.elke27.config_flow import (
     CONF_ACCESS_CODE,
     CONF_PANEL,
@@ -42,6 +42,7 @@ from custom_components.elke27.config_flow import (
 from custom_components.elke27.const import (
     CONF_INTEGRATION_ID,
     CONF_LINK_KEYS_JSON,
+    CONF_PANEL_MAC,
     DEFAULT_PORT,
     DOMAIN,
 )
@@ -62,8 +63,7 @@ from tests.conftest import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
-    from contextlib import AbstractContextManager
+    from collections.abc import AsyncGenerator, Generator
 
     import probatio
 
@@ -75,23 +75,31 @@ LINK_KEYS = LinkKeys(tempkey_hex="aa", linkkey_hex="bb", linkhmac_hex="cc")
 
 
 @pytest.fixture
-async def flow_client(hass: HomeAssistant) -> AsyncGenerator[Any]:
-    """Patch the client and identity used by the config flow."""
+def create_client() -> Generator[MagicMock]:
+    """Patch the config flow's client factory; every call returns one mock client."""
     client: Any = create_autospec(Elke27Client, instance=True)
     client.async_link.return_value = LINK_KEYS
     client.wait_ready.return_value = True
     client.get_snapshot.return_value = panel_snapshot()
+    with patch(
+        "custom_components.elke27.config_flow._create_client", return_value=client
+    ) as factory:
+        yield factory
+
+
+@pytest.fixture
+async def flow_client(
+    hass: HomeAssistant, create_client: MagicMock
+) -> AsyncGenerator[Any]:
+    """Patch the identity and entry setup, and return the config flow's client."""
     with (
-        patch(
-            "custom_components.elke27.config_flow._create_client", return_value=client
-        ),
         patch(
             "custom_components.elke27.config_flow.generate_integration_id",
             return_value=INTEGRATION_ID,
         ),
         patch("custom_components.elke27.async_setup_entry", return_value=True),
     ):
-        yield client
+        yield create_client.return_value
         await hass.async_block_till_done()
 
 
@@ -548,13 +556,9 @@ async def test_manual_creates_entry_without_storing_codes(
     flow_client.async_disconnect.assert_awaited_once()
 
 
-def _link_slots_full() -> Elke27Error:
-    """Build the error elke27 0.3.15 raises when the client-link table is full."""
-    return Elke27Error(
-        "The panel has no free client slots.",
-        code="link_slots_full",
-        is_transient=False,
-    )
+def _link_slots_full() -> Elke27LinkSlotsFullError:
+    """Build the error elke27 raises when the panel's client-link table is full."""
+    return Elke27LinkSlotsFullError()
 
 
 def _link_timeout() -> Elke27LinkTimeoutError:
@@ -762,46 +766,39 @@ def _panel_select(schema: probatio.Schema) -> SelectSelector:
     raise AssertionError(msg)
 
 
-@pytest.mark.usefixtures("flow_client")
 async def test_discovery_panel_select_rescan_and_dynamic_labels(
-    hass: HomeAssistant,
+    hass: HomeAssistant, flow_client: Any
 ) -> None:
     """Rescan uses a translated label; panel rows keep host/name labels."""
-    panel_a = SimpleNamespace(
+    panel_a = DiscoveredPanel(
+        host="192.0.2.20",
+        port=2101,
         panel_name="Kitchen",
-        panel_host="192.0.2.20",
-        port=2101,
-        panel_mac="aa:bb:cc:dd:ee:01",
-        panel_model="E27",
+        panel_mac="00:00:5e:00:53:10",
     )
-    panel_b = SimpleNamespace(
-        panel_name="Garage",
-        panel_host="192.0.2.21",
-        port=2101,
-        panel_mac="aa:bb:cc:dd:ee:02",
-        panel_model="E27",
+    panel_b = DiscoveredPanel(
+        host="192.0.2.21", port=2101, panel_name="Garage", panel_mac="00:00:5e:00:53:11"
     )
-    _, scan = _patched_scan([panel_a, panel_b])
-    with scan:
-        result = await _start_discover(hass)
-        panel_select = _panel_select(result["data_schema"])
-        select_cfg = panel_select.config.get("select", panel_select.config)
-        assert "translation_key" not in select_cfg
-        options = select_cfg["options"]
-        assert options[0] == {"value": "rescan", "label": "Rescan for panels"}
-        assert options[0]["value"] == CONF_RESCAN
-        assert options[1]["value"] == "0"
-        assert "Kitchen" in options[1]["label"]
-        assert "192.0.2.20" in options[1]["label"]
-        assert options[2]["value"] == "1"
-        assert "Garage" in options[2]["label"]
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: "0"}
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
+    flow_client.async_discover.side_effect = [[panel_a, panel_b]]
+    result = await _start_discover(hass)
+    panel_select = _panel_select(result["data_schema"])
+    select_cfg = panel_select.config.get("select", panel_select.config)
+    assert "translation_key" not in select_cfg
+    options = select_cfg["options"]
+    assert options[0] == {"value": "rescan", "label": "Rescan for panels"}
+    assert options[0]["value"] == CONF_RESCAN
+    assert options[1]["value"] == "0"
+    assert "Kitchen" in options[1]["label"]
+    assert "192.0.2.20" in options[1]["label"]
+    assert options[2]["value"] == "1"
+    assert "Garage" in options[2]["label"]
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: "0"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_HOST] == "192.0.2.20"
 
@@ -892,17 +889,13 @@ async def test_discover_empty_scan_redirects_to_manual_host(
     hass: HomeAssistant, flow_client: Any
 ) -> None:
     """Empty discovery skips credential-only discover and opens manual host setup."""
-    scanner = MagicMock()
-    scanner.async_scan = AsyncMock(return_value=[])
-    with patch(
-        "custom_components.elke27.config_flow.AIOELKDiscovery", return_value=scanner
-    ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_USER}
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_SETUP_METHOD: SETUP_METHOD_DISCOVER}
-        )
+    flow_client.async_discover.side_effect = [[]]
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_SETUP_METHOD: SETUP_METHOD_DISCOVER}
+    )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "manual"
     assert result["errors"] == {"base": "no_panels_found"}
@@ -922,33 +915,17 @@ async def test_discover_rescan_still_empty_redirects_to_manual(
     hass: HomeAssistant, flow_client: Any
 ) -> None:
     """Empty rescan opens manual setup and linking there can create the entry."""
-    panel_a = SimpleNamespace(
-        panel_host=HOST,
-        port=PORT,
-        panel_name="Kitchen",
-        panel_mac="00:00:5e:00:53:00",
+    flow_client.async_discover.side_effect = [list(_panels()), []]
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
     )
-    panel_b = SimpleNamespace(
-        panel_host=HOST_2,
-        port=PORT,
-        panel_name="Garage",
-        panel_mac="00:00:5e:00:53:01",
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_SETUP_METHOD: SETUP_METHOD_DISCOVER}
     )
-    scanner = MagicMock()
-    scanner.async_scan = AsyncMock(side_effect=[[panel_a, panel_b], []])
-    with patch(
-        "custom_components.elke27.config_flow.AIOELKDiscovery", return_value=scanner
-    ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_USER}
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_SETUP_METHOD: SETUP_METHOD_DISCOVER}
-        )
-        assert result["step_id"] == "discover"
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: CONF_RESCAN}
-        )
+    assert result["step_id"] == "discover"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: CONF_RESCAN}
+    )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "manual"
     assert result["errors"] == {"base": "no_panels_found"}
@@ -965,34 +942,30 @@ async def test_discover_rescan_still_empty_redirects_to_manual(
 
 async def test_discover_no_link_slots(hass: HomeAssistant, flow_client: Any) -> None:
     """The discovery step shows no_link_slots, then a retry creates the entry."""
-    panel = SimpleNamespace(
-        panel_host=HOST, port=PORT, panel_name="E27", panel_mac="00:00:5e:00:53:00"
+    panel = DiscoveredPanel(
+        host=HOST, port=PORT, panel_name="E27", panel_mac="00:00:5e:00:53:00"
     )
-    scanner = MagicMock()
-    scanner.async_scan = AsyncMock(return_value=[panel])
+    flow_client.async_discover.side_effect = [[panel]]
     flow_client.async_link.side_effect = _link_slots_full()
-    with patch(
-        "custom_components.elke27.config_flow.AIOELKDiscovery", return_value=scanner
-    ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_USER}
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_SETUP_METHOD: "discover"}
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
-        assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == "link"
-        assert result["errors"] == {"base": "no_link_slots"}
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_SETUP_METHOD: "discover"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "link"
+    assert result["errors"] == {"base": "no_link_slots"}
 
-        flow_client.async_link.side_effect = None
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
+    flow_client.async_link.side_effect = None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
@@ -1193,28 +1166,14 @@ MANUAL_FAILURES = [
 ]
 
 
-def _panels() -> tuple[SimpleNamespace, SimpleNamespace]:
+def _panels() -> tuple[DiscoveredPanel, DiscoveredPanel]:
     return (
-        SimpleNamespace(
-            panel_host=HOST,
-            port=PORT,
-            panel_name="Kitchen",
-            panel_mac="00:00:5e:00:53:00",
+        DiscoveredPanel(
+            host=HOST, port=PORT, panel_name="Kitchen", panel_mac="00:00:5e:00:53:00"
         ),
-        SimpleNamespace(
-            panel_host=HOST_2,
-            port=PORT,
-            panel_name="Garage",
-            panel_mac="00:00:5e:00:53:01",
+        DiscoveredPanel(
+            host=HOST_2, port=PORT, panel_name="Garage", panel_mac="00:00:5e:00:53:01"
         ),
-    )
-
-
-def _patched_scan(*scans: list[Any]) -> tuple[MagicMock, AbstractContextManager[Any]]:
-    scanner = create_autospec(AIOELKDiscovery, instance=True)
-    scanner.async_scan.side_effect = list(scans)
-    return scanner, patch(
-        "custom_components.elke27.config_flow.AIOELKDiscovery", return_value=scanner
     )
 
 
@@ -1397,30 +1356,27 @@ async def test_discover_multi_first_form_is_panel_select_only(
     hass: HomeAssistant, flow_client: Any
 ) -> None:
     """With several panels the first form is the panel select, with no credentials."""
-    _, scan = _patched_scan(list(_panels()))
-    with scan:
-        result = await _start_discover(hass)
-        assert result["step_id"] == "discover"
-        assert _schema_field_names(result["data_schema"]) == {CONF_PANEL}
-        options = [
-            option["value"]
-            for option in _panel_select(result["data_schema"]).config["options"]
-        ]
-        assert options == [CONF_RESCAN, "0", "1"]
-        with pytest.raises(
-            InvalidData, match="Schema validation failed at 'access_code'"
-        ):
-            await hass.config_entries.flow.async_configure(
-                result["flow_id"], {CONF_PANEL: CONF_RESCAN, CONF_ACCESS_CODE: ""}
-            )
-        flow_client.async_link.assert_not_awaited()
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: "0"}
+    flow_client.async_discover.side_effect = [list(_panels())]
+    result = await _start_discover(hass)
+    assert result["step_id"] == "discover"
+    assert _schema_field_names(result["data_schema"]) == {CONF_PANEL}
+    options = [
+        option["value"]
+        for option in _panel_select(result["data_schema"]).config["options"]
+    ]
+    assert options == [CONF_RESCAN, "0", "1"]
+    with pytest.raises(InvalidData, match="Schema validation failed at 'access_code'"):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_PANEL: CONF_RESCAN, CONF_ACCESS_CODE: ""}
         )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
+    flow_client.async_link.assert_not_awaited()
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: "0"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_HOST] == HOST
 
@@ -1429,26 +1385,24 @@ async def test_discover_multi_rescan_needs_no_credentials(
     hass: HomeAssistant, flow_client: Any
 ) -> None:
     """Choosing Rescan alone scans again and shows the panel select."""
-    scanner, scan = _patched_scan(list(_panels()), list(_panels()))
-    with scan:
-        result = await _start_discover(hass)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: CONF_RESCAN}
-        )
-    assert scanner.async_scan.await_args_list == [call(), call()]
+    flow_client.async_discover.side_effect = [list(_panels()), list(_panels())]
+    result = await _start_discover(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: CONF_RESCAN}
+    )
+    assert flow_client.async_discover.await_args_list == [call(), call()]
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "discover"
     assert not result["errors"]
     assert _schema_field_names(result["data_schema"]) == {CONF_PANEL}
     flow_client.async_link.assert_not_awaited()
-    with scan:
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: "0"}
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: "0"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_HOST] == HOST
 
@@ -1457,20 +1411,19 @@ async def test_discover_multi_pick_panel_shows_link_step_then_links(
     hass: HomeAssistant, flow_client: Any
 ) -> None:
     """Picking a panel opens the link step, and the credentials link that panel."""
-    _, scan = _patched_scan(list(_panels()))
-    with scan:
-        result = await _start_discover(hass)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: "1"}
-        )
-        assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == "link"
-        assert _schema_field_names(result["data_schema"]) == STEP_SCHEMA_FIELDS["link"]
-        flow_client.async_link.assert_not_awaited()
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
+    flow_client.async_discover.side_effect = [list(_panels())]
+    result = await _start_discover(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: "1"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "link"
+    assert _schema_field_names(result["data_schema"]) == STEP_SCHEMA_FIELDS["link"]
+    flow_client.async_link.assert_not_awaited()
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     flow_client.async_link.assert_awaited_once()
     assert flow_client.async_link.await_args.kwargs["host"] == HOST_2
@@ -1484,12 +1437,11 @@ async def test_discover_multi_pick_configured_panel_aborts_before_link_form(
 ) -> None:
     """Picking an already configured panel aborts before the credentials form."""
     _add_entry_at(hass, HOST_2)
-    _, scan = _patched_scan(list(_panels()))
-    with scan:
-        result = await _start_discover(hass)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: "1"}
-        )
+    flow_client.async_discover.side_effect = [list(_panels())]
+    result = await _start_discover(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: "1"}
+    )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     flow_client.async_link.assert_not_awaited()
@@ -1500,9 +1452,8 @@ async def test_discover_single_configured_panel_aborts_before_link_form(
 ) -> None:
     """A single discovered panel that already has an entry aborts before the form."""
     _add_entry_at(hass, HOST)
-    _, scan = _patched_scan([_panels()[0]])
-    with scan:
-        result = await _start_discover(hass)
+    flow_client.async_discover.side_effect = [[_panels()[0]]]
+    result = await _start_discover(hass)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     flow_client.async_link.assert_not_awaited()
@@ -1512,18 +1463,17 @@ async def test_link_submit_rechecks_configured_panel(
     hass: HomeAssistant, flow_client: Any
 ) -> None:
     """A panel added by another flow while the link form is open aborts on submit."""
-    _, scan = _patched_scan(list(_panels()))
-    with scan:
-        result = await _start_discover(hass)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: "1"}
-        )
-        assert result["step_id"] == "link"
-        _add_entry_at(hass, HOST_2)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
+    flow_client.async_discover.side_effect = [list(_panels())]
+    result = await _start_discover(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: "1"}
+    )
+    assert result["step_id"] == "link"
+    _add_entry_at(hass, HOST_2)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     flow_client.async_link.assert_not_awaited()
@@ -1542,21 +1492,20 @@ async def test_link_step_rejects_missing_credentials(
     hass: HomeAssistant, flow_client: Any, partial: dict[str, str]
 ) -> None:
     """The link step still requires both credentials, and a full submit then links."""
-    _, scan = _patched_scan(list(_panels()))
-    with scan:
-        result = await _start_discover(hass)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: "1"}
-        )
-        with pytest.raises(
-            InvalidData, match=r"Schema validation failed at '(access_code|passphrase)'"
-        ):
-            await hass.config_entries.flow.async_configure(result["flow_id"], partial)
-        flow_client.async_link.assert_not_awaited()
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
+    flow_client.async_discover.side_effect = [list(_panels())]
+    result = await _start_discover(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: "1"}
+    )
+    with pytest.raises(
+        InvalidData, match=r"Schema validation failed at '(access_code|passphrase)'"
+    ):
+        await hass.config_entries.flow.async_configure(result["flow_id"], partial)
+    flow_client.async_link.assert_not_awaited()
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert flow_client.async_link.await_args.kwargs["host"] == HOST_2
 
@@ -1577,15 +1526,14 @@ async def test_link_step_blank_credentials_are_unknown_without_io(
 ) -> None:
     """A blank credential is refused by the real client before any network I/O."""
     flow_client.async_link.side_effect = Elke27Client(ClientConfig()).async_link
-    _, scan = _patched_scan(list(_panels()))
-    with scan:
-        result = await _start_discover(hass)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: "1"}
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {**typed, **blank}
-        )
+    flow_client.async_discover.side_effect = [list(_panels())]
+    result = await _start_discover(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: "1"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**typed, **blank}
+    )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "link"
     assert result["errors"] == {"base": "unknown"}
@@ -1594,11 +1542,10 @@ async def test_link_step_blank_credentials_are_unknown_without_io(
         assert _suggested_value(result["data_schema"], CONF_ACCESS_CODE) == ACCESS_CODE
     flow_client.async_connect.assert_not_awaited()
     flow_client.async_link.side_effect = None
-    with scan:
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_HOST] == HOST_2
 
@@ -1607,28 +1554,27 @@ async def test_link_step_failure_reshows_link_keeping_access_code(
     hass: HomeAssistant, flow_client: Any
 ) -> None:
     """A failed discover link re-shows the link step, never the select."""
-    _, scan = _patched_scan(list(_panels()))
-    with scan:
-        result = await _start_discover(hass)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: "1"}
-        )
-        flow_client.async_link.side_effect = InvalidCredentials("bad")
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
-        assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == "link"
-        assert result["errors"] == {"base": "invalid_auth"}
-        assert _schema_field_names(result["data_schema"]) == STEP_SCHEMA_FIELDS["link"]
-        assert _suggested_value(result["data_schema"], CONF_ACCESS_CODE) == ACCESS_CODE
-        assert _suggested_value(result["data_schema"], CONF_PASSPHRASE) is None
-        flow_client.async_link.side_effect = None
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
+    flow_client.async_discover.side_effect = [list(_panels())]
+    result = await _start_discover(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: "1"}
+    )
+    flow_client.async_link.side_effect = InvalidCredentials("bad")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "link"
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert _schema_field_names(result["data_schema"]) == STEP_SCHEMA_FIELDS["link"]
+    assert _suggested_value(result["data_schema"], CONF_ACCESS_CODE) == ACCESS_CODE
+    assert _suggested_value(result["data_schema"], CONF_PASSPHRASE) is None
+    flow_client.async_link.side_effect = None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert flow_client.async_link.await_args.kwargs["host"] == HOST_2
 
@@ -1641,32 +1587,28 @@ async def test_discover_multi_rescan_results(
 ) -> None:
     """A rescan shows the new scan, and the pick then links the rescanned address."""
     panel_a, panel_b = _panels()
-    moved = SimpleNamespace(
-        panel_host=rescanned_host,
-        port=PORT,
-        panel_name="Garage",
-        panel_mac=panel_b.panel_mac,
+    moved = DiscoveredPanel(
+        host=rescanned_host, port=PORT, panel_name="Garage", panel_mac=panel_b.panel_mac
     )
-    _, scan = _patched_scan([panel_a, panel_b], [panel_a, moved])
-    with scan:
-        result = await _start_discover(hass)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: CONF_RESCAN}
-        )
-        labels = [
-            option["label"]
-            for option in _panel_select(result["data_schema"]).config["options"]
-        ]
-        assert any(rescanned_host in label for label in labels)
-        flow_client.async_link.assert_not_awaited()
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: "1"}
-        )
-        assert result["step_id"] == "link"
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
-        )
+    flow_client.async_discover.side_effect = [[panel_a, panel_b], [panel_a, moved]]
+    result = await _start_discover(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: CONF_RESCAN}
+    )
+    labels = [
+        option["label"]
+        for option in _panel_select(result["data_schema"]).config["options"]
+    ]
+    assert any(rescanned_host in label for label in labels)
+    flow_client.async_link.assert_not_awaited()
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: "1"}
+    )
+    assert result["step_id"] == "link"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert flow_client.async_link.await_args.kwargs["host"] == rescanned_host
 
@@ -1689,21 +1631,18 @@ async def test_single_panel_link_step_still_requires_credentials(
     hass: HomeAssistant, flow_client: Any
 ) -> None:
     """The single-panel link step keeps both credentials required."""
-    _, scan = _patched_scan([_panels()[1]])
-    with scan:
-        result = await _start_discover(hass)
-        assert result["step_id"] == "link"
-        with pytest.raises(
-            InvalidData, match="Schema validation failed at 'access_code'"
-        ):
-            await hass.config_entries.flow.async_configure(
-                result["flow_id"], {CONF_PASSPHRASE: PASSPHRASE}
-            )
-        flow_client.async_link.assert_not_awaited()
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    flow_client.async_discover.side_effect = [[_panels()[1]]]
+    result = await _start_discover(hass)
+    assert result["step_id"] == "link"
+    with pytest.raises(InvalidData, match="Schema validation failed at 'access_code'"):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_PASSPHRASE: PASSPHRASE}
         )
+    flow_client.async_link.assert_not_awaited()
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_HOST] == HOST_2
 
@@ -1712,13 +1651,12 @@ async def test_discover_pick_of_panel_without_host_opens_manual(
     hass: HomeAssistant, flow_client: Any
 ) -> None:
     """A discovered panel with no host sends the user to manual setup."""
-    no_host = SimpleNamespace(panel_host=None, port=PORT, panel_name="Odd")
-    _, scan = _patched_scan([_panels()[0], no_host])
-    with scan:
-        result = await _start_discover(hass)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_PANEL: "1"}
-        )
+    no_host = DiscoveredPanel(host="", port=PORT, panel_name="Odd")
+    flow_client.async_discover.side_effect = [[_panels()[0], no_host]]
+    result = await _start_discover(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: "1"}
+    )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "manual"
     assert result["errors"] == {"base": "no_panels_found"}
@@ -1769,10 +1707,9 @@ async def test_discover_single_panel_without_host_opens_manual(
     hass: HomeAssistant, flow_client: Any
 ) -> None:
     """A single discovered panel with no host sends the user to manual setup."""
-    no_host = SimpleNamespace(panel_host=None, port=PORT, panel_name="Odd")
-    _, scan = _patched_scan([no_host])
-    with scan:
-        result = await _start_discover(hass)
+    no_host = DiscoveredPanel(host="", port=PORT, panel_name="Odd")
+    flow_client.async_discover.side_effect = [[no_host]]
+    result = await _start_discover(hass)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "manual"
     assert result["errors"] == {"base": "no_panels_found"}
@@ -1783,3 +1720,386 @@ async def test_discover_single_panel_without_host_opens_manual(
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_HOST] == HOST
+
+
+async def test_discover_uses_public_async_discover(
+    hass: HomeAssistant, flow_client: Any
+) -> None:
+    """Discovery runs through the client's public async_discover, with no disconnect."""
+    flow_client.async_discover.side_effect = [list(_panels())]
+    result = await _start_discover(hass)
+    assert result["step_id"] == "discover"
+    flow_client.async_discover.assert_awaited_once_with()
+    flow_client.async_disconnect.assert_not_awaited()
+    assert "AIOELKDiscovery" not in vars(config_flow_module)
+    labels = [
+        option["label"]
+        for option in _panel_select(result["data_schema"]).config["options"][1:]
+    ]
+    assert labels == [
+        f"Kitchen (00:00:5e:00:53:00, {HOST})",
+        f"Garage (00:00:5e:00:53:01, {HOST_2})",
+    ]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        Elke27ConnectionError("scan failed"),
+        Elke27TimeoutError("scan timed out"),
+        Elke27ProtocolError("Operation failed."),
+    ],
+    ids=["connection", "timeout", "protocol"],
+)
+async def test_discover_scan_error_opens_manual(
+    hass: HomeAssistant, flow_client: Any, error: Elke27Error
+) -> None:
+    """A failed first scan opens manual entry with no_panels_found, then links."""
+    flow_client.async_discover.side_effect = error
+    result = await _start_discover(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "manual"
+    assert result["errors"] == {"base": "no_panels_found"}
+    flow_client.async_link.assert_not_awaited()
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_HOST: HOST, CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_HOST] == HOST
+    assert CONF_PANEL not in result["data"]
+
+
+async def test_discover_rescan_error_opens_manual(
+    hass: HomeAssistant, flow_client: Any, create_client: MagicMock
+) -> None:
+    """A failed Rescan opens manual entry, forgets the scan, and uses a fresh client."""
+    flow_client.async_discover.side_effect = [
+        list(_panels()),
+        Elke27ConnectionError("scan failed"),
+    ]
+    result = await _start_discover(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PANEL: CONF_RESCAN}
+    )
+    assert create_client.call_args_list == [call(), call()]
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "manual"
+    assert result["errors"] == {"base": "no_panels_found"}
+    flow_client.async_link.assert_not_awaited()
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_HOST: "192.0.2.77",
+            CONF_ACCESS_CODE: ACCESS_CODE,
+            CONF_PASSPHRASE: PASSPHRASE,
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert flow_client.async_link.await_args.kwargs["host"] == "192.0.2.77"
+    assert CONF_PANEL not in result["data"]
+
+
+async def test_discover_invalid_argument_is_not_swallowed(
+    hass: HomeAssistant, flow_client: Any
+) -> None:
+    """Only Elke27Error falls back to manual; other discovery errors still raise."""
+    flow_client.async_discover.side_effect = Elke27InvalidArgument("bad call")
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    with pytest.raises(Elke27InvalidArgument):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_SETUP_METHOD: SETUP_METHOD_DISCOVER}
+        )
+    flow_client.async_link.assert_not_awaited()
+
+
+async def test_discovery_entry_stores_discovered_panel_asdict(
+    hass: HomeAssistant, flow_client: Any
+) -> None:
+    """A discovered entry stores exactly the DiscoveredPanel fields, and its MAC."""
+    panel = DiscoveredPanel(
+        host=HOST,
+        port=PORT,
+        tls_port=2601,
+        panel_name="Kitchen",
+        panel_serial=PANEL_SERIAL,
+        panel_mac="00:00:5e:00:53:00",
+    )
+    flow_client.async_discover.side_effect = [[panel]]
+    result = await _start_discover(hass)
+    assert result["step_id"] == "link"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_PANEL] == {
+        "host": HOST,
+        "port": PORT,
+        "tls_port": 2601,
+        "panel_name": "Kitchen",
+        "panel_serial": PANEL_SERIAL,
+        "panel_mac": "00:00:5e:00:53:00",
+    }
+    assert result["data"][CONF_PANEL] == dataclasses.asdict(panel)
+    assert result["data"][CONF_PANEL_MAC] == "00005E005300"
+
+
+STORED_PANELS: list[dict[str, Any] | None] = [
+    dataclasses.asdict(
+        DiscoveredPanel(
+            host=HOST, port=PORT, panel_name="Kitchen", panel_mac="00:00:5e:00:53:00"
+        )
+    ),
+    {"host": HOST, "port": PORT, "mac": "00:00:5e:00:53:00"},
+    {
+        "panel_host": HOST,
+        "panel_mac": "00:00:5e:00:53:00",
+        "host": HOST,
+        "mac": "00:00:5e:00:53:00",
+        "name": "Kitchen",
+        "serial": PANEL_SERIAL,
+        "source_host": HOST,
+    },
+    {},
+    None,
+]
+
+
+@pytest.mark.parametrize(
+    "stored",
+    STORED_PANELS,
+    ids=["asdict", "0.1.x", "0.2.x normalized", "empty", "absent"],
+)
+async def test_reauth_keeps_stored_panel_unchanged(
+    hass: HomeAssistant,
+    flow_client: Any,
+    mock_config_entry: MockConfigEntry,
+    mock_discover_host: AsyncMock,
+    stored: dict[str, Any] | None,
+) -> None:
+    """Reauth leaves the stored panel exactly as it was, in every stored shape."""
+    data = dict(mock_config_entry.data)
+    if stored is not None:
+        data[CONF_PANEL] = dict(stored)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Test Panel", unique_id=PANEL_MAC, data=data
+    )
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert entry.data.get(CONF_PANEL) == stored
+    assert (CONF_PANEL in entry.data) is (stored is not None)
+    mock_discover_host.assert_awaited_once()
+    flow_client.async_discover.assert_not_awaited()
+
+
+async def test_reauth_does_not_use_stored_panel_for_selection(
+    hass: HomeAssistant, flow_client: Any, mock_config_entry: MockConfigEntry
+) -> None:
+    """Reauth links the entry's host, never the host in the stored panel."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Test Panel",
+        unique_id=PANEL_MAC,
+        data={
+            **mock_config_entry.data,
+            CONF_PANEL: {"host": "192.0.2.99", "port": 2601, "panel_name": "Other"},
+        },
+    )
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
+    assert result["reason"] == "reauth_successful"
+    assert flow_client.async_link.await_args.kwargs["host"] == HOST
+    assert flow_client.async_link.await_args.kwargs["port"] == PORT
+
+
+@pytest.mark.parametrize(
+    ("panel", "label"),
+    [
+        (
+            DiscoveredPanel(
+                host="192.0.2.20",
+                port=PORT,
+                panel_name="Kitchen",
+                panel_serial=PANEL_SERIAL,
+                panel_mac="00:00:5e:00:53:00",
+            ),
+            "Kitchen (00:00:5e:00:53:00, 192.0.2.20)",
+        ),
+        (
+            DiscoveredPanel(host="192.0.2.20", port=PORT, panel_serial=PANEL_SERIAL),
+            f"{PANEL_SERIAL} (192.0.2.20)",
+        ),
+        (DiscoveredPanel(host="192.0.2.20", port=PORT), "Panel (192.0.2.20)"),
+    ],
+    ids=["name and mac", "serial only", "host only"],
+)
+async def test_discovery_panel_label_typed(
+    hass: HomeAssistant, flow_client: Any, panel: DiscoveredPanel, label: str
+) -> None:
+    """The label is the name (else serial, else Panel), then MAC and host; no model."""
+    flow_client.async_discover.side_effect = [[panel, _panels()[1]]]
+    result = await _start_discover(hass)
+    options = _panel_select(result["data_schema"]).config["options"]
+    assert options[1] == {"value": "0", "label": label}
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "count"),
+    [
+        (
+            DiscoveredPanel(host=HOST, port=PORT, panel_mac="00:00:5e:00:53:00"),
+            DiscoveredPanel(host=HOST_2, port=PORT, panel_mac="00:00:5e:00:53:00"),
+            1,
+        ),
+        (
+            DiscoveredPanel(host=HOST, port=PORT, panel_serial=PANEL_SERIAL),
+            DiscoveredPanel(host=HOST_2, port=PORT, panel_serial=PANEL_SERIAL),
+            1,
+        ),
+        (
+            DiscoveredPanel(host=HOST, port=PORT, panel_serial=PANEL_SERIAL),
+            DiscoveredPanel(host=HOST, port=PORT, panel_serial=PANEL_SERIAL_2),
+            2,
+        ),
+        (
+            DiscoveredPanel(host=HOST, port=0),
+            DiscoveredPanel(host=HOST, port=DEFAULT_PORT),
+            1,
+        ),
+        (
+            DiscoveredPanel(host=HOST, port=PORT, panel_mac="00:00:5e:00:53:00"),
+            DiscoveredPanel(host=HOST, port=PORT, panel_mac="00:00:5e:00:53:01"),
+            2,
+        ),
+    ],
+    ids=["same mac", "same serial", "other serial", "port 0", "same host"],
+)
+async def test_discovery_dedupes_by_mac_then_serial_then_address(
+    hass: HomeAssistant,
+    flow_client: Any,
+    first: DiscoveredPanel,
+    second: DiscoveredPanel,
+    count: int,
+) -> None:
+    """Duplicate replies collapse by MAC, then serial, then host and port."""
+    flow_client.async_discover.side_effect = [[first, second]]
+    result = await _start_discover(hass)
+    if count == 1:
+        assert result["step_id"] == "link"
+        return
+    assert result["step_id"] == "discover"
+    options = _panel_select(result["data_schema"]).config["options"]
+    assert len(options) == count + 1
+
+
+async def test_discover_port_zero_links_default_port(
+    hass: HomeAssistant, flow_client: Any
+) -> None:
+    """A discovered port of 0 links and stores the default port."""
+    flow_client.async_discover.side_effect = [
+        [DiscoveredPanel(host=HOST, port=0, panel_mac="00:00:5e:00:53:00")]
+    ]
+    result = await _start_discover(hass)
+    assert result["step_id"] == "link"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert flow_client.async_link.await_args.kwargs["port"] == DEFAULT_PORT
+    assert result["data"][CONF_PORT] == DEFAULT_PORT
+
+
+@pytest.mark.parametrize(
+    ("panel_port", "entry_port", "step"),
+    [(PORT, PORT, None), (PORT, PORT + 1, "link"), (0, DEFAULT_PORT, None)],
+    ids=["same port", "other port", "port 0 is the default port"],
+)
+async def test_is_panel_configured_typed(
+    hass: HomeAssistant,
+    flow_client: Any,
+    panel_port: int,
+    entry_port: int,
+    step: str | None,
+) -> None:
+    """A panel counts as configured only when an entry has its host and port."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_HOST: HOST, CONF_PORT: entry_port},
+        unique_id="existing",
+    ).add_to_hass(hass)
+    flow_client.async_discover.side_effect = [
+        [dataclasses.replace(_panels()[0], port=panel_port)]
+    ]
+    result = await _start_discover(hass)
+    if step is None:
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "already_configured"
+    else:
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == step
+    flow_client.async_link.assert_not_awaited()
+
+
+async def _link_failure_on(
+    hass: HomeAssistant, flow_client: Any, step: str, entry: MockConfigEntry
+) -> dict[str, Any]:
+    if step == "manual":
+        result = await _start_manual(hass)
+        return await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_HOST: HOST,
+                CONF_ACCESS_CODE: ACCESS_CODE,
+                CONF_PASSPHRASE: PASSPHRASE,
+            },
+        )
+    if step == "link":
+        flow_client.async_discover.side_effect = [[_panels()[0]]]
+        result = await _start_discover(hass)
+    else:
+        entry.add_to_hass(hass)
+        result = await entry.start_reauth_flow(hass)
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ACCESS_CODE: ACCESS_CODE, CONF_PASSPHRASE: PASSPHRASE},
+    )
+
+
+@pytest.mark.parametrize(
+    ("side_effect", "error"),
+    [
+        (Elke27LinkSlotsFullError(), "no_link_slots"),
+        (Elke27LinkSlotsFullError(panel_error_code=11010), "no_link_slots"),
+        (Elke27Error("full", code="link_slots_full", is_transient=False), "unknown"),
+    ],
+    ids=["slots full", "slots full with code", "base error with the code"],
+)
+@pytest.mark.parametrize("step", ["manual", "link", "reauth_confirm"])
+async def test_link_slots_full_maps_by_type(
+    hass: HomeAssistant,
+    flow_client: Any,
+    mock_config_entry: MockConfigEntry,
+    step: str,
+    side_effect: Elke27Error,
+    error: str,
+) -> None:
+    """no_link_slots comes from the error type, on every step that links."""
+    flow_client.async_link.side_effect = side_effect
+    result = await _link_failure_on(hass, flow_client, step, mock_config_entry)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == step
+    assert result["errors"] == {"base": error}

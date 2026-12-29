@@ -6,7 +6,7 @@ from __future__ import annotations
 import dataclasses
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
-from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
+from unittest.mock import AsyncMock, create_autospec, patch
 
 from elke27_lib import DiscoveredPanel, LinkKeys
 from elke27_lib.client import Elke27Client
@@ -94,15 +94,17 @@ def test_normalize_panel_mac(raw: Any, expected: str | None) -> None:
     assert normalize_panel_mac(raw) == expected
 
 
-def test_panel_mac_from_discovered_shapes() -> None:
-    """The MAC is read from each discovery reply shape, and missing ones give None."""
+def test_panel_mac_from_discovered_typed() -> None:
+    """The MAC is read from a DiscoveredPanel; no reply or no MAC gives None."""
     assert panel_mac_from_discovered(None) is None
-    assert panel_mac_from_discovered({"panel_mac": "00:00:5e:00:53:00"}) == MAC
-    assert panel_mac_from_discovered({"mac": "00005e005300"}) == MAC
-    assert (
-        panel_mac_from_discovered(SimpleNamespace(panel_mac="00:00:5e:00:53:00")) == MAC
-    )
+    assert panel_mac_from_discovered(_discovered("00:00:5e:00:53:00")) == MAC
     assert panel_mac_from_discovered(_discovered(None)) is None
+    assert (
+        panel_mac_from_discovered(
+            DiscoveredPanel(host=HOST, port=PORT, panel_serial="00005e005300")
+        )
+        is None
+    )
 
 
 # --- config flow -------------------------------------------------------------
@@ -194,32 +196,21 @@ async def test_duplicate_add_aborted_by_mac_unique_id(
     assert result["reason"] == "already_configured"
 
 
-@pytest.mark.usefixtures("flow_client")
 async def test_discovery_flow_stores_mac_from_discovered_panel(
-    hass: HomeAssistant, mock_discover_host: AsyncMock
+    hass: HomeAssistant, mock_discover_host: AsyncMock, flow_client: Any
 ) -> None:
     """The discovery flow stores the MAC of the selected panel."""
-    panel = SimpleNamespace(
-        panel_host=HOST,
-        port=PORT,
-        panel_name="E27 (5300)",
-        panel_mac="00:00:5e:00:53:00",
+    flow_client.async_discover.return_value = [_discovered("00:00:5e:00:53:00")]
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
     )
-    scanner = MagicMock()
-    scanner.async_scan = AsyncMock(return_value=[panel])
-    with patch(
-        "custom_components.elke27.config_flow.AIOELKDiscovery", return_value=scanner
-    ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": SOURCE_USER}
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_SETUP_METHOD: "discover"}
-        )
-        assert result["step_id"] == "link"
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_ACCESS_CODE: "1234", CONF_PASSPHRASE: "pw"}
-        )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_SETUP_METHOD: "discover"}
+    )
+    assert result["step_id"] == "link"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_ACCESS_CODE: "1234", CONF_PASSPHRASE: "pw"}
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["result"].data[CONF_PANEL_MAC] == MAC
     assert result["result"].unique_id == MAC_FMT
