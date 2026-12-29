@@ -16,7 +16,11 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.target import (
     TargetSelection,
     async_extract_referenced_entity_ids,
@@ -412,15 +416,24 @@ def _reject_panel_device_target(
     A panel device could stand for every area on the panel, so one ambiguous
     target would arm or bypass the whole panel. The whole call is rejected
     before any command, even when other targets in it are valid. Only devices
-    named directly count: devices reached through an area, floor or label
-    target resolve as before, and a panel device of an entry that isn't loaded
-    falls through to the usual target checks.
+    named directly count, including the devices a named composite device id
+    was split into, because HA resolves such an id to those devices. Devices
+    reached through an area, floor or label target resolve as before, and a
+    panel device of an entry that isn't loaded falls through to the usual
+    target checks.
     """
     panel_device_ids = {
         entry.runtime_data.coordinator.panel_device_id
         for entry in hass.config_entries.async_loaded_entries(DOMAIN)
     }
-    if selection.device_ids & panel_device_ids:
+    registry = dr.async_get(hass)
+    named = set(selection.device_ids)
+    named.update(
+        device.id
+        for device_id in selection.device_ids
+        for device in registry.async_get_devices_for_composite_device_id(device_id)
+    )
+    if named & panel_device_ids:
         raise service_validation_error(
             translation_key="panel_device_target",
             translation_placeholders={"service": call.service},

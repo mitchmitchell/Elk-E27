@@ -27,6 +27,7 @@ from homeassistant.const import ATTR_CODE, CONF_HOST, CONF_PORT
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from tests.conftest import (
+    COMPOSITE_DEVICE_ID,
     HOST_2,
     LINK_KEYS_JSON,
     PANEL_MAC,
@@ -37,6 +38,7 @@ from tests.conftest import (
     command_result,
     entity_ids,
     panel_snapshot,
+    stage_composite_devices,
 )
 
 if TYPE_CHECKING:
@@ -384,3 +386,29 @@ async def test_unloaded_entry_panel_device_target_sends_nothing(
             blocking=True,
         )
     assert two_area_client.calls == []
+
+
+@pytest.mark.parametrize("service", SERVICES)
+async def test_composite_device_id_holding_the_panel_sends_nothing(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    setup: Setup,
+    service: str,
+) -> None:
+    """A composite device id split into the panel device is rejected before any call."""
+    router = MockConfigEntry(domain="demo")
+    router.add_to_hass(hass)
+    staged = stage_composite_devices(
+        hass,
+        {
+            mock_config_entry.entry_id: {(DOMAIN, PANEL_MAC)},
+            router.entry_id: {("demo", "router")},
+        },
+    )
+    client = OpenZonesClient()
+    await setup(client)
+    assert _panel_device_id(mock_config_entry) == staged[mock_config_entry.entry_id]
+    client.calls.clear()
+    err = await _rejected(hass, service, {"device_id": [COMPOSITE_DEVICE_ID]})
+    _assert_panel_device_target(err, service)
+    assert client.calls == []

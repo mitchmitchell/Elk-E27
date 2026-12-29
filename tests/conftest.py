@@ -28,7 +28,10 @@ from elke27_lib.client import Elke27Client, Result
 from elke27_lib.events import ConnectionStateChanged
 from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    mock_device_registry,
+)
 from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
 
 from custom_components.elke27.const import (
@@ -40,6 +43,7 @@ from custom_components.elke27.const import (
 from custom_components.elke27.coordinator import Elke27DataUpdateCoordinator
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.helpers import device_registry as dr
 
 if TYPE_CHECKING:
     from syrupy.assertion import SnapshotAssertion
@@ -551,3 +555,46 @@ def snapshot(snapshot: SnapshotAssertion) -> SnapshotAssertion:
     this, syrupy's default extension looks in tests/__snapshots__/.
     """
     return snapshot.use_extension(HomeAssistantSnapshotExtension)
+
+
+COMPOSITE_DEVICE_ID = "composite-device-id"
+
+
+def stage_composite_devices(
+    hass: HomeAssistant,
+    members: dict[str, set[tuple[str, str]]],
+    children: dict[str, set[tuple[str, str]]] | None = None,
+) -> dict[str, str]:
+    """
+    Replace the device registry with devices split from one composite device.
+
+    HA's device registry migration splits a device that several config entries
+    shared into one device per entry, each keeping the old id as
+    composite_device_id, and a target naming that id still reaches them all.
+    ``members`` maps each config entry id to its split device's identifiers.
+    ``children`` maps a config entry id to the identifiers of a child of that
+    entry's split device, as a 0.2.0 area device. Call this before setup, so the
+    integration adopts the staged devices. Returns the device id per entry.
+    """
+    devices = {
+        entry_id: dr.DeviceEntry(
+            config_entry_id=entry_id,
+            identifiers=identifiers,
+            composite_device_id=COMPOSITE_DEVICE_ID,
+        )
+        for entry_id, identifiers in members.items()
+    }
+    child_devices = [
+        dr.ChildDeviceEntry(
+            config_entry_id=entry_id,
+            identifiers=identifiers,
+            parent_device_id=devices[entry_id].id,
+        )
+        for entry_id, identifiers in (children or {}).items()
+    ]
+    mock_device_registry(
+        hass,
+        {device.id: device for device in devices.values()},
+        {child.id: child for child in child_devices},
+    )
+    return {entry_id: device.id for entry_id, device in devices.items()}

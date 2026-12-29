@@ -49,10 +49,12 @@ from homeassistant.helpers import (
     label_registry as lr,
 )
 from tests.conftest import (
+    COMPOSITE_DEVICE_ID,
     ClientHarness,
     UsePanel,
     panel_snapshot,
     settle_panel,
+    stage_composite_devices,
     store_panel_mac,
 )
 
@@ -667,3 +669,66 @@ async def test_ha_area_skips_other_integration_alarm_panels(
     entities.async_update_entity(demo.entity_id, area_id=room.id)
     await _call(hass, panel, ARM, {"area_id": [room.id]})
     assert _armed_or_bypassed(hass) == sorted([HOUSE, FRONT_DOOR])
+
+
+async def _setup_with_composite(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    identifier: str,
+    *,
+    child_area: bool = False,
+) -> None:
+    """Load the entry with its ``identifier`` device split from a composite device."""
+    router = MockConfigEntry(domain="demo")
+    router.add_to_hass(hass)
+    entry.add_to_hass(hass)
+    store_panel_mac(hass, entry)
+    children = {entry.entry_id: {(DOMAIN, f"{KEY}:area:1")}} if child_area else None
+    staged = stage_composite_devices(
+        hass,
+        {entry.entry_id: {(DOMAIN, identifier)}, router.entry_id: {("demo", "router")}},
+        children,
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    device = _device(hass, identifier)
+    assert device is not None
+    assert device.id == staged[entry.entry_id]
+
+
+@pytest.mark.parametrize("service", SERVICES)
+@pytest.mark.parametrize("layout", ["via_device", "child"])
+async def test_composite_device_id_holding_the_panel_is_rejected(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
+    service: str,
+    layout: str,
+) -> None:
+    """A composite device id split into the panel device arms and bypasses nothing."""
+    panel = use_panel(_two_area_panel())
+    await _setup_with_composite(
+        hass, mock_config_entry, KEY, child_area=layout == "child"
+    )
+    err = await _rejected(hass, panel, service, {"device_id": [COMPOSITE_DEVICE_ID]})
+    assert err.translation_key == "panel_device_target"
+    assert err.translation_placeholders == {"service": service}
+    assert _armed_or_bypassed(hass) == []
+
+
+@pytest.mark.parametrize(
+    ("service", "expected"),
+    [(ARM, [HOUSE, FRONT_DOOR]), (BYPASS, [FRONT_DOOR])],
+)
+async def test_composite_device_id_without_the_panel_resolves_as_before(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
+    service: str,
+    expected: list[str],
+) -> None:
+    """A composite device id split into an area device resolves to that area."""
+    panel = use_panel(_two_area_panel())
+    await _setup_with_composite(hass, mock_config_entry, f"{KEY}:area:1")
+    await _call(hass, panel, service, {"device_id": [COMPOSITE_DEVICE_ID]})
+    assert _armed_or_bypassed(hass) == sorted(expected)
