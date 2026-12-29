@@ -33,8 +33,9 @@ Every other comment is a finding. Existing findings are frozen per file in the
 exactly, so a fixed comment lowers its entry in the same change. Ceilings only
 go down and the scope only grows: with ``--base REF`` the config is compared with
 ``commentcheck.toml`` at ``REF``, and a raised ceiling, a new path with a ceiling
-above 0, a new ``exclude`` entry, or a dropped ``paths`` entry that still exists
-fails. A base that cannot be read fails too.
+above 0, a new ``exclude`` entry the base did not already exclude, or a dropped
+``paths`` entry that still exists and is no longer covered fails. A base that
+cannot be read fails too.
 
 Usage: ``python scripts/commentcheck.py [--config commentcheck.toml] [--base REF]``.
 Prints ``path:line text`` for each finding in a file over its ceiling, names
@@ -132,6 +133,10 @@ class Config:
             exclude=list(section.get("exclude", [])),
             ceiling=_ceiling(section),
         )
+
+    def covers(self, rel: str) -> bool:
+        """Return True when ``rel`` is a configured path or under one."""
+        return any(rel == p or rel.startswith(f"{p.rstrip('/')}/") for p in self.paths)
 
     def excluded(self, rel: str) -> bool:
         """Return True when ``rel`` is an excluded file or under an excluded dir."""
@@ -552,17 +557,19 @@ def raised(config: Config, base: Config) -> list[str]:
     Report every way ``config`` loosens the check compared with ``base``.
 
     A ceiling above its base value, a new path with a ceiling above 0, an entry
-    added to ``exclude``, and an entry dropped from ``paths`` that still exists
-    on disk all count.
+    added to ``exclude`` that the base did not already exclude, and an entry
+    dropped from ``paths`` that still exists on disk and no remaining entry
+    covers all count.
     """
     report = [
         f"paths: {entry} was removed; the scanned scope only grows"
         for entry in sorted(set(base.paths) - set(config.paths))
-        if (config.root / entry).exists()
+        if (config.root / entry).exists() and not config.covers(entry)
     ]
     report += [
         f"exclude: {entry} was added; the scanned scope only grows"
         for entry in sorted(set(config.exclude) - set(base.exclude))
+        if not base.excluded(entry)
     ]
     for rel, limit in sorted(config.ceiling.items()):
         before = base.ceiling.get(rel)

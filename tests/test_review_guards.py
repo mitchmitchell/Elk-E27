@@ -1313,7 +1313,11 @@ def _approved(match: re.Match[str]) -> bool:
 
 def _first_line(node: ast.stmt) -> int:
     """Return the first line of ``node``, counting its decorators."""
-    decorators = getattr(node, "decorator_list", None) or []
+    decorators = (
+        node.decorator_list
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+        else []
+    )
     return min([node.lineno, *(d.lineno for d in decorators)])
 
 
@@ -1363,8 +1367,8 @@ def _guard_exception_lines(path: Path, guard: str) -> set[int]:
     """
     Return the lines a valid, unexpired, approved exception for ``guard`` covers.
 
-    An exception covers every line of the statement it sits on, from its AST
-    ``lineno`` to ``end_lineno`` (only the header of a compound statement).
+    An exception covers every line of the statement it sits on, from its first
+    decorator or ``lineno`` to ``end_lineno`` (only the header of a compound one).
     """
     today = dt.datetime.now(tz=dt.UTC).date()
     spans: list[tuple[int, int]] | None = None

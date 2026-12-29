@@ -361,3 +361,30 @@ def test_commentcheck_base_allows_the_scope_to_grow(ceiling_repo: Path) -> None:
     rc, output = _commentcheck(ceiling_repo, "--base", "origin/main")
     if rc != 0 or "none new" not in output:
         pytest.fail(f"rc {rc}: {output}")
+
+
+def test_commentcheck_base_allows_narrowing_an_exclusion(ceiling_repo: Path) -> None:
+    """Swapping an exclusion for a narrower one inside it widens the scan."""
+    (ceiling_repo / "pkg" / "sub").mkdir()
+    (ceiling_repo / "pkg" / "sub" / "c.py").write_text("c = 1\n", encoding="utf-8")
+    (ceiling_repo / "pkg" / "sub" / "d.py").write_text("d = 1\n", encoding="utf-8")
+    _write_config(ceiling_repo, ["pkg"], ["pkg/sub"], {"pkg/a.py": 2})
+    _commit_all(ceiling_repo, "exclude sub")
+    _git(ceiling_repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _write_config(ceiling_repo, ["pkg"], ["pkg/sub/d.py"], {"pkg/a.py": 2})
+    rc, output = _commentcheck(ceiling_repo, "--base", "origin/main")
+    if rc != 0 or "none new" not in output:
+        pytest.fail(f"rc {rc}: {output}")
+
+
+def test_commentcheck_base_allows_replacing_a_path_with_its_parent(
+    ceiling_repo: Path,
+) -> None:
+    """Swapping a path for a parent that still covers it widens the scan."""
+    _write_config(ceiling_repo, ["pkg/a.py"], [], {"pkg/a.py": 2})
+    _commit_all(ceiling_repo, "narrow paths")
+    _git(ceiling_repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _write_config(ceiling_repo, ["pkg"], [], {"pkg/a.py": 2})
+    rc, output = _commentcheck(ceiling_repo, "--base", "origin/main")
+    if rc != 0 or "none new" not in output:
+        pytest.fail(f"rc {rc}: {output}")
