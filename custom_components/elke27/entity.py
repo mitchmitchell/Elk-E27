@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import (
@@ -12,6 +12,7 @@ from homeassistant.helpers.device_registry import (
     DeviceInfo,
     format_mac,
 )
+from homeassistant.helpers.typing import Undefined
 
 from .const import CONF_PANEL_MAC, CONF_PANEL_MAC_FILLED, DOMAIN
 from .errors import (
@@ -66,22 +67,16 @@ def stored_panel_mac(entry: Elke27ConfigEntry) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-class PanelDeviceFields(NamedTuple):
-    """The panel device's registry fields, one named value per field."""
-
-    connections: set[tuple[str, str]]
-    identifiers: set[tuple[str, str]]
-    name: str | None
-    model: str | None
-    sw_version: str | None
-    serial_number: str | None
+def _set_or_undefined(value: str | None) -> str | Undefined:
+    """Return value, or Undefined so a missing field leaves the registry alone."""
+    return Undefined if value is None else value
 
 
-def panel_device_fields(
+def device_info_for_entry(
     coordinator: Elke27DataUpdateCoordinator,
     entry: Elke27ConfigEntry,
-) -> PanelDeviceFields:
-    """Return the panel device fields for a config entry."""
+) -> DeviceInfo:
+    """Build the panel device info, for its registration and its entities."""
     snapshot = coordinator.data
     panel_name = (
         get_panel_field(snapshot, coordinator.panel_name, "name") or entry.title
@@ -89,33 +84,19 @@ def panel_device_fields(
     mac = get_panel_field(snapshot, coordinator.panel_name, "mac")
     if not mac and (stored_mac := stored_panel_mac(entry)):
         mac = format_mac(stored_mac)
-    panel_serial = get_panel_field(snapshot, coordinator.panel_name, "serial")
-    model = get_panel_field(snapshot, coordinator.panel_name, "model")
-    firmware = get_panel_field(snapshot, coordinator.panel_name, "firmware")
-    identifiers = {(DOMAIN, entry_identity_key(coordinator, entry))}
-    return PanelDeviceFields(
-        connections={(CONNECTION_NETWORK_MAC, mac)} if mac else set(),
-        identifiers=identifiers,
-        name=panel_name,
-        model=model,
-        sw_version=firmware,
-        serial_number=panel_serial,
-    )
-
-
-def device_info_for_entry(
-    coordinator: Elke27DataUpdateCoordinator,
-    entry: Elke27ConfigEntry,
-) -> DeviceInfo:
-    """Build device info for entities tied to a config entry."""
-    fields = panel_device_fields(coordinator, entry)
     return DeviceInfo(
-        connections=fields.connections,
-        identifiers=fields.identifiers,
-        name=fields.name,
-        model=fields.model,
-        sw_version=fields.sw_version,
-        serial_number=fields.serial_number,
+        connections={(CONNECTION_NETWORK_MAC, mac)} if mac else Undefined,
+        identifiers={(DOMAIN, entry_identity_key(coordinator, entry))},
+        name=panel_name,
+        model=_set_or_undefined(
+            get_panel_field(snapshot, coordinator.panel_name, "model")
+        ),
+        sw_version=_set_or_undefined(
+            get_panel_field(snapshot, coordinator.panel_name, "firmware")
+        ),
+        serial_number=_set_or_undefined(
+            get_panel_field(snapshot, coordinator.panel_name, "serial")
+        ),
     )
 
 

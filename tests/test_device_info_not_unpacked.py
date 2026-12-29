@@ -4,20 +4,17 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable, Iterator, Mapping
 import dataclasses
 import logging
 from pathlib import Path
-import traceback
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.elke27 import entity
 from custom_components.elke27.const import CONF_PANEL_MAC, DOMAIN
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.device_registry import format_mac
+from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, format_mac
 from tests.conftest import PANEL_MAC
 
 if TYPE_CHECKING:
@@ -95,21 +92,41 @@ async def test_setup_registers_the_panel_device_fields(
     assert device.connections == {("mac", format_mac(PANEL_MAC))}
 
 
+def _register_child_area_device(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    registry = dr.async_get(hass)
+    key = format_mac(PANEL_MAC)
+    panel = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, key)},
+        name="Test Panel",
+    )
+    registry.async_get_or_create_child(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"{key}:area:1")},
+        name="House",
+        parent_device_id=panel.id,
+    )
+
+
+@pytest.mark.parametrize("layout", ["via_device", "child"])
 @pytest.mark.usefixtures("mock_client")
 async def test_setup_raises_no_device_info_frame_warning(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     caplog: pytest.LogCaptureFixture,
+    layout: str,
 ) -> None:
-    """Setup logs no Home Assistant frame warning about a DeviceInfo."""
+    """Setup logs no frame warning about a DeviceInfo or a ChildDeviceInfo."""
     caplog.set_level(logging.WARNING, logger=FRAME_LOGGER)
     mock_config_entry.add_to_hass(hass)
+    if layout == "child":
+        _register_child_area_device(hass, mock_config_entry)
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
     offenders = [
         record.getMessage()
         for record in caplog.records
-        if record.name == FRAME_LOGGER and "DeviceInfo" in record.getMessage()
+        if record.name == FRAME_LOGGER and "eviceInfo" in record.getMessage()
     ]
     assert offenders == []
 
@@ -148,97 +165,61 @@ async def test_a_raw_panel_mac_registers_in_formatted_form(
     assert device.connections == {("mac", FORMATTED_MAC)}
 
 
-class _RecordingDeviceInfo(Mapping[str, Any]):
-    """A device info that records every keys() call made from the integration."""
-
-    def __init__(self, unpacked: list[str], fields: dict[str, Any]) -> None:
-        """Hold the fields like a DeviceInfo would, recording into unpacked."""
-        self._unpacked = unpacked
-        self._fields = fields
-
-    def __getitem__(self, key: str) -> Any:
-        """Return one field."""
-        return self._fields[key]
-
-    def __iter__(self) -> Iterator[str]:
-        """Iterate the field names."""
-        return iter(self._fields)
-
-    def __len__(self) -> int:
-        """Count the fields."""
-        return len(self._fields)
-
-    def keys(self) -> Any:
-        """Record the integration frame that unpacks this device info."""
-        caller = traceback.extract_stack(limit=2)[0]
-        path = Path(caller.filename)
-        if path.resolve().is_relative_to(PACKAGE):
-            self._unpacked.append(f"{path.name}:{caller.lineno}")
-        return self._fields.keys()
+def _panel_devices(hass: HomeAssistant, entry: MockConfigEntry) -> list[dr.DeviceEntry]:
+    return [
+        device
+        for device in dr.async_entries_for_config_entry(
+            dr.async_get(hass), entry.entry_id
+        )
+        if (DOMAIN, format_mac(PANEL_MAC)) in device.identifiers
+    ]
 
 
-@dataclasses.dataclass
-class _Recorder:
-    """The device infos the integration built and the frames that unpacked them."""
-
-    built: list[str] = dataclasses.field(default_factory=list)
-    unpacked: list[str] = dataclasses.field(default_factory=list)
-
-    def factory(self, kind: str) -> Callable[..., _RecordingDeviceInfo]:
-        """Return a stand-in for the named device info class."""
-
-        def build(**fields: Any) -> _RecordingDeviceInfo:
-            self.built.append(kind)
-            return _RecordingDeviceInfo(self.unpacked, fields)
-
-        return build
-
-
-@pytest.fixture
-def recorder(monkeypatch: pytest.MonkeyPatch) -> _Recorder:
-    """Replace DeviceInfo and ChildDeviceInfo in entity.py with recording doubles."""
-    recorder = _Recorder()
-    monkeypatch.setattr(entity, "DeviceInfo", recorder.factory("DeviceInfo"))
-    monkeypatch.setattr(entity, "ChildDeviceInfo", recorder.factory("ChildDeviceInfo"))
-    return recorder
-
-
-@pytest.mark.usefixtures("mock_client")
-async def test_setup_does_not_unpack_a_device_info(
+@pytest.mark.parametrize(
+    ("reported", "expected"),
+    [
+        ((None, None, None), ("E27", "2.6.1", "S1")),
+        (("E27-2", "2.7.0", "S2"), ("E27-2", "2.7.0", "S2")),
+    ],
+    ids=["panel_reports_nothing", "panel_reports_new_values"],
+)
+async def test_upgrade_keeps_the_panel_device_registered_on_2026_10(
     hass: HomeAssistant,
+    mock_client: ClientHarness,
     mock_config_entry: MockConfigEntry,
-    recorder: _Recorder,
+    reported: tuple[str | None, str | None, str | None],
+    expected: tuple[str, str, str],
 ) -> None:
-    """No integration frame calls keys() on a device info during setup, on any HA."""
-    mock_config_entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
-    await hass.async_block_till_done()
-    assert "DeviceInfo" in recorder.built
-    assert recorder.unpacked == []
-
-
-@pytest.mark.usefixtures("mock_client")
-async def test_setup_does_not_unpack_a_child_device_info(
-    hass: HomeAssistant,
-    mock_config_entry: MockConfigEntry,
-    recorder: _Recorder,
-) -> None:
-    """A 0.2.0 child area device gets a ChildDeviceInfo that is never unpacked."""
+    """A panel device registered before 2026.12 keeps its id; unreported fields stay."""
     mock_config_entry.add_to_hass(hass)
     registry = dr.async_get(hass)
     key = format_mac(PANEL_MAC)
-    panel = registry.async_get_or_create(
+    before = registry.async_get_or_create(
         config_entry_id=mock_config_entry.entry_id,
+        connections={(CONNECTION_NETWORK_MAC, key)},
         identifiers={(DOMAIN, key)},
         name="Test Panel",
+        model="E27",
+        sw_version="2.6.1",
+        serial_number="S1",
     )
-    registry.async_get_or_create_child(
-        config_entry_id=mock_config_entry.entry_id,
-        identifiers={(DOMAIN, f"{key}:area:1")},
-        name="House",
-        parent_device_id=panel.id,
+    model, firmware, serial = reported
+    snapshot = mock_client.snapshot
+    mock_client.snapshot = dataclasses.replace(
+        snapshot,
+        panel=dataclasses.replace(
+            snapshot.panel, model=model, firmware=firmware, serial=serial
+        ),
     )
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
-    assert "ChildDeviceInfo" in recorder.built
-    assert recorder.unpacked == []
+    assert mock_config_entry.runtime_data.coordinator.panel_device_id == before.id
+    assert [device.id for device in _panel_devices(hass, mock_config_entry)] == [
+        before.id
+    ]
+    device = registry.async_get(before.id)
+    assert device is not None
+    assert (device.model, device.sw_version, device.serial_number) == expected
+    assert device.identifiers == {(DOMAIN, key)}
+    assert device.connections == {(CONNECTION_NETWORK_MAC, key)}
+    assert device.name == "Test Panel"

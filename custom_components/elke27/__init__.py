@@ -25,8 +25,8 @@ from .coordinator import PRIMED_DOMAINS, SETUP_RETRY_ERRORS, Elke27DataUpdateCoo
 from .entity import (
     area_has_device,
     area_id_from_device_identifier,
+    device_info_for_entry,
     entry_identity_key,
-    panel_device_fields,
     snapshot_is_full,
 )
 from .identity import is_valid_integration_id
@@ -180,15 +180,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: Elke27ConfigEntry) -> bo
     async_refresh_duplicates_issue(hass, entry)
     # E2: register the panel device first so area devices can link to it.
     # Area devices link to it by device id (via_device_id).
-    panel = panel_device_fields(coordinator, entry)
-    panel_device = dr.async_get(hass).async_get_or_create(
+    panel_device = dr.async_get(hass).async_get_or_create_from_info(
         config_entry_id=entry.entry_id,
-        connections=panel.connections,
-        identifiers=panel.identifiers,
-        name=panel.name,
-        model=panel.model,
-        sw_version=panel.sw_version,
-        serial_number=panel.serial_number,
+        device_info=device_info_for_entry(coordinator, entry),
     )
     coordinator.panel_device_id = panel_device.id
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

@@ -12,6 +12,12 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   ([#315](https://github.com/mitchmitchell/Elk-E27/issues/315))
 
 ### Changed
+- The Elk E27 panel device is registered from the same device info its entities use, with
+  Home Assistant's `async_get_or_create_from_info`. Its device ID, identifiers, MAC
+  connection, name and entity IDs are unchanged, so upgraded installs get no duplicate
+  device. If the panel doesn't report its model, firmware or serial number at startup, the
+  values already in the device registry are now kept instead of being cleared.
+  ([#254](https://github.com/mitchmitchell/Elk-E27/issues/254))
 - Thermostats use Home Assistant's own temperature conversion only. The fallback kept for
   Home Assistant 2026.10 is removed; thermostat readings and setpoints are unchanged.
   ([#315](https://github.com/mitchmitchell/Elk-E27/issues/315))
