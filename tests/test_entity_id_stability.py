@@ -15,6 +15,7 @@ from custom_components.elke27.const import DOMAIN
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from tests.conftest import (
+    PANEL_MAC,
     ClientHarness,
     entity_ids,
     register_0_2_0_child_area,
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.usefixtures("mock_client")
 
-KEY = "00:00:5e:00:53:02"
+KEY = PANEL_MAC
 
 
 async def test_area_and_zone_entity_ids_unchanged_on_fresh_setup(

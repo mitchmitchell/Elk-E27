@@ -41,7 +41,7 @@ if _HAS_DEPS:
     from custom_components.elke27.lock import Elke27Lock
     from custom_components.elke27.switch import Elke27OutputSwitch
     from homeassistant.exceptions import HomeAssistantError
-    from tests.conftest import make_coordinator
+    from tests.conftest import PANEL_MAC, make_coordinator
 
 
 def _client() -> Any:
@@ -61,7 +61,7 @@ def _hub(client: Any) -> Any:
 
 def _snapshot(**kwargs: Any) -> Any:
     values = {key: MappingProxyType(value) for key, value in kwargs.items()}
-    values["panel"] = PanelInfo(mac="00:00:5e:00:53:02")
+    values["panel"] = PanelInfo(mac=PANEL_MAC)
     return dataclasses.replace(PanelSnapshot.empty(), **values)
 
 

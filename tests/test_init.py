@@ -50,6 +50,7 @@ from tests.conftest import (
     HOST_2,
     INTEGRATION_ID,
     LINK_KEYS_JSON,
+    PANEL_MAC,
     PANEL_SERIAL,
     PANEL_SERIAL_2,
     PORT,
@@ -450,7 +451,7 @@ async def test_setup_bad_link_keys_start_reauth(
     """Unreadable stored link keys start reauth without connecting."""
     entry = MockConfigEntry(
         domain=DOMAIN,
-        unique_id="00:00:5e:00:53:02",
+        unique_id=PANEL_MAC,
         data={
             "host": "192.0.2.10",
             "port": 2101,

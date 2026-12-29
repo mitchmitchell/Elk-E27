@@ -77,7 +77,12 @@ if _HAS_DEPS:
     from homeassistant.components.binary_sensor import BinarySensorDeviceClass
     from homeassistant.helpers import entity_registry as er
     from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, format_mac
-    from tests.conftest import settle_panel, setup_entry, simulated_panel_client
+    from tests.conftest import (
+        PANEL_MAC,
+        settle_panel,
+        setup_entry,
+        simulated_panel_client,
+    )
 
     if TYPE_CHECKING:
         from collections.abc import Iterator
@@ -92,7 +97,7 @@ def _snapshot(**kwargs: Any) -> Any:
         key: MappingProxyType(value) if isinstance(value, dict) else value
         for key, value in kwargs.items()
     }
-    values.setdefault("panel", PanelInfo(mac="00:00:5e:00:53:02"))
+    values.setdefault("panel", PanelInfo(mac=PANEL_MAC))
     return dataclasses.replace(PanelSnapshot.empty(), **values)
 
 

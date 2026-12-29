@@ -50,6 +50,7 @@ from homeassistant.helpers import (
 )
 from tests.conftest import (
     COMPOSITE_DEVICE_ID,
+    PANEL_MAC,
     ClientHarness,
     UsePanel,
     panel_snapshot,
@@ -59,7 +60,7 @@ from tests.conftest import (
     store_panel_mac,
 )
 
-KEY = "00:00:5e:00:53:02"
+KEY = PANEL_MAC
 AREA_ID = 4
 UNLISTED_AREA_ID = 9
 
