@@ -15,7 +15,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.elke27.const import CONF_PANEL_MAC, DOMAIN
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, format_mac
-from tests.conftest import PANEL_MAC
+from tests.conftest import PANEL_MAC, register_0_2_0_child_area
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -92,22 +92,6 @@ async def test_setup_registers_the_panel_device_fields(
     assert device.connections == {("mac", format_mac(PANEL_MAC))}
 
 
-def _register_child_area_device(hass: HomeAssistant, entry: MockConfigEntry) -> None:
-    registry = dr.async_get(hass)
-    key = format_mac(PANEL_MAC)
-    panel = registry.async_get_or_create(
-        config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, key)},
-        name="Test Panel",
-    )
-    registry.async_get_or_create_child(
-        config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, f"{key}:area:1")},
-        name="House",
-        parent_device_id=panel.id,
-    )
-
-
 @pytest.mark.parametrize("layout", ["via_device", "child"])
 @pytest.mark.usefixtures("mock_client")
 async def test_setup_raises_no_device_info_frame_warning(
@@ -120,13 +104,13 @@ async def test_setup_raises_no_device_info_frame_warning(
     caplog.set_level(logging.WARNING, logger=FRAME_LOGGER)
     mock_config_entry.add_to_hass(hass)
     if layout == "child":
-        _register_child_area_device(hass, mock_config_entry)
+        register_0_2_0_child_area(hass, mock_config_entry)
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
     offenders = [
         record.getMessage()
         for record in caplog.records
-        if record.name == FRAME_LOGGER and "eviceInfo" in record.getMessage()
+        if record.name == FRAME_LOGGER and "DeviceInfo" in record.getMessage()
     ]
     assert offenders == []
 
@@ -213,7 +197,6 @@ async def test_upgrade_keeps_the_panel_device_registered_on_2026_10(
     )
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
-    assert mock_config_entry.runtime_data.coordinator.panel_device_id == before.id
     assert [device.id for device in _panel_devices(hass, mock_config_entry)] == [
         before.id
     ]

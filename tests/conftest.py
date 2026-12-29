@@ -241,6 +241,29 @@ def use_panel() -> Iterator[UsePanel]:
         yield use
 
 
+def register_0_2_0_child_area(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    area_id: int = 1,
+    name: str = "House",
+) -> tuple[str, str]:
+    """Register the panel and one area as 0.2.0 did, the area as a child device."""
+    registry = dr.async_get(hass)
+    key = dr.format_mac(PANEL_MAC)
+    panel = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, key)},
+        name="Test Panel",
+    )
+    child = registry.async_get_or_create_child(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"{key}:area:{area_id}")},
+        name=name,
+        parent_device_id=panel.id,
+    )
+    return panel.id, child.id
+
+
 def store_panel_mac(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     """Store the discovery MAC, since SimulatedPanel reports no MAC."""
     hass.config_entries.async_update_entry(

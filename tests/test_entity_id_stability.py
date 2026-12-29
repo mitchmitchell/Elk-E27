@@ -14,7 +14,12 @@ import pytest
 from custom_components.elke27.const import DOMAIN
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from tests.conftest import ClientHarness, entity_ids, setup_entry
+from tests.conftest import (
+    ClientHarness,
+    entity_ids,
+    register_0_2_0_child_area,
+    setup_entry,
+)
 
 if TYPE_CHECKING:
     from pytest_homeassistant.common import MockConfigEntry
@@ -59,17 +64,7 @@ async def test_upgrade_from_0_2_0_child_area_device_keeps_entities(
     mock_config_entry.add_to_hass(hass)
     device_registry = dr.async_get(hass)
     entity_registry = er.async_get(hass)
-    panel = device_registry.async_get_or_create(
-        config_entry_id=mock_config_entry.entry_id,
-        identifiers={(DOMAIN, KEY)},
-        name="Test Panel",
-    )
-    child = device_registry.async_get_or_create_child(
-        config_entry_id=mock_config_entry.entry_id,
-        identifiers={(DOMAIN, f"{KEY}:area:1")},
-        name="House",
-        parent_device_id=panel.id,
-    )
+    _, child_id = register_0_2_0_child_area(hass, mock_config_entry)
     for domain, object_id in (
         ("alarm_control_panel", "test_panel_house"),
         ("binary_sensor", "test_panel_house_front_door"),
@@ -80,7 +75,7 @@ async def test_upgrade_from_0_2_0_child_area_device_keeps_entities(
             f"{KEY}:1",
             suggested_object_id=object_id,
             config_entry=mock_config_entry,
-            device_id=child.id,
+            device_id=child_id,
         )
 
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
@@ -97,14 +92,14 @@ async def test_upgrade_from_0_2_0_child_area_device_keeps_entities(
         (DOMAIN, f"{KEY}:area:1"), mock_config_entry.entry_id
     )
     assert kept is not None
-    assert kept.id == child.id
+    assert kept.id == child_id
     for entity_id in (
         "alarm_control_panel.test_panel_house",
         "binary_sensor.test_panel_house_front_door",
     ):
         entry = entity_registry.async_get(entity_id)
         assert entry is not None
-        assert entry.device_id == child.id
+        assert entry.device_id == child_id
 
 
 async def test_late_areas_keep_0_2_0_child_device_and_new_ones_use_via_device_id(
@@ -120,16 +115,8 @@ async def test_late_areas_keep_0_2_0_child_device_and_new_ones_use_via_device_id
     mock_config_entry.add_to_hass(hass)
     device_registry = dr.async_get(hass)
     entity_registry = er.async_get(hass)
-    panel = device_registry.async_get_or_create(
-        config_entry_id=mock_config_entry.entry_id,
-        identifiers={(DOMAIN, KEY)},
-        name="Test Panel",
-    )
-    child = device_registry.async_get_or_create_child(
-        config_entry_id=mock_config_entry.entry_id,
-        identifiers={(DOMAIN, f"{KEY}:area:2")},
-        name="Area 2",
-        parent_device_id=panel.id,
+    panel_id, child_id = register_0_2_0_child_area(
+        hass, mock_config_entry, area_id=2, name="Area 2"
     )
     entity_registry.async_get_or_create(
         "alarm_control_panel",
@@ -137,7 +124,7 @@ async def test_late_areas_keep_0_2_0_child_device_and_new_ones_use_via_device_id
         f"{KEY}:2",
         suggested_object_id="test_panel_area_2",
         config_entry=mock_config_entry,
-        device_id=child.id,
+        device_id=child_id,
     )
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
@@ -173,12 +160,12 @@ async def test_late_areas_keep_0_2_0_child_device_and_new_ones_use_via_device_id
     ]
     late_child = entity_registry.async_get("alarm_control_panel.test_panel_area_2")
     assert late_child is not None
-    assert late_child.device_id == child.id
+    assert late_child.device_id == child_id
     new_area = device_registry.async_get_devices(
         identifiers={(DOMAIN, f"{KEY}:area:3")}
     )
     assert len(new_area) == 1
-    assert new_area[0].via_device_id == panel.id
+    assert new_area[0].via_device_id == panel_id
     assert (
         device_registry.async_get_child_device_by_identifier(
             (DOMAIN, f"{KEY}:area:3"), mock_config_entry.entry_id

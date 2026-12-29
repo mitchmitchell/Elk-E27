@@ -53,6 +53,7 @@ from tests.conftest import (
     ClientHarness,
     UsePanel,
     panel_snapshot,
+    register_0_2_0_child_area,
     settle_panel,
     stage_composite_devices,
     store_panel_mac,
@@ -441,20 +442,11 @@ async def _setup_0_2_0_child_layout(hass: HomeAssistant, entry: MockConfigEntry)
     """Load the entry with area 1 registered as a 0.2.0 child of the panel."""
     entry.add_to_hass(hass)
     store_panel_mac(hass, entry)
-    registry = dr.async_get(hass)
-    panel = registry.async_get_or_create(
-        config_entry_id=entry.entry_id, identifiers={(DOMAIN, KEY)}, name="Test Panel"
-    )
-    child = registry.async_get_or_create_child(
-        config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, f"{KEY}:area:1")},
-        name="House",
-        parent_device_id=panel.id,
-    )
+    panel_id, child_id = register_0_2_0_child_area(hass, entry)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.runtime_data.coordinator.panel_device_id == panel.id
-    return child.id
+    assert entry.runtime_data.coordinator.panel_device_id == panel_id
+    return child_id
 
 
 def _shed(hass: HomeAssistant) -> str:
