@@ -90,7 +90,7 @@ NOQA_CEILING: dict[str, int] = {
     "tests/test_commands.py:SLF001": 1,
     "tests/test_coordinator.py:SLF001:file": 1,
     "tests/test_coordinator_d3.py:SLF001:file": 1,
-    "tests/test_services.py:SLF001": 3,
+    "tests/test_services.py:SLF001": 1,
 }
 
 
@@ -446,7 +446,7 @@ HAND_BUILT_STATE_CEILING: dict[str, int] = {
     "tests/test_init.py": 2,
     "tests/test_legacy_migration.py": 2,
     "tests/test_light_services.py": 4,
-    "tests/test_services.py": 10,
+    "tests/test_services.py": 8,
     "tests/test_user_condition_errors.py": 9,
     "tests/test_wording_215.py": 12,
     "tests/test_zone_bypass_service.py": 23,

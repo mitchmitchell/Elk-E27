@@ -1,5 +1,15 @@
 # ruff: noqa: S101 -- asserts are the contract under test
-"""Tests for the Elke27 integration actions."""
+"""
+Tests for the Elke27 integration actions.
+
+The successful zone_bypass and alarm_arm_automatic flows that elke27 0.8.0
+SimulatedPanel can drive run on a loaded entry against it (#249). The rest stay
+hand-built: refusal, rollback, PIN and timeout tests need per-route panel errors
+(G5); stale, lagging and interleaved status tests need control over report
+ordering (G4); unacknowledged, unsent and mid-command disconnect tests need
+ack-only replies or dropped replies (G6); and the exit-delay tests need
+ee_timer and arm_cmd_state, which the simulator does not report.
+"""
 
 from __future__ import annotations
 
@@ -31,24 +41,33 @@ if _HAS_DEPS:
     sys.path.insert(0, str(Path(__file__).parent))
 
     from elke27_lib import AreaState, ArmMode, CommandResult, ZoneState
+    from elke27_lib.client import Elke27Client
     from elke27_lib.errors import (
         Elke27ConnectionError,
         Elke27PanelError,
         Elke27PinRequiredError,
         Elke27TimeoutError,
     )
+    from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
     from elke27_lib.types import DelayStateExit, DelayStateNone
+    from pytest_homeassistant.common import async_capture_events
     from test_commands import _attach_client, _hub, _snapshot, _two_area_snapshot
     from test_entities import _area_entity
 
+    from custom_components import elke27 as elke27_component
     from custom_components.elke27 import (
         arm_automatic_errors,
         coordinator as elke27_hub,
         services as integration,
     )
     from custom_components.elke27.arming import ZoneBypassFailedError, area_is_armed
+    from custom_components.elke27.const import DOMAIN
+    from custom_components.elke27.services import EVENT_ARM_AUTOMATIC_FAILED
     from homeassistant.components.alarm_control_panel import AlarmControlPanelState
+    from homeassistant.core import ServiceRegistry
     from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+    from homeassistant.helpers import entity_registry as er
+    from tests.conftest import settle_panel, setup_entry
 
     # What the panel client's writes return with return_result=True
     # (elke27 0.3.14 and later).
@@ -180,32 +199,38 @@ def _runtime_for_hub(hub: Any) -> Any:
     return runtime
 
 
-def _call(data: dict[str, Any]) -> Any:
-    call = MagicMock()
-    call.data = data
-    return call
+async def _public_call(
+    hass: Any, service: str, data: dict[str, Any], entities: dict[str, tuple[Any, Any]]
+) -> None:
+    """Register the integration's actions on the mock hass and call one."""
+    if not isinstance(hass.services, ServiceRegistry):
+        hass.services = ServiceRegistry(hass)
+        await elke27_component.async_setup(hass, {})
+    await hass.services.async_call(
+        DOMAIN, service, {"entity_id": sorted(entities), **data}, blocking=True
+    )
 
 
-def _zone_bypass_snapshot(*zone_ids: int, bypassed: bool = False) -> Any:
+def _zone_bypass_snapshot(*zone_ids: int) -> Any:
     zones = {
         zone_id: ZoneState(
             zone_id=zone_id,
             name=f"Zone {zone_id}",
             area_id=1,
             open=False,
-            bypassed=bypassed,
+            bypassed=False,
         )
         for zone_id in zone_ids
     }
     return _snapshot(zones=zones)
 
 
-def _runtime(*, acknowledged: bool = True, zone_ids: tuple[int, ...] = (3,)) -> Any:
+def _runtime(*, acknowledged: bool = True) -> Any:
     runtime = MagicMock()
     hub = runtime.coordinator
     hub.async_set_zone_bypass = AsyncMock(return_value=acknowledged)
     hub.async_rollback_bypasses = AsyncMock(return_value=([], []))
-    hub.get_snapshot = MagicMock(return_value=_zone_bypass_snapshot(*zone_ids))
+    hub.get_snapshot = MagicMock(return_value=_zone_bypass_snapshot(3))
     hub.area_arm_lock = MagicMock(return_value=contextlib.nullcontext())
     return runtime
 
@@ -302,55 +327,7 @@ class ZoneBypassServiceTest(unittest.IsolatedAsyncioTestCase):
         self, data: dict[str, Any], entities: dict[str, tuple[Any, Any]]
     ) -> None:
         _ENTITIES.set(entities)
-        await integration._async_handle_zone_bypass(MagicMock(), _call(data))  # noqa: SLF001 -- the unit test calls the private zone bypass handler directly
-
-    async def test_bypass_each_targeted_zone(self) -> None:
-        """Each targeted zone is bypassed with the given code."""
-        runtime = _runtime(zone_ids=(3, 12))
-        entities = {
-            "binary_sensor.front": (_entry("aa:bb:cc:dd:ee:ff:3"), runtime),
-            "binary_sensor.rear": (_entry("aa:bb:cc:dd:ee:ff:12"), runtime),
-        }
-        data = integration.SERVICE_ZONE_BYPASS_SCHEMA(
-            {"entity_id": list(entities), "code": "1234"}
-        )
-        assert data["bypass"] is True
-        await self._run(data, entities)
-        assert runtime.coordinator.async_set_zone_bypass.await_args_list == [
-            unittest.mock.call(3, bypassed=True, pin="1234"),
-            unittest.mock.call(12, bypassed=True, pin="1234"),
-        ]
-
-    async def test_bypass_takes_the_zone_area_lock(self) -> None:
-        """zone_bypass holds the zone's area lock while it sends the bypass."""
-        hub = _hub()
-        hub.get_snapshot = MagicMock(return_value=_two_area_snapshot())
-        lock = hub.area_arm_lock(2)
-        held: list[bool] = []
-
-        async def _bypass(*_args: Any, **_kwargs: Any) -> bool:
-            held.append(lock.locked())
-            return True
-
-        hub.async_set_zone_bypass = AsyncMock(side_effect=_bypass)
-        runtime = MagicMock()
-        runtime.coordinator = hub
-        entities = {"binary_sensor.garage": (_entry("aa:bb:cc:dd:ee:ff:4"), runtime)}
-        await self._run({"code": "1234", "bypass": False}, entities)
-        assert held == [True]
-        assert not lock.locked()
-
-    async def test_unbypass(self) -> None:
-        """bypass: false removes the bypass."""
-        runtime = _runtime(zone_ids=(3,))
-        runtime.coordinator.get_snapshot = MagicMock(
-            return_value=_zone_bypass_snapshot(3, bypassed=True)
-        )
-        entities = {"binary_sensor.front": (_entry("aa:bb:cc:dd:ee:ff:3"), runtime)}
-        await self._run({"code": "1234", "bypass": False}, entities)
-        runtime.coordinator.async_set_zone_bypass.assert_awaited_once_with(
-            3, bypassed=False, pin="1234"
-        )
+        await _public_call(MagicMock(), "zone_bypass", data, entities)
 
     async def test_unacknowledged_bypass_raises(self) -> None:
         """No client (not acknowledged) is reported as an error."""
@@ -366,7 +343,7 @@ class ZoneBypassServiceTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_target_raises(self) -> None:
         """A call without targets is rejected."""
-        with pytest.raises(ServiceValidationError):
+        with pytest.raises(ServiceValidationError, match="no_zone_target"):
             await self._run({"code": "1234", "bypass": True}, {})
 
     def test_schema_requires_code(self) -> None:
@@ -417,80 +394,7 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         entities: dict[str, tuple[Any, Any]],
     ) -> None:
         _ENTITIES.set(entities)
-        await integration._async_handle_alarm_arm_automatic(hass, _call(data))  # noqa: SLF001 -- the unit test calls the private automatic arm handler directly
-
-    async def test_geofence_arm_bypasses_faulted_zones_then_arms(self) -> None:
-        """Open zones in the targeted area are bypassed, then the area is armed."""
-        hass = MagicMock()
-        runtime = _alarm_runtime(_two_area_snapshot())
-        entities = {
-            "alarm_control_panel.house": (
-                _entry("aa:bb:cc:dd:ee:ff:1"),
-                runtime,
-            )
-        }
-        await self._run(
-            hass,
-            {"mode": "away", "code": "1234"},
-            entities,
-        )
-        assert runtime.coordinator.async_set_zone_bypass.await_args_list == [
-            unittest.mock.call(1, bypassed=True, pin="1234"),
-            unittest.mock.call(2, bypassed=True, pin="1234"),
-        ]
-        runtime.coordinator.async_arm_area.assert_awaited_once_with(
-            1,
-            ArmMode.ARMED_AWAY,
-            "1234",
-            auto_stay_cancel=True,
-            exit_delay_cancel=True,
-        )
-
-    async def test_other_areas_are_not_bypassed(self) -> None:
-        """Faulted zones outside the armed area are never bypassed."""
-        hass = MagicMock()
-        runtime = _alarm_runtime(_two_area_snapshot())
-        entities = {
-            "alarm_control_panel.garage": (
-                _entry("aa:bb:cc:dd:ee:ff:2"),
-                runtime,
-            )
-        }
-        await self._run(hass, {"mode": "home", "code": "1234"}, entities)
-        runtime.coordinator.async_set_zone_bypass.assert_awaited_once_with(
-            4, bypassed=True, pin="1234"
-        )
-        runtime.coordinator.async_arm_area.assert_awaited_once_with(
-            2,
-            ArmMode.ARMED_STAY,
-            "1234",
-            auto_stay_cancel=True,
-            exit_delay_cancel=True,
-        )
-
-    async def test_no_faulted_zones_arms_without_bypass(self) -> None:
-        """When every zone is ready, arming skips bypass calls."""
-        hass = MagicMock()
-        snapshot = _snapshot(
-            areas={1: AreaState(area_id=1, name="House", ready=True)},
-            zones={1: ZoneState(zone_id=1, name="Front Door", area_id=1, open=False)},
-        )
-        runtime = _alarm_runtime(snapshot)
-        entities = {
-            "alarm_control_panel.house": (
-                _entry("aa:bb:cc:dd:ee:ff:1"),
-                runtime,
-            )
-        }
-        await self._run(hass, {"mode": "away", "code": "1234"}, entities)
-        runtime.coordinator.async_set_zone_bypass.assert_not_called()
-        runtime.coordinator.async_arm_area.assert_awaited_once_with(
-            1,
-            ArmMode.ARMED_AWAY,
-            "1234",
-            auto_stay_cancel=True,
-            exit_delay_cancel=True,
-        )
+        await _public_call(hass, "alarm_arm_automatic", data, entities)
 
     async def test_partial_bypass_failure_names_bypassed_zones(self) -> None:
         """Zone A bypasses, zone B fails: no arm, A is rolled back once."""
@@ -1627,18 +1531,6 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         assert data["bypassed_zone_ids"] == []
         assert data["rolled_back_zone_ids"] == []
 
-    async def test_already_armed_area_is_a_no_op(self) -> None:
-        """An area the live snapshot shows armed is left alone and succeeds."""
-        hass = MagicMock()
-        runtime = _alarm_runtime(_armed_after_first_call(_two_area_snapshot()))
-        entities = {
-            "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
-        }
-        await self._run(hass, {"mode": "home", "code": "1234"}, entities)
-        runtime.coordinator.async_set_zone_bypass.assert_not_called()
-        runtime.coordinator.async_arm_area.assert_not_called()
-        hass.bus.async_fire.assert_not_called()
-
     async def test_already_armed_refusal_is_not_rolled_back(self) -> None:
         """Panel error 11028 (not allowed when armed) keeps the bypasses."""
         hass = MagicMock()
@@ -1777,18 +1669,6 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         assert data["stage"] == "cancelled"
         assert data["bypassed_zone_ids"] == []
 
-    async def test_disarm_without_automatic_call_is_unchanged(self) -> None:
-        """With nothing in flight, disarm just disarms."""
-        snapshot = _two_area_snapshot()
-        runtime = _alarm_runtime(snapshot)
-        hub = runtime.coordinator
-        hub.async_disarm_area = AsyncMock(return_value=True)
-        entity = _area_entity(snapshot, hub)
-        assert hub.cancel_arm_automatic(1) == 0
-        await entity.async_alarm_disarm("1234")
-        hub.async_disarm_area.assert_awaited_once_with(1, "1234")
-        hub.async_set_zone_bypass.assert_not_called()
-
     async def test_disarm_of_other_area_does_not_cancel(self) -> None:
         """Only the disarmed area's automatic call is cancelled."""
         hub = _alarm_runtime(_two_area_snapshot()).coordinator
@@ -1868,26 +1748,6 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         data = hass.bus.async_fire.call_args.args[1]
         assert data["stage"] == "arm_uncertain"
         assert data["rolled_back_zone_ids"] == []
-
-    async def test_refresh_is_awaited_before_acting(self) -> None:
-        """The area and zone status are refreshed from the panel inside the lock."""
-        hass = MagicMock()
-        runtime = _alarm_runtime(_two_area_snapshot())
-        hub = runtime.coordinator
-        held: list[bool] = []
-
-        async def _arm_check(_area_id: int) -> Any:
-            held.append(hub.area_arm_lock(1).locked())
-            snap = _two_area_snapshot()
-            return snap, False
-
-        hub.async_refresh_area_state = AsyncMock(side_effect=_arm_check)
-        entities = {
-            "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
-        }
-        await self._run(hass, {"mode": "away", "code": "1234"}, entities)
-        assert held == [True]
-        hub.async_arm_area.assert_awaited_once()
 
     async def test_disarm_with_bad_code_does_not_cancel(self) -> None:
         """An invalid or missing code is rejected before anything is cancelled."""
@@ -2119,96 +1979,6 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         with pytest.raises(integration.probatio.Invalid):
             integration.SERVICE_ALARM_ARM_AUTOMATIC_SCHEMA(bad_call)
 
-    async def test_uncontended_automatic_arm_does_not_poll_or_sleep(self) -> None:
-        """Uncontended automatic arming reads panel status once and does not wait."""
-        hass = MagicMock()
-        before = _two_area_snapshot()
-        hub = _hub()
-        area_reads = {"count": 0}
-
-        async def _execute(command_key: str, **_params: Any) -> Any:
-            if command_key == "area_get_status":
-                area_reads["count"] += 1
-                payload: Any = {"area_id": 1, "arm_state": "DISARMED"}
-            elif command_key == "zone_get_all_zones_status":
-                payload = {"status": "99"}
-            else:
-                payload = {}
-            return MagicMock(ok=True, data=payload, error=None)
-
-        client = MagicMock()
-        client.async_execute = AsyncMock(side_effect=_execute)
-        client.get_snapshot = MagicMock(return_value=before)
-        client.async_arm_area = AsyncMock(return_value=_WRITE_OK)
-        _attach_client(hub, client)
-        hub.async_set_zone_bypass = AsyncMock(return_value=True)
-        runtime = _runtime_for_hub(hub)
-        entities = {
-            "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
-        }
-
-        async def _forbidden_sleep(*_args: Any, **_kwargs: Any) -> None:
-            msg = "automatic arming must not sleep when the area lock was uncontended"
-            raise AssertionError(msg)
-
-        with (
-            patch.object(integration, "notify_arm_automatic_failure"),
-            patch.object(asyncio, "sleep", _forbidden_sleep),
-        ):
-            await self._run(hass, {"mode": "away", "code": "1234"}, entities)
-        assert area_reads["count"] == 1
-        client.async_arm_area.assert_awaited_once()
-
-    async def test_keypad_disarm_after_ha_arm_then_automatic_arms(self) -> None:
-        """Keypad disarm after an HA arm is not mistaken for still armed."""
-        hass = MagicMock()
-        before = _two_area_snapshot()
-        panel = {"armed": True}
-        hub = _hub()
-        client = _area_status_client(
-            before,
-            arm_state=lambda: "ARMED_AWAY" if panel["armed"] else "DISARMED",
-        )
-        _attach_client(hub, client)
-        hub.async_set_zone_bypass = AsyncMock(return_value=True)
-        await hub.async_arm_area(1, ArmMode.ARMED_AWAY, "1234")
-        panel["armed"] = False
-        client.async_arm_area.reset_mock()
-        runtime = _runtime_for_hub(hub)
-        entities = {
-            "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
-        }
-        with (
-            _fast_arm_status_poll(),
-            patch.object(integration, "notify_arm_automatic_failure"),
-        ):
-            await self._run(hass, {"mode": "away", "code": "1234"}, entities)
-        client.async_arm_area.assert_awaited_once()
-
-    async def test_panel_drops_arm_then_automatic_arms(self) -> None:
-        """When the panel drops an arm, automatic arming sends a new arm."""
-        hass = MagicMock()
-        before = _two_area_snapshot()
-        panel = {"armed": True}
-        hub = _hub()
-        client = _area_status_client(
-            before,
-            arm_state=lambda: "ARMED_AWAY" if panel["armed"] else "DISARMED",
-        )
-        _attach_client(hub, client)
-        hub.async_set_zone_bypass = AsyncMock(return_value=True)
-        panel["armed"] = False
-        runtime = _runtime_for_hub(hub)
-        entities = {
-            "alarm_control_panel.house": (_entry("aa:bb:cc:dd:ee:ff:1"), runtime)
-        }
-        with (
-            _fast_arm_status_poll(),
-            patch.object(integration, "notify_arm_automatic_failure"),
-        ):
-            await self._run(hass, {"mode": "away", "code": "1234"}, entities)
-        client.async_arm_area.assert_awaited_once()
-
     async def test_no_stale_arm_state_after_same_hub_reconnect(self) -> None:
         """Same hub after disconnect uses live status, not a stale cached arm."""
         hass = MagicMock()
@@ -2363,6 +2133,357 @@ class AlarmArmAutomaticServiceTest(unittest.IsolatedAsyncioTestCase):
         ):
             await self._run(hass, {"mode": "away", "code": "1234"}, entities)
         client.async_arm_area.assert_awaited_once()
+
+
+_PIN = 1234
+_HOUSE = "alarm_control_panel.house"
+_GARAGE = "alarm_control_panel.garage"
+
+
+def _sim_panel(*, armed: bool = False) -> SimulatedPanel:
+    return SimulatedPanel(
+        areas={
+            1: SimulatedArea(
+                name="House",
+                arm_state="ARMED_AWAY" if armed else "DISARMED",
+                ready=False,
+            ),
+            2: SimulatedArea(name="Garage"),
+        },
+        zones={
+            1: SimulatedZone(name="Front Door", open=True, bypassed=armed),
+            2: SimulatedZone(name="Back Door", open=True, bypassed=armed),
+            3: SimulatedZone(name="Bypassed", open=True, bypassed=True),
+            4: SimulatedZone(name="Garage Door", area_id=2, open=True),
+            5: SimulatedZone(name="No Area", area_id=0, open=True),
+            6: SimulatedZone(name="Closed"),
+        },
+    )
+
+
+@dataclasses.dataclass
+class _Sim:
+    """A loaded entry on a simulated panel, with the commands sent to it."""
+
+    hass: Any
+    entry: Any
+    panel: SimulatedPanel
+    commands: list[tuple[str, dict[str, Any]]] = dataclasses.field(default_factory=list)
+    locks: list[tuple[bool, bool]] = dataclasses.field(default_factory=list)
+
+    def zones(self) -> dict[int, str]:
+        """Return the entity id of each zone, which must be all panel zones."""
+        registry = er.async_get(self.hass)
+        return {
+            int(entry.unique_id.rsplit(":", 1)[-1]): entry.entity_id
+            for entry in er.async_entries_for_config_entry(
+                registry, self.entry.entry_id
+            )
+            if entry.domain == "binary_sensor"
+        }
+
+    def zone_map(self) -> dict[int, bool]:
+        """Return every zone's bypass flag read directly from Home Assistant."""
+        return {
+            zone_id: self.hass.states.get(entity_id).attributes["bypassed"]
+            for zone_id, entity_id in self.zones().items()
+        }
+
+    def areas(self) -> tuple[str, str]:
+        """Return the arm state of both areas."""
+        return (
+            self.hass.states.get(_HOUSE).state,
+            self.hass.states.get(_GARAGE).state,
+        )
+
+    def writes(self) -> list[tuple[str, dict[str, Any]]]:
+        """Return every write sent, without timeouts."""
+        return [
+            (
+                command,
+                {key: value for key, value in params.items() if key != "timeout_s"},
+            )
+            for command, params in self.commands
+            if command in {"zone_set_status", "area_set_arm_state"}
+        ]
+
+    def clear(self) -> None:
+        """Forget the commands recorded so far."""
+        self.commands.clear()
+        self.locks.clear()
+
+    async def call(self, service: str, targets: list[str], **data: Any) -> Any:
+        """Call a public action, settling the panel afterwards."""
+        result = await self.hass.services.async_call(
+            DOMAIN,
+            service,
+            {"entity_id": targets, "code": "1234", **data},
+            blocking=True,
+            return_response=service == "alarm_arm_automatic",
+        )
+        await settle_panel(self.hass, self.panel)
+        return result
+
+
+@pytest.fixture
+def sim_loader(
+    hass: Any,
+    mock_config_entry: Any,
+    use_panel: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Any:
+    """Load an entry against a simulated panel and record its client's commands."""
+
+    async def _load(panel: SimulatedPanel | None = None) -> _Sim:
+        used = use_panel(panel if panel is not None else _sim_panel())
+        await setup_entry(hass, mock_config_entry)
+        sim = _Sim(hass, mock_config_entry, used)
+        original = Elke27Client.async_execute
+        coordinator = mock_config_entry.runtime_data.coordinator
+
+        async def _record(
+            client: Elke27Client, command_key: str, /, **params: Any
+        ) -> Any:
+            sim.commands.append((command_key, params))
+            sim.locks.append(
+                (
+                    coordinator.area_arm_lock(1).locked(),
+                    coordinator.area_arm_lock(2).locked(),
+                )
+            )
+            return await original(client, command_key, **params)
+
+        monkeypatch.setattr(Elke27Client, "async_execute", _record)
+        return sim
+
+    return _load
+
+
+def _zb(zone_id: int, *, bypassed: bool = True) -> tuple[str, dict[str, Any]]:
+    return ("zone_set_status", {"zone_id": zone_id, "pin": 1234, "bypassed": bypassed})
+
+
+def _arm_write(
+    area_id: int = 1, state: str = "ARMED_AWAY"
+) -> tuple[str, dict[str, Any]]:
+    return (
+        "area_set_arm_state",
+        {
+            "area_id": area_id,
+            "arm_state": state,
+            "pin": 1234,
+            "auto_stay_cancel": True,
+            "exit_delay_cancel": True,
+        },
+    )
+
+
+_INITIAL = {1: False, 2: False, 3: True, 4: False, 5: False, 6: False}
+
+
+async def test_bypass_each_targeted_zone(sim_loader: Any) -> None:
+    """Each targeted zone is bypassed with the given code."""
+    sim: _Sim = await sim_loader(
+        SimulatedPanel(
+            areas={1: SimulatedArea(name="House")},
+            zones={
+                3: SimulatedZone(name="Front"),
+                6: SimulatedZone(name="Untargeted"),
+                12: SimulatedZone(name="Rear"),
+            },
+        )
+    )
+    zones = sim.zone_map()
+    assert zones == {3: False, 6: False, 12: False}
+    entities = sim.zones()
+    await sim.call("zone_bypass", [entities[3], entities[12]])
+    assert sim.zone_map() == {3: True, 6: False, 12: True}
+    assert sim.writes() == [_zb(3), _zb(12)]
+
+
+async def test_bypass_takes_the_zone_area_lock(sim_loader: Any) -> None:
+    """zone_bypass holds the zone's area lock while it sends the bypass."""
+    sim: _Sim = await sim_loader()
+    await sim.call("zone_bypass", [sim.zones()[4]])
+    assert sim.writes() == [_zb(4)]
+    assert [
+        locks
+        for (command, _), locks in zip(sim.commands, sim.locks, strict=True)
+        if command == "zone_set_status"
+    ] == [(False, True)]
+    coordinator = sim.entry.runtime_data.coordinator
+    assert not coordinator.area_arm_lock(2).locked()
+    assert sim.zone_map() == {**_INITIAL, 4: True}
+
+
+async def test_unbypass(sim_loader: Any) -> None:
+    """bypass: false removes the bypass."""
+    sim: _Sim = await sim_loader()
+    assert sim.zone_map() == _INITIAL
+    await sim.call("zone_bypass", [sim.zones()[3]], bypass=False)
+    assert sim.zone_map() == {**_INITIAL, 3: False}
+    assert sim.writes() == [_zb(3, bypassed=False)]
+
+
+async def test_geofence_arm_bypasses_faulted_zones_then_arms(
+    sim_loader: Any,
+) -> None:
+    """Open zones in the targeted area are bypassed, then the area is armed."""
+    sim: _Sim = await sim_loader()
+    result = await sim.call("alarm_arm_automatic", [_HOUSE], mode="away")
+    assert sim.areas() == ("armed_away", "disarmed")
+    assert sim.zone_map() == {**_INITIAL, 1: True, 2: True}
+    assert result["areas"][0]["result"] == "armed"
+    assert [zone["zone_id"] for zone in result["bypassed_zones"]] == [1, 2]
+    assert sim.writes() == [_zb(1), _zb(2), _arm_write()]
+
+
+async def test_other_areas_are_not_bypassed(sim_loader: Any) -> None:
+    """Faulted zones outside the armed area are never bypassed."""
+    sim: _Sim = await sim_loader()
+    result = await sim.call("alarm_arm_automatic", [_GARAGE], mode="home")
+    assert sim.areas() == ("disarmed", "armed_home")
+    assert sim.zone_map() == {**_INITIAL, 4: True}
+    assert [zone["zone_id"] for zone in result["bypassed_zones"]] == [4]
+    assert sim.writes() == [_zb(4), _arm_write(2, "ARMED_STAY")]
+
+
+async def test_no_faulted_zones_arms_without_bypass(sim_loader: Any) -> None:
+    """When every zone is ready, arming skips bypass calls."""
+    sim: _Sim = await sim_loader(
+        SimulatedPanel(
+            areas={
+                1: SimulatedArea(name="House"),
+                2: SimulatedArea(name="Garage"),
+            },
+            zones={1: SimulatedZone(name="Front Door")},
+        )
+    )
+    result = await sim.call("alarm_arm_automatic", [_HOUSE], mode="away")
+    assert sim.areas() == ("armed_away", "disarmed")
+    assert sim.zone_map() == {1: False}
+    assert result["bypassed_zones"] == []
+    assert sim.writes() == [_arm_write()]
+
+
+async def test_already_armed_area_is_a_no_op(sim_loader: Any) -> None:
+    """An area the live snapshot shows armed is left alone and succeeds."""
+    sim: _Sim = await sim_loader(_sim_panel(armed=True))
+    failures: list[Any] = async_capture_events(sim.hass, EVENT_ARM_AUTOMATIC_FAILED)
+    sim.panel.set_zone(6, open=True)
+    await settle_panel(sim.hass, sim.panel)
+    sim.clear()
+    result = await sim.call("alarm_arm_automatic", [_HOUSE], mode="home")
+    assert sim.writes() == []
+    assert sim.areas() == ("armed_away", "disarmed")
+    assert sim.zone_map() == {**_INITIAL, 1: True, 2: True}
+    assert result["areas"][0]["result"] == "already_armed"
+    assert failures == []
+
+
+async def test_refresh_is_awaited_before_acting(sim_loader: Any) -> None:
+    """The area and zone status are refreshed from the panel inside the lock."""
+    sim: _Sim = await sim_loader()
+    await sim.call("alarm_arm_automatic", [_HOUSE], mode="away")
+    assert [command for command, _ in sim.commands[:3]] == [
+        "area_get_status",
+        "zone_get_all_zones_status",
+        "zone_set_status",
+    ]
+    assert sim.locks[:3] == [(True, False)] * 3
+    assert sim.areas() == ("armed_away", "disarmed")
+    assert sim.zone_map() == {**_INITIAL, 1: True, 2: True}
+
+
+async def test_disarm_without_automatic_call_is_unchanged(sim_loader: Any) -> None:
+    """With nothing in flight, disarm just disarms."""
+    sim: _Sim = await sim_loader(_sim_panel(armed=True))
+    await sim.hass.services.async_call(
+        "alarm_control_panel",
+        "alarm_disarm",
+        {"entity_id": _HOUSE, "code": "1234"},
+        blocking=True,
+    )
+    await settle_panel(sim.hass, sim.panel)
+    assert sim.areas() == ("disarmed", "disarmed")
+    assert [
+        (command, params["area_id"], params["arm_state"], params["pin"])
+        for command, params in sim.writes()
+    ] == [("area_set_arm_state", 1, "DISARMED", _PIN)]
+    assert sim.zone_map() == {**_INITIAL, 1: True, 2: True}
+
+
+async def test_uncontended_automatic_arm_does_not_poll_or_sleep(
+    sim_loader: Any,
+) -> None:
+    """Uncontended automatic arming reads panel status once and does not wait."""
+    sim: _Sim = await sim_loader()
+
+    async def _forbidden_sleep(*_args: Any, **_kwargs: Any) -> None:
+        """Fail if automatic arming waits."""
+        msg = "automatic arming must not sleep when the area lock was uncontended"
+        raise AssertionError(msg)
+
+    with patch.object(asyncio, "sleep", _forbidden_sleep):
+        await sim.hass.services.async_call(
+            DOMAIN,
+            "alarm_arm_automatic",
+            {"entity_id": _HOUSE, "mode": "away", "code": "1234"},
+            blocking=True,
+        )
+    await settle_panel(sim.hass, sim.panel)
+    commands = [command for command, _ in sim.commands]
+    assert commands[: commands.index("area_set_arm_state")] == [
+        "area_get_status",
+        "zone_get_all_zones_status",
+        "zone_set_status",
+        "zone_get_status",
+        "zone_set_status",
+        "zone_get_status",
+    ]
+    assert sim.writes() == [_zb(1), _zb(2), _arm_write()]
+    assert sim.areas() == ("armed_away", "disarmed")
+    assert sim.zone_map() == {**_INITIAL, 1: True, 2: True}
+
+
+async def test_keypad_disarm_after_ha_arm_then_automatic_arms(
+    sim_loader: Any,
+) -> None:
+    """Keypad disarm after an HA arm is not mistaken for still armed."""
+    sim: _Sim = await sim_loader(_sim_panel())
+    sim.panel.set_zone(1, open=False)
+    sim.panel.set_zone(2, open=False)
+    await settle_panel(sim.hass, sim.panel)
+    await sim.hass.services.async_call(
+        "alarm_control_panel",
+        "alarm_arm_away",
+        {"entity_id": _HOUSE, "code": "1234"},
+        blocking=True,
+    )
+    await settle_panel(sim.hass, sim.panel)
+    assert sim.areas() == ("armed_away", "disarmed")
+    sim.panel.set_area(1, arm_state="DISARMED")
+    await settle_panel(sim.hass, sim.panel)
+    sim.clear()
+    result = await sim.call("alarm_arm_automatic", [_HOUSE], mode="away")
+    assert result["areas"][0]["result"] == "armed"
+    assert sim.writes() == [_arm_write()]
+    assert sim.areas() == ("armed_away", "disarmed")
+    assert sim.zone_map() == _INITIAL
+
+
+async def test_panel_drops_arm_then_automatic_arms(sim_loader: Any) -> None:
+    """When the panel drops an arm, automatic arming sends a new arm."""
+    sim: _Sim = await sim_loader(_sim_panel(armed=True))
+    assert sim.areas() == ("armed_away", "disarmed")
+    sim.panel.set_area(1, arm_state="DISARMED")
+    await settle_panel(sim.hass, sim.panel)
+    sim.clear()
+    result = await sim.call("alarm_arm_automatic", [_HOUSE], mode="home")
+    assert result["areas"][0]["result"] == "armed"
+    assert sim.writes() == [_arm_write(1, "ARMED_STAY")]
+    assert sim.areas() == ("armed_home", "disarmed")
+    assert sim.zone_map() == {**_INITIAL, 1: True, 2: True}
 
 
 @unittest.skipUnless(_HAS_DEPS, "homeassistant and elke27 are required")
