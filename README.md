@@ -865,13 +865,6 @@ These are by design or limits of the panel.
 ## Known issues
 
 These are problems that are tracked for a fix.
-- **Stale zone entities:** if you delete a zone on the panel, the next time Elk E27 connects
-  it disables that zone's entity and raises a Repairs issue. Nothing is deleted unless you
-  delete it yourself, in Home Assistant or through that issue. If the panel reports the zone
-  again, the next complete zone list re-enables the entity only if the integration disabled
-  it. The zone is then removed from the Repairs issue, which clears once no such zones remain.
-  A zone you disabled yourself stays disabled. See
-  [Zones no longer on the panel](#zones-no-longer-on-the-panel).
 - **Zones changed to `UNDEFINED`:** if you change an existing zone to `UNDEFINED` and the
   panel still reports that zone, the integration doesn't disable its entity and raises no
   Repairs issue for it.
@@ -1076,6 +1069,12 @@ on its own. Diagnostics list the zones as `zones_not_on_panel`.
 - **If the zone comes back on the panel,** its entity is turned back on the next time the
   panel connects, and the issue clears. Home Assistant reloads the integration shortly after
   to show it again.
+- **Stale zone entities:** if you delete a zone on the panel, the next time Elk E27 connects
+  it disables that zone's entity and raises a Repairs issue. Nothing is deleted unless you
+  delete it yourself, in Home Assistant or through that issue. If the panel reports the zone
+  again, the next complete zone list re-enables the entity only if the integration disabled
+  it. The zone is then removed from the Repairs issue, which clears once no such zones remain.
+  A zone you disabled yourself stays disabled.
 
 A zone you disabled yourself is never changed, whether the panel reports it or not. Nothing
 changes while the panel is disconnected or still loading, so a dropped link never disables
