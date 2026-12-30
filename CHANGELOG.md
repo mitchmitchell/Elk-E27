@@ -5,58 +5,35 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+
+### Breaking changes
+
+- **The minimum Home Assistant version is now 2026.12** (was 2026.10.0). If you are on an older version of Home Assistant, the Marketplace or HACS won't offer this update. Update Home Assistant first, or stay on 0.7.0 ([#254](https://github.com/mitchmitchell/Elk-E27/issues/254), [#166](https://github.com/mitchmitchell/Elk-E27/issues/166)).
+- **`elke27.alarm_arm_automatic` and `elke27.zone_bypass` now reject the Elk E27 panel device as a target.** Automations and scripts that target the panel device fail with a validation error, and nothing is armed or bypassed. Change them before updating: for `elke27.alarm_arm_automatic`, target the alarm control panel entities (`alarm_control_panel.*`) or the area devices of the areas you want to arm, listing each one if you want to arm several areas. For `elke27.zone_bypass`, target the zone entities (`binary_sensor.*`) of the zones you want to bypass; this includes every zone with no panel area. An area device also works for `elke27.zone_bypass` and applies to the zones in that area ([#257](https://github.com/mitchmitchell/Elk-E27/issues/257)).
+
 ### Upgrade
-- **Minimum Home Assistant is now 2026.12.0** (was 2026.10.0). Home Assistant 2026.10 and
-  2026.11 are no longer supported. On those versions the Marketplace or HACS won't offer
-  this release; update Home Assistant first, or stay on 0.7.0.
-  ([#315](https://github.com/mitchmitchell/Elk-E27/issues/315))
+
+Update in the Marketplace or HACS and restart Home Assistant. No re-link, no delete and
+re-add. Entity IDs, registry IDs, areas, automations, dashboards and history are kept.
+Minimum Home Assistant is now 2026.12. Edit any automation or script that targets the panel
+device as described in Breaking changes.
+
+This release uses [`elke27` 0.8.1](https://pypi.org/project/elke27/0.8.1/) (was 0.8.0),
+which the Marketplace or HACS installs with the update.
+
+- **Garage doors:** the `cover` (garage door) platform is still intentionally left out of
+  this release until opening and closing a real garage door has been verified on hardware.
+  See [Garage doors](README.md#garage-doors).
 
 ### Changed
-- Uses [`elke27` 0.8.1](https://pypi.org/project/elke27/0.8.1/) (was 0.8.0), which the
-  Marketplace or HACS installs with the update. A panel that lists its zones in more than
-  one block is now only treated as connected once every block has arrived, so zones in a
-  later block are always added, and a list cut short is never used to retire zones.
-  ([#316](https://github.com/mitchmitchell/Elk-E27/issues/316))
-- The Elk E27 panel device is registered from the same device info its entities use, with
-  Home Assistant's `async_get_or_create_from_info`. Its device ID, identifiers, MAC
-  connection, name and entity IDs are unchanged, so upgraded installs get no duplicate
-  device. If the panel doesn't report its model, firmware or serial number at startup, the
-  values already in the device registry are now kept instead of being cleared.
-  ([#254](https://github.com/mitchmitchell/Elk-E27/issues/254))
-- Thermostats use Home Assistant's own temperature conversion only. The fallback kept for
-  Home Assistant 2026.10 is removed; thermostat readings and setpoints are unchanged.
-  ([#315](https://github.com/mitchmitchell/Elk-E27/issues/315))
-- `elke27.alarm_arm_automatic` and `elke27.zone_bypass` now refuse a `device_id` target
-  that names the Elk E27 panel device. The action fails before anything is sent, with a
-  message that says to target an area device, or the alarm panel or zone entities, instead.
-  On installs upgraded from 0.2.0, a panel device target no longer arms every area. A zone
-  with no panel area sits on the panel device, so area-less zones are targeted by their zone
-  entity. Area devices, entities, Home Assistant areas and labels work as before. See
-  [Action targets](README.md#to-021).
-  ([#257](https://github.com/mitchmitchell/Elk-E27/issues/257))
 
-### Fixed
-- A zone the panel no longer reports, such as an unused zone an installer removed, no
-  longer sits `unavailable`. The next time Elk E27 connects to the panel, it disables that
-  zone's entity, logs one `WARNING` and raises one Repairs issue, *Elk E27 zones no longer
-  on the panel*, listing the zones. Nothing is deleted on its own: submit the issue to delete
-  those entities, or close it to keep them disabled. A zone added back on the panel is turned
-  back on, and a zone you disabled yourself is never changed. Zone entities are now
-  `unavailable` only while the panel link is down, and nothing changes while the panel is
-  disconnected or still loading. Diagnostics list the zones as `zones_not_on_panel`. See
-  [Zones no longer on the panel](README.md#zones-no-longer-on-the-panel).
-  ([#316](https://github.com/mitchmitchell/Elk-E27/issues/316))
-- Setup with **Discover panels**: if the network scan fails, for example on a socket
-  error, setup now opens manual setup with *"No panels were discovered…"* instead of an
-  unexpected-error screen. The panel list no longer reserves a place for a model, which the
-  scan never reports, so the labels are unchanged.
-  ([#250](https://github.com/mitchmitchell/Elk-E27/issues/250))
+- The Elk E27 panel device keeps the same device ID after the upgrade, and no duplicate device is created ([#320](https://github.com/mitchmitchell/Elk-E27/pull/320)).
+- With [`elke27` 0.8.1](https://pypi.org/project/elke27/0.8.1/), a zone the panel no longer reports has its entity disabled and gets a Repairs issue; the integration never deletes it on its own. See [Zones no longer on the panel](README.md#zones-no-longer-on-the-panel) ([#329](https://github.com/mitchmitchell/Elk-E27/pull/329)).
 
-### Development
-- Test against Home Assistant 2026.12.4 with `pytest-homeassistant` 2026.12.4, Home
-  Assistant's own test package, which replaces `pytest-homeassistant-custom-component`
-  (no longer published for new Home Assistant releases). The hassfest gate installs
-  Home Assistant's `hassfest` package. ([#315](https://github.com/mitchmitchell/Elk-E27/issues/315))
+### Fixes
+
+- If the network scan fails during **Discover panels**, setup now opens manual setup instead of showing an unexpected-error screen ([#326](https://github.com/mitchmitchell/Elk-E27/pull/326)).
 
 ## [0.7.0] - 2026-12-24
 

@@ -245,6 +245,7 @@ what each earlier release was tested with.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
+| 0.8.0 | [0.8.1](https://pypi.org/project/elke27/0.8.1/) | CI: 2026.12.4 (minimum 2026.12.0); hardware: pending | pending (garage door covers left out until verified on hardware) |
 | 0.7.0 | [0.8.0](https://pypi.org/project/elke27/0.8.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 24 at `fb3d1c5` (TEST Home Assistant 2026.10.2) | `elke27.alarm_arm_automatic` without response data, with response data, and called again on an area that was already armed (`already_armed`, no zones listed) passed on TEST hardware Dec 24 at `fb3d1c5` with elke27 0.8.0, as did arming with 16 open zones bypassed and listed in the response; the already-armed case reported by panel error 11028 is unit-test-only; TEST E27 panel, model 260, firmware 2.6.1; garage door covers left out until verified on hardware |
 | 0.6.0 | [0.7.0](https://pypi.org/project/elke27/0.7.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage door covers left out until verified on hardware) |
 | 0.5.3 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
@@ -1170,6 +1171,22 @@ whole °F, so setpoints you set in °C are rounded.
 ---
 
 ## Upgrading
+
+### To 0.8.0
+
+This release requires Home Assistant 2026.12.0 or newer; on older versions the Marketplace or
+HACS won't offer the update. Update in the Marketplace or HACS and restart Home Assistant. No
+re-link, no delete and re-add. Entity IDs stay the same. Update any automation or script in
+which `elke27.alarm_arm_automatic` or `elke27.zone_bypass` targets the Elk E27 panel device:
+both actions now fail with a validation error for that target. For
+[`elke27.alarm_arm_automatic`](#elke27alarm_arm_automatic), target the alarm control panel
+entities or area devices of the areas you want to arm. For
+[`elke27.zone_bypass`](#elke27zone_bypass), target the zone entities (`binary_sensor.*`) of
+the zones you want to bypass. This release uses `elke27` 0.8.1, which is installed with the
+update. A zone the panel no longer reports is disabled and gets a Repairs issue; see
+[Zones no longer on the panel](#zones-no-longer-on-the-panel). The `cover` (garage door)
+platform is still left out until opening and closing a real garage door has been verified
+on hardware. See [Garage doors](#garage-doors).
 
 ### To 0.7.0
 
