@@ -1,18 +1,19 @@
 """
 Real zone_bypass service tests for pre-validation, rollback, and locking.
 
-The successful-call Repairs issue tests, the area-less zone test and the
-invalid or unknown target tests run on a loaded entry against an in-process
-SimulatedPanel, so each call goes through the real elke27 client and the
-panel's status reports, and its result is read from the panel (#249). The rest stay
+The successful-call Repairs issue tests and the area-less zone test run on a
+loaded entry against an in-process SimulatedPanel, so each call goes through
+the real elke27 client and the panel's status reports, and its result is read
+from the panel (#249). The rest stay
 hand-built until SimulatedPanel can do what they need: the refusal, rollback,
 PIN, timeout and cancellation tests need per-route panel errors (G5); the
 status-report tests need reports delivered before or after a write (G4); the
 unacknowledged and unconfirmed tests need ack-only replies (G6); the
 test_two_panels_* tests need two simulated panels in one hass (G9); and the
-remaining send-count, skip, duplicate and lock-order tests check how many
-writes were sent or how they interleave, which the panel's end state cannot
-show.
+invalid-target and unknown-zone tests, plus the send-count, skip, duplicate
+and lock-order tests, check how many writes were sent or how they interleave,
+which the panel's end state cannot show: a version that wrote zone 1, then
+rejected a later target and rolled zone 1 back would end in the same state.
 """
 
 from __future__ import annotations
@@ -512,12 +513,11 @@ async def two_areas(
 )
 async def test_invalid_target_sends_nothing(
     hass: HomeAssistant,
-    mock_config_entry: MockConfigEntry,
-    use_panel: UsePanel,
+    three_zones: tuple[FakeClient, ClientHarness],
     bad_entity: str,
     call_order: str,
 ) -> None:
-    panel = await _load_sim(hass, mock_config_entry, use_panel, zones=_sim_zones())
+    client, _mock = three_zones
     zones = _zone_entities(hass)
     object_id = bad_entity.split(".", 1)[1]
     er.async_get(hass).async_get_or_create(
@@ -533,20 +533,24 @@ async def test_invalid_target_sends_nothing(
         order = [zones[1], bad_entity, zones[2], zones[3]]
     else:
         order = [*order, bad_entity]
+    client.calls.clear()
     with pytest.raises(ServiceValidationError, match="Elk E27 zone") as err:
-        await _call_zone_bypass(hass, order)
-    await settle_panel(hass, panel)
+        await hass.services.async_call(
+            DOMAIN,
+            "zone_bypass",
+            {"entity_id": order, "code": CODE, "bypass": True},
+            blocking=True,
+        )
     assert err.value.translation_key == "entity_invalid_zone"
-    assert _bypassed_zones(hass, zones) == set()
+    assert _bypass_calls(client) == []
 
 
 async def test_unknown_zone_in_list_sends_nothing(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
-    use_panel: UsePanel,
+    three_zones: tuple[FakeClient, ClientHarness],
 ) -> None:
-    panel = await _load_sim(hass, mock_config_entry, use_panel, zones=_sim_zones())
-    zones = _zone_entities(hass)
+    client, _mock = three_zones
     missing = (
         er.async_get(hass)
         .async_get_or_create(
@@ -558,13 +562,14 @@ async def test_unknown_zone_in_list_sends_nothing(
         )
         .entity_id
     )
+    zones = _zone_entities(hass)
     call_order = sorted([zones[3], missing, zones[1]])
     assert call_order == [zones[1], missing, zones[3]]
+    client.calls.clear()
     with pytest.raises(ServiceValidationError, match="99") as err:
         await _call_zone_bypass(hass, call_order)
-    await settle_panel(hass, panel)
     assert err.value.translation_key == "zone_not_found"
-    assert _bypassed_zones(hass, zones) == set()
+    assert _bypass_calls(client) == []
 
 
 async def test_panel_refusal_rolls_back_prior_zones(
