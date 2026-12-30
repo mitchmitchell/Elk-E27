@@ -449,7 +449,7 @@ HAND_BUILT_STATE_CEILING: dict[str, int] = {
     "tests/test_services.py": 10,
     "tests/test_user_condition_errors.py": 9,
     "tests/test_wording_215.py": 12,
-    "tests/test_zone_bypass_service.py": 37,
+    "tests/test_zone_bypass_service.py": 23,
     "tests/test_zone_notifications.py": 9,
 }
 
