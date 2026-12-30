@@ -1067,14 +1067,10 @@ on its own. Diagnostics list the zones as `zones_not_on_panel`.
   with another `WARNING`. This is expected. Add the zone back on the panel instead, or
   delete the entity through the issue.
 - **If the zone comes back on the panel,** its entity is turned back on the next time the
-  panel connects, and the issue clears. Home Assistant reloads the integration shortly after
-  to show it again.
-- **Stale zone entities:** if you delete a zone on the panel, the next time Elk E27 connects
-  it disables that zone's entity and raises a Repairs issue. Nothing is deleted unless you
-  delete it yourself, in Home Assistant or through that issue. If the panel reports the zone
-  again, the next complete zone list re-enables the entity only if the integration disabled
-  it. The zone is then removed from the Repairs issue, which clears once no such zones remain.
-  A zone you disabled yourself stays disabled.
+  panel connects, but only if the integration disabled it. The zone leaves the Repairs
+  issue, which clears once no such zones remain. Home Assistant reloads the integration
+  shortly after to show it again. You can also delete the entity of a zone that is no longer
+  on the panel directly in Home Assistant, instead of through the Repairs issue.
 
 A zone you disabled yourself is never changed, whether the panel reports it or not. Nothing
 changes while the panel is disconnected or still loading, so a dropped link never disables
