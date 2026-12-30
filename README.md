@@ -211,9 +211,9 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 ## Requirements
 
-- **Home Assistant 2026.12.0 or newer.** Starting with the first release after 0.7.0 the
+- **Home Assistant 2026.12.0 or newer.** Starting with 0.8.0 the
   minimum is 2026.12.0 (it was 2026.10.0). Home Assistant 2026.10 and 2026.11 are no longer
-  supported: on them, the Marketplace or HACS won't offer that release; update Home
+  supported: on them, the Marketplace or HACS won't offer this update; update Home
   Assistant first, or stay on 0.7.0.
 - An **Elk E27** panel on your local network that Home Assistant can reach over TCP. Manual
   setup connects on port **2101**.
@@ -239,7 +239,7 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 ### Compatibility
 
-Releases after 0.7.0 need Home Assistant 2026.12.0 or newer and are tested in CI against
+Release 0.8.0 and later need Home Assistant 2026.12.0 or newer and are tested in CI against
 2026.12.4. Home Assistant 2026.10 and 2026.11 are no longer supported; the rows below show
 what each earlier release was tested with.
 
@@ -865,9 +865,21 @@ These are by design or limits of the panel.
 ## Known issues
 
 These are problems that are tracked for a fix.
-- **Stale zone entities:** a zone you delete in the panel, or change to `UNDEFINED`, keeps its
-  entity. Delete it yourself in Home Assistant. (`UNDEFINED` zones are only skipped at first
-  setup.)
+- **Stale zone entities:** if you delete a zone on the panel, the next time Elk E27 connects
+  it disables that zone's entity and raises a Repairs issue. Nothing is deleted unless you
+  delete it yourself, in Home Assistant or through that issue. If the panel reports the zone
+  again, the next complete zone list re-enables the entity only if the integration disabled
+  it. The zone is then removed from the Repairs issue, which clears once no such zones remain.
+  A zone you disabled yourself stays disabled. See
+  [Zones no longer on the panel](#zones-no-longer-on-the-panel).
+- **Zones changed to `UNDEFINED`:** if you change an existing zone to `UNDEFINED` and the
+  panel still reports that zone, the integration doesn't disable its entity and raises no
+  Repairs issue for it.
+  After you reload the integration, the entity becomes `unavailable`. Delete it yourself in
+  Home Assistant, or give the zone another definition on the panel and reload the integration
+  to make it available again. A zone that is already `UNDEFINED` gets no new entity. If a
+  zone the integration disabled comes back on the panel as `UNDEFINED`, its entity is
+  re-enabled but shows as `unavailable`.
 - **Address changes:** after the panel's IP address changes, reconnects keep using the old
   address. Use a DHCP reservation. If the integration knows the panel's MAC, run Manual setup
   at the new address to update the entry in place; otherwise delete the old entry first, then add it again (adding without deleting leaves
@@ -1183,7 +1195,8 @@ both actions now fail with a validation error for that target. For
 entities or area devices of the areas you want to arm. For
 [`elke27.zone_bypass`](#elke27zone_bypass), target the zone entities (`binary_sensor.*`) of
 the zones you want to bypass. This release uses `elke27` 0.8.1, which is installed with the
-update. A zone the panel no longer reports is disabled and gets a Repairs issue; see
+update. A zone the panel no longer reports is disabled and gets a Repairs issue, and is
+re-enabled if the panel reports it again (unless you disabled it yourself); see
 [Zones no longer on the panel](#zones-no-longer-on-the-panel). The `cover` (garage door)
 platform is still left out until opening and closing a real garage door has been verified
 on hardware. See [Garage doors](#garage-doors).
