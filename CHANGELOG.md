@@ -9,7 +9,7 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ### Breaking changes
 
-- **The minimum Home Assistant version is now 2026.12** (was 2026.10.0). If you are on an older version of Home Assistant, the Marketplace or HACS won't offer this update. Update Home Assistant first, or stay on 0.7.0 ([#254](https://github.com/mitchmitchell/Elk-E27/issues/254), [#166](https://github.com/mitchmitchell/Elk-E27/issues/166)).
+- **The minimum Home Assistant version is now 2026.12** (was 2026.10.0). If you are on an older version of Home Assistant, the Marketplace or HACS won't offer this update. Update Home Assistant first, or stay on 0.7.0 ([#315](https://github.com/mitchmitchell/Elk-E27/issues/315), landed in [#319](https://github.com/mitchmitchell/Elk-E27/pull/319)).
 - **`elke27.alarm_arm_automatic` and `elke27.zone_bypass` now reject the Elk E27 panel device as a target.** Automations and scripts that target the panel device fail with a validation error, and nothing is armed or bypassed. Change them before updating: for `elke27.alarm_arm_automatic`, target the alarm control panel entities (`alarm_control_panel.*`) or the area devices of the areas you want to arm, listing each one if you want to arm several areas. For `elke27.zone_bypass`, target the zone entities (`binary_sensor.*`) of the zones you want to bypass; this includes every zone with no panel area. An area device also works for `elke27.zone_bypass` and applies to the zones in that area ([#257](https://github.com/mitchmitchell/Elk-E27/issues/257)).
 
 ### Upgrade
@@ -28,10 +28,10 @@ which the Marketplace or HACS installs with the update.
 
 ### Changed
 
-- The Elk E27 panel device keeps the same device ID after the upgrade, and no duplicate device is created ([#320](https://github.com/mitchmitchell/Elk-E27/pull/320)).
+- The Elk E27 panel device keeps the same device ID after the upgrade, and no duplicate device is created; if the panel doesn't report its model, firmware or serial number at startup, the values already in the device registry are kept instead of being cleared ([#320](https://github.com/mitchmitchell/Elk-E27/pull/320)).
 - With [`elke27` 0.8.1](https://pypi.org/project/elke27/0.8.1/), a zone the panel no longer reports has its entity disabled and gets a Repairs issue; the integration never deletes it on its own. See [Zones no longer on the panel](README.md#zones-no-longer-on-the-panel) ([#329](https://github.com/mitchmitchell/Elk-E27/pull/329)).
 
-### Fixes
+### Fixed
 
 - If the network scan fails during **Discover panels**, setup now opens manual setup instead of showing an unexpected-error screen ([#326](https://github.com/mitchmitchell/Elk-E27/pull/326)).
 
