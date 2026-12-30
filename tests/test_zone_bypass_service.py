@@ -1501,8 +1501,7 @@ def _bypassed_zones(hass: HomeAssistant, zones: dict[int, str]) -> set[int]:
     return {
         zone_id
         for zone_id, entity_id in zones.items()
-        if (state := hass.states.get(entity_id)) is not None
-        and state.attributes.get("bypassed") is True
+        if hass.states.get(entity_id).attributes["bypassed"] is True
     }
 
 
