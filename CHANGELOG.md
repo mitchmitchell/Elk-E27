@@ -12,6 +12,11 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
   ([#315](https://github.com/mitchmitchell/Elk-E27/issues/315))
 
 ### Changed
+- Uses [`elke27` 0.8.1](https://pypi.org/project/elke27/0.8.1/) (was 0.8.0), which the
+  Marketplace or HACS installs with the update. A panel that lists its zones in more than
+  one block is now only treated as connected once every block has arrived, so zones in a
+  later block are always added, and a list cut short is never used to retire zones.
+  ([#316](https://github.com/mitchmitchell/Elk-E27/issues/316))
 - The Elk E27 panel device is registered from the same device info its entities use, with
   Home Assistant's `async_get_or_create_from_info`. Its device ID, identifiers, MAC
   connection, name and entity IDs are unchanged, so upgraded installs get no duplicate

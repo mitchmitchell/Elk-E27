@@ -9,6 +9,7 @@ a zone out, as the panel does for a zone that is no longer used.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from contextlib import asynccontextmanager
 import dataclasses
 from datetime import timedelta
@@ -42,7 +43,7 @@ from homeassistant.util import dt as dt_util
 from tests.conftest import PANEL_MAC, settle, settle_panel, store_panel_mac
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Iterator
+    from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 
     from elke27_lib import ClientConfig, PanelSnapshot
     from elke27_lib.client import Elke27Client
@@ -716,3 +717,208 @@ async def test_inventory_reconciles_once_per_session(
     assert current.disabled_by is er.RegistryEntryDisabler.INTEGRATION
     assert len(_entity_warnings(caplog)) == len(before_reload) + 1
     assert _issue(hass, entry) is not None
+
+
+PAGE = 16
+SECOND_BLOCK_ID = 2
+LEFT_OUT = 5
+FAILED_BLOCKS = 3
+PAGED_ZONES = range(1, 21)
+SECOND_BLOCK = range(PAGE + 1, 21)
+
+
+def _paged_panel(zone_ids: Iterable[int]) -> SimulatedPanel:
+    return SimulatedPanel(
+        areas={1: SimulatedArea(name="House")},
+        zones={
+            zone_id: SimulatedZone(
+                name="Front Door" if zone_id == 1 else f"Zone {zone_id}"
+            )
+            for zone_id in zone_ids
+        },
+        configured_page_size=PAGE,
+    )
+
+
+def _paged_zone_states(hass: HomeAssistant) -> dict[int, str | None]:
+    states: dict[int, str | None] = {}
+    for zone_id in PAGED_ZONES:
+        zone = _zone_entry(hass, f"{BASE}:{zone_id}")
+        assert zone is not None
+        assert zone.disabled_by is None
+        state = hass.states.get(zone.entity_id)
+        states[zone_id] = None if state is None else state.state
+    return states
+
+
+def _second_zone_block(request: Mapping[str, Any]) -> bool:
+    configured = request.get("zone", {}).get("get_configured")
+    return (
+        isinstance(configured, Mapping)
+        and configured.get("block_id") == SECOND_BLOCK_ID
+    )
+
+
+def _drop_reply(_reply: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    return []
+
+
+def _error_reply(reply: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    return [
+        {
+            "seq": reply["seq"],
+            "zone": {
+                "get_configured": {"block_id": SECOND_BLOCK_ID, "error_code": 11001}
+            },
+        }
+    ]
+
+
+def _listless_reply(reply: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    return [
+        {
+            "seq": reply["seq"],
+            "zone": {
+                "get_configured": {
+                    "block_id": SECOND_BLOCK_ID,
+                    "block_count": SECOND_BLOCK_ID,
+                    "error_code": 0,
+                }
+            },
+        }
+    ]
+
+
+async def test_two_block_inventory_keeps_every_zone(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    router: PanelRouter,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Zones listed in the second block are added and never retired."""
+    router.panel = _paged_panel(PAGED_ZONES)
+    await _load(hass, entry, router)
+
+    inventory = entry.runtime_data.coordinator.data.inventory
+    assert inventory is not None
+    assert inventory.zones == frozenset(PAGED_ZONES)
+    assert _paged_zone_states(hass) == dict.fromkeys(PAGED_ZONES, "off")
+    assert _issue(hass, entry) is None
+    assert _entity_warnings(caplog) == []
+
+
+@pytest.mark.usefixtures("fast_backoff")
+async def test_two_block_reconnect_retires_only_the_zone_left_out(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    router: PanelRouter,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A zone left out of block one is retired; the zones in block two stay."""
+    router.panel = _paged_panel(PAGED_ZONES)
+    await _load(hass, entry, router)
+    previous = router.panel
+    router.panel = _paged_panel(
+        zone_id for zone_id in PAGED_ZONES if zone_id != LEFT_OUT
+    )
+    back = asyncio.Event()
+
+    @callback
+    def _zone_20(event: Event[EventStateChangedData]) -> None:
+        old_state = event.data["old_state"]
+        new_state = event.data["new_state"]
+        if (
+            event.data["entity_id"] == "binary_sensor.house_zone_20"
+            and old_state is not None
+            and new_state is not None
+            and old_state.state == STATE_UNAVAILABLE
+            and new_state.state != STATE_UNAVAILABLE
+        ):
+            back.set()
+
+    unsub = hass.bus.async_listen("state_changed", _zone_20)
+    previous.drop_link()
+    async with asyncio.timeout(10):
+        await back.wait()
+    unsub()
+    await settle_panel(hass, router.panel)
+
+    retired = _zone_entry(hass, f"{BASE}:{LEFT_OUT}")
+    assert retired is not None
+    assert retired.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    for zone_id in SECOND_BLOCK:
+        zone = _zone_entry(hass, f"{BASE}:{zone_id}")
+        assert zone is not None
+        assert zone.disabled_by is None
+        assert hass.states.get(zone.entity_id).state == "off"
+    issue = _issue(hass, entry)
+    assert issue is not None
+    assert issue.translation_placeholders == {"zones": str(LEFT_OUT)}
+    assert len(_entity_warnings(caplog)) == 1
+
+
+@pytest.mark.parametrize(
+    "second_block_reply",
+    [_drop_reply, _error_reply, _listless_reply],
+    ids=["dropped", "error", "no_zones_list"],
+)
+@pytest.mark.usefixtures("fast_backoff")
+async def test_partial_paged_inventory_retires_nothing(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    router: PanelRouter,
+    caplog: pytest.LogCaptureFixture,
+    second_block_reply: Callable[[Mapping[str, Any]], list[Mapping[str, Any]]],
+) -> None:
+    """A session whose second zone block never arrives retires and adds nothing."""
+    router.panel = _paged_panel(PAGED_ZONES)
+    await _load(hass, entry, router)
+    previous = router.panel
+    partial = _paged_panel(PAGED_ZONES)
+    failed_blocks = 0
+    failing = asyncio.Event()
+    recovered = asyncio.Event()
+
+    @callback
+    def _zone_20(event: Event[EventStateChangedData]) -> None:
+        new_state = event.data["new_state"]
+        if (
+            event.data["entity_id"] == "binary_sensor.house_zone_20"
+            and new_state is not None
+            and new_state.state == "off"
+        ):
+            recovered.set()
+
+    def _second_block_fails(
+        request: Mapping[str, Any], reply: Mapping[str, Any]
+    ) -> list[Mapping[str, Any]]:
+        nonlocal failed_blocks
+        if not _second_zone_block(request):
+            return [reply]
+        failed_blocks += 1
+        if failed_blocks >= FAILED_BLOCKS:
+            failing.set()
+        return second_block_reply(reply)
+
+    partial.set_reply_filter(_second_block_fails)
+    router.panel = partial
+    with patch("custom_components.elke27.coordinator.READY_TIMEOUT", 0.5):
+        previous.drop_link()
+        async with asyncio.timeout(20):
+            await failing.wait()
+        await settle_panel(hass, partial)
+
+        assert _paged_zone_states(hass) == dict.fromkeys(PAGED_ZONES, STATE_UNAVAILABLE)
+        assert _issue(hass, entry) is None
+        assert _entity_warnings(caplog) == []
+
+        unsub = hass.bus.async_listen("state_changed", _zone_20)
+        partial.set_reply_filter(None)
+        async with asyncio.timeout(20):
+            await recovered.wait()
+        unsub()
+        await settle_panel(hass, partial)
+
+    assert _paged_zone_states(hass) == dict.fromkeys(PAGED_ZONES, "off")
+    assert _issue(hass, entry) is None
+    assert _entity_warnings(caplog) == []

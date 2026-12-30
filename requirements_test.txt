@@ -4,7 +4,7 @@
 pytest-homeassistant==2026.12.4
 pytest-cov==7.1.0
 pytest-timeout==2.4.0
-elke27==0.8.0
+elke27==0.8.1
 mypy>=2.5.0
 diff-cover==12.0.0
 markdown-it-py==4.4.0
