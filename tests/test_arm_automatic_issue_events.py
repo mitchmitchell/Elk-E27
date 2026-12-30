@@ -1,4 +1,16 @@
-"""A panel status report is what clears an automatic-arming Repairs issue."""
+"""
+A panel status report is what clears an automatic-arming Repairs issue.
+
+The trim, clear, report-order, two-area and Repairs-text tests run on a loaded
+entry against an in-process SimulatedPanel, so the zone and area reports come
+through the real elke27 client (#249). The unconfirmed-report tests stay
+hand-built because SimulatedPanel in elke27 0.8.0 always sends a confirmed status
+report with each write, so it cannot send an ack-only reply alone (G6). The
+stale and missing-zone tests stay hand-built because it cannot produce a stale
+snapshot or drop a zone while connected. The failed Arm automatic tests stay
+hand-built because it cannot inject panel errors, PIN refusals or timeouts (G5,
+G6). The reconcile and issue-text tests use no client.
+"""
 
 from __future__ import annotations
 
@@ -27,6 +39,7 @@ from elke27_lib.events import (
     ZonesStatusBulkUpdated,
     ZoneStatusUpdated,
 )
+from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 import pytest
 from pytest_homeassistant.common import async_capture_events
 
@@ -47,13 +60,22 @@ from custom_components.elke27.zone_notifications import (
 )
 from homeassistant.const import ATTR_CODE
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from tests.conftest import FakeClient, command_result, panel_snapshot, snapshot_with
+from tests.conftest import (
+    FakeClient,
+    command_result,
+    panel_snapshot,
+    settle_panel,
+    setup_entry,
+    snapshot_with,
+)
 
 if TYPE_CHECKING:
+    from pytest_homeassistant.common import MockConfigEntry
+
     from custom_components.elke27.coordinator import Elke27DataUpdateCoordinator
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers import issue_registry as ir
-    from tests.conftest import ClientHarness, Setup
+    from tests.conftest import ClientHarness, Setup, UsePanel
 
 
 def _three_zone_snapshot() -> PanelSnapshot:
@@ -159,13 +181,6 @@ def _area_event(area_id: int, *, confirmed: bool = True) -> AreaStatusUpdated:
     )
 
 
-def _leftover_zone_states(*zone_ids: int, name: str = "") -> list[ZoneState]:
-    return [
-        ZoneState(zone_id=zone_id, name=name, area_id=1, open=False, bypassed=True)
-        for zone_id in zone_ids
-    ]
-
-
 def _raise_issue(
     hass: HomeAssistant,
     coordinator: Elke27DataUpdateCoordinator,
@@ -187,7 +202,7 @@ def _raise_issue(
             "area_number": "1",
             "still_bypassed_zones": ", ".join(str(zone_id) for zone_id in leftover),
         },
-        leftover_zones=_leftover_zone_states(*leftover),
+        leftover_zones=[coordinator.data.zones[zone_id] for zone_id in leftover],
         requested_mode=mode.value,
     )
     coordinator.note_arm_automatic_issue(1, leftover)
@@ -212,41 +227,79 @@ def _armed(snapshot: PanelSnapshot, mode: ArmMode) -> PanelSnapshot:
     )
 
 
+def _three_zone_panel(
+    *, bypassed: bool, arm_state: str = "DISARMED", areas: int = 1
+) -> SimulatedPanel:
+    others = {
+        area_id: SimulatedArea(name=f"Area {area_id}")
+        for area_id in range(2, areas + 1)
+    }
+    return SimulatedPanel(
+        areas={1: SimulatedArea(name="House", arm_state=arm_state), **others},
+        zones={
+            zone_id: SimulatedZone(name=f"Zone {name}", bypassed=bypassed)
+            for zone_id, name in ((1, "A"), (2, "B"), (3, "C"))
+        },
+    )
+
+
+def _alarm_state(hass: HomeAssistant) -> str:
+    state = hass.states.get("alarm_control_panel.house")
+    assert state is not None
+    return state.state
+
+
+async def _load(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    use_panel: UsePanel,
+    panel: SimulatedPanel,
+) -> Elke27DataUpdateCoordinator:
+    use_panel(panel)
+    await setup_entry(hass, entry)
+    return entry.runtime_data.coordinator
+
+
+def _report(panel: SimulatedPanel, kind: str) -> None:
+    if kind == "zone":
+        panel.set_zone(2, bypassed=False)
+    else:
+        panel.set_area(1, arm_state="ARMED_AWAY")
+
+
 async def test_issue_trims_as_the_panel_reports_each_leftover_zone(
     hass: HomeAssistant,
-    setup: Setup,
-    mock_client: ClientHarness,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
     """Each leftover zone leaves the issue as the panel reports it."""
-    client = ThreeZoneClient(snapshot=_all_bypassed_snapshot())
-    coordinator = await setup(client)
-    entry_id = _entry_id(hass)
-    issue_id = _raise_issue(hass, coordinator, entry_id, [2, 3])
+    panel = _three_zone_panel(bypassed=True)
+    coordinator = await _load(hass, mock_config_entry, use_panel, panel)
+    issue_id = _raise_issue(hass, coordinator, mock_config_entry.entry_id, [2, 3])
     assert _leftover(issue_registry, issue_id) == "2, 3"
-    client.snapshot = _zone_bypassed_snapshot(client.snapshot, 2, bypassed=False)
-    mock_client.emit(_zone_status_event(2))
-    await hass.async_block_till_done()
+    panel.set_zone(2, bypassed=False)
+    await settle_panel(hass, panel)
     assert _leftover(issue_registry, issue_id) == "3"
-    client.snapshot = _zone_bypassed_snapshot(client.snapshot, 3, bypassed=False)
-    mock_client.emit(_status_event(3))
-    await hass.async_block_till_done()
+    panel.set_zone(3, bypassed=False)
+    await settle_panel(hass, panel)
     assert _leftover(issue_registry, issue_id) is None
 
 
 async def test_issue_stays_while_the_panel_reports_the_zone_still_bypassed(
     hass: HomeAssistant,
-    setup: Setup,
-    mock_client: ClientHarness,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
     """A report that still shows the zone bypassed keeps it on the issue."""
-    client = ThreeZoneClient(snapshot=_all_bypassed_snapshot())
-    coordinator = await setup(client)
-    issue_id = _raise_issue(hass, coordinator, _entry_id(hass), [2])
-    client.snapshot = _zone_bypassed_snapshot(client.snapshot, 1, bypassed=False)
-    mock_client.emit(_status_event(1, 2, 3))
-    await hass.async_block_till_done()
+    panel = _three_zone_panel(bypassed=True)
+    coordinator = await _load(hass, mock_config_entry, use_panel, panel)
+    issue_id = _raise_issue(hass, coordinator, mock_config_entry.entry_id, [1, 2])
+    panel.set_zone(1, bypassed=False)
+    panel.set_zone(2, bypassed=True)
+    panel.set_zone(3, bypassed=True)
+    await settle_panel(hass, panel)
     assert _leftover(issue_registry, issue_id) == "2"
 
 
@@ -273,44 +326,63 @@ async def test_pushed_snapshot_without_a_status_report_never_clears_the_issue(
 @pytest.mark.parametrize("kind", ["zone", "area"])
 async def test_a_report_from_before_the_issue_does_not_clear_it(
     hass: HomeAssistant,
-    setup: Setup,
-    mock_client: ClientHarness,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
     kind: str,
 ) -> None:
     """A status report that arrived before the issue was raised proves nothing."""
-    start = _all_bypassed_snapshot()
-    client = ThreeZoneClient(snapshot=_armed(start, ArmMode.ARMED_AWAY))
-    client.snapshot = _zone_bypassed_snapshot(client.snapshot, 2, bypassed=False)
-    coordinator = await setup(client)
-    entry_id = _entry_id(hass)
-    mock_client.emit(_zone_status_event(2) if kind == "zone" else _area_event(1))
-    issue_id = _raise_issue(hass, coordinator, entry_id, [2])
+    panel = _three_zone_panel(bypassed=True, arm_state="ARMED_AWAY")
+    coordinator = await _load(hass, mock_config_entry, use_panel, panel)
+    _report(panel, kind)
+    await settle_panel(hass, panel)
+    issue_id = _raise_issue(hass, coordinator, mock_config_entry.entry_id, [2])
     await hass.async_block_till_done()
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
-    mock_client.emit(_zone_status_event(2) if kind == "zone" else _area_event(1))
-    await hass.async_block_till_done()
+    _report(panel, kind)
+    await settle_panel(hass, panel)
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
 async def test_issue_clears_only_when_the_area_is_reported_armed_as_requested(
     hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """The area must be reported in the requested mode; another area does not count."""
+    panel = _three_zone_panel(bypassed=False, arm_state="ARMED_STAY", areas=2)
+    coordinator = await _load(hass, mock_config_entry, use_panel, panel)
+    issue_id = _raise_issue(
+        hass, coordinator, mock_config_entry.entry_id, [2], mode=ArmMode.ARMED_STAY
+    )
+    panel.set_area(2, arm_state="ARMED_STAY")
+    await settle_panel(hass, panel)
+    assert _alarm_state(hass) == "armed_home"
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
+    panel.set_area(1, arm_state="ARMED_AWAY")
+    await settle_panel(hass, panel)
+    assert _alarm_state(hass) == "armed_away"
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
+    panel.set_area(1, arm_state="ARMED_STAY")
+    await settle_panel(hass, panel)
+    assert _alarm_state(hass) == "armed_home"
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_an_unconfirmed_area_report_does_not_clear_the_issue(
+    hass: HomeAssistant,
     setup: Setup,
     mock_client: ClientHarness,
     issue_registry: ir.IssueRegistry,
 ) -> None:
-    """The area must be reported, confirmed, in the requested mode."""
+    """An area report the panel did not confirm leaves the issue open."""
     client = ThreeZoneClient()
     coordinator = await setup(client)
     issue_id = _raise_issue(
         hass, coordinator, _entry_id(hass), [2], mode=ArmMode.ARMED_STAY
     )
-    client.snapshot = _armed(client.snapshot, ArmMode.ARMED_AWAY)
-    mock_client.emit(_area_event(1))
-    await hass.async_block_till_done()
-    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
     client.snapshot = _armed(client.snapshot, ArmMode.ARMED_STAY)
-    mock_client.emit(_area_event(2))
     mock_client.emit(_area_event(1, confirmed=False))
     await hass.async_block_till_done()
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
@@ -321,12 +393,14 @@ async def test_issue_clears_only_when_the_area_is_reported_armed_as_requested(
 
 async def test_two_areas_keep_separate_issues_and_removal_deletes_all(
     hass: HomeAssistant,
-    setup: Setup,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
     """Each area has its own issue and removing the entry deletes them all."""
-    coordinator = await setup(ThreeZoneClient())
-    entry_id = _entry_id(hass)
+    panel = _three_zone_panel(bypassed=True, areas=2)
+    coordinator = await _load(hass, mock_config_entry, use_panel, panel)
+    entry_id = mock_config_entry.entry_id
     for area_id in (1, 2):
         notify_arm_automatic_failure(
             hass,
@@ -340,7 +414,7 @@ async def test_two_areas_keep_separate_issues_and_removal_deletes_all(
                 "area_number": str(area_id),
                 "still_bypassed_zones": str(area_id),
             },
-            leftover_zones=_leftover_zone_states(area_id),
+            leftover_zones=[coordinator.data.zones[area_id]],
             requested_mode=ArmMode.ARMED_AWAY.value,
         )
     ids = [arm_automatic_issue_id(entry_id, area_id) for area_id in (1, 2)]
@@ -398,40 +472,29 @@ async def test_stale_area_or_wrong_mode_does_not_clear_the_issue(
 
 async def test_trimmed_issue_keeps_area_mode_and_updates_the_zone_list(
     hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
     """A partial leftover report keeps the area, mode, and remaining zones."""
-    entry_id = "entry-trim"
-    notify_arm_automatic_failure(
+    leftover = await _trim_leftovers_via_status_report(
         hass,
-        config_entry_id=entry_id,
-        area_id=1,
+        mock_config_entry,
+        use_panel,
+        issue_registry,
+        zones={
+            16: SimulatedZone(name="Front door", bypassed=True),
+            17: SimulatedZone(name="Hall", bypassed=True),
+        },
         translation_key="arm_automatic_not_armed_disconnected_still_bypassed_named_other",
         translation_placeholders={
             "area_name": "House",
             "area_number": "1",
             "still_bypassed_zones": "Front door (16), Hall (17)",
         },
-        leftover_zones=[
-            ZoneState(
-                zone_id=16, name="Front door", area_id=1, open=False, bypassed=True
-            ),
-            ZoneState(zone_id=17, name="Hall", area_id=1, open=False, bypassed=True),
-        ],
-        requested_mode=ArmMode.ARMED_AWAY.value,
+        leftover_ids=[16, 17],
+        clear_zone_id=16,
     )
-    issue_id = arm_automatic_issue_id(entry_id, 1)
-    zones = {
-        16: ZoneState(
-            zone_id=16, name="Front door", area_id=1, open=False, bypassed=False
-        ),
-        17: ZoneState(zone_id=17, name="Hall", area_id=1, open=False, bypassed=True),
-    }
-    area = AreaState(area_id=1, name="House", ready=True, arm_mode=ArmMode.DISARMED)
-    snapshot = dataclasses.replace(PanelSnapshot.empty(), areas={1: area}, zones=zones)
-    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, {16}, set())
-    leftover = issue_registry.async_get_issue(DOMAIN, issue_id)
-    assert leftover is not None
     data = leftover.data or {}
     assert data.get("leftover_zone_ids") == "17"
     assert data.get("area_id") == 1
@@ -441,7 +504,7 @@ async def test_trimmed_issue_keeps_area_mode_and_updates_the_zone_list(
         == "arm_automatic_not_armed_disconnected_still_bypassed_named_one"
     )
     placeholders = leftover.translation_placeholders or {}
-    assert "Hall (17)" in placeholders.get("still_bypassed_zones", "")
+    assert placeholders.get("still_bypassed_zones") == "Hall (17)"
 
 
 async def test_reconcile_does_not_touch_a_still_changed_issue(
@@ -708,16 +771,17 @@ async def test_a_later_failure_with_no_leftover_keeps_the_existing_issue(
 
 async def test_an_issue_with_no_leftover_zones_clears_on_the_next_snapshot_push(
     hass: HomeAssistant,
-    setup: Setup,
-    mock_client: ClientHarness,
+    mock_config_entry: MockConfigEntry,
+    panel_simulator: SimulatedPanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
     """An issue 0.5.1 left with no zones listed is deleted on the next push."""
-    coordinator = await setup(ThreeZoneClient())
-    issue_id = _raise_issue(hass, coordinator, _entry_id(hass), [])
+    await setup_entry(hass, mock_config_entry)
+    coordinator = mock_config_entry.runtime_data.coordinator
+    issue_id = _raise_issue(hass, coordinator, mock_config_entry.entry_id, [])
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
-    mock_client.emit(_area_event(1))
-    await hass.async_block_till_done()
+    panel_simulator.set_area(1, ready=False)
+    await settle_panel(hass, panel_simulator)
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
@@ -782,74 +846,55 @@ async def test_uncertain_arm_issue_lists_the_bypassed_leftover_zones(
     )
 
 
-async def _trim_leftovers_via_status_event(
+async def _trim_leftovers_via_status_report(
     hass: HomeAssistant,
-    setup: Setup,
-    mock_client: ClientHarness,
+    entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
     *,
-    zones: dict[int, ZoneState],
+    zones: dict[int, SimulatedZone],
     translation_key: str,
     translation_placeholders: dict[str, str],
     leftover_ids: list[int],
     clear_zone_id: int,
     area_name: str = "House",
 ) -> ir.IssueEntry:
-    snapshot = dataclasses.replace(
-        panel_snapshot(),
-        areas=MappingProxyType(
-            {
-                1: AreaState(
-                    area_id=1, name=area_name, ready=True, arm_mode=ArmMode.DISARMED
-                )
-            }
-        ),
-        zones=MappingProxyType(dict(zones)),
-    )
-    client = ThreeZoneClient(snapshot=snapshot)
-    coordinator = await setup(client)
-    entry_id = _entry_id(hass)
-    leftover_zones = [zones[zone_id] for zone_id in leftover_ids]
+    panel = SimulatedPanel(areas={1: SimulatedArea(name=area_name)}, zones=zones)
+    coordinator = await _load(hass, entry, use_panel, panel)
     notify_arm_automatic_failure(
         hass,
-        config_entry_id=entry_id,
+        config_entry_id=entry.entry_id,
         area_id=1,
         translation_key=translation_key,
         translation_placeholders=translation_placeholders,
-        leftover_zones=leftover_zones,
+        leftover_zones=[coordinator.data.zones[zone_id] for zone_id in leftover_ids],
         requested_mode=ArmMode.ARMED_AWAY.value,
     )
     coordinator.note_arm_automatic_issue(1, leftover_ids)
-    issue_id = arm_automatic_issue_id(entry_id, 1)
-    client.snapshot = _zone_bypassed_snapshot(
-        client.snapshot, clear_zone_id, bypassed=False
+    panel.set_zone(clear_zone_id, bypassed=False)
+    await settle_panel(hass, panel)
+    leftover = issue_registry.async_get_issue(
+        DOMAIN, arm_automatic_issue_id(entry.entry_id, 1)
     )
-    mock_client.emit(_zone_status_event(clear_zone_id))
-    await hass.async_block_till_done()
-    leftover = issue_registry.async_get_issue(DOMAIN, issue_id)
     assert leftover is not None
     return leftover
 
 
 async def test_trimmed_issue_description_drops_cleared_zones(
     hass: HomeAssistant,
-    setup: Setup,
-    mock_client: ClientHarness,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
     """The Repairs text must not keep listing a leftover the panel already cleared."""
-    leftover = await _trim_leftovers_via_status_event(
+    leftover = await _trim_leftovers_via_status_report(
         hass,
-        setup,
-        mock_client,
+        mock_config_entry,
+        use_panel,
         issue_registry,
         zones={
-            16: ZoneState(
-                zone_id=16, name="Front door", area_id=1, open=False, bypassed=True
-            ),
-            17: ZoneState(
-                zone_id=17, name="Hall", area_id=1, open=False, bypassed=True
-            ),
+            16: SimulatedZone(name="Front door", bypassed=True),
+            17: SimulatedZone(name="Hall", bypassed=True),
         },
         translation_key="arm_automatic_not_armed_disconnected_still_bypassed_named_other",
         translation_placeholders={
@@ -867,19 +912,19 @@ async def test_trimmed_issue_description_drops_cleared_zones(
 
 async def test_trimmed_issue_description_drops_unnamed_cleared_zones(
     hass: HomeAssistant,
-    setup: Setup,
-    mock_client: ClientHarness,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
     """A leftover listed only by number is dropped from the Repairs text too."""
-    leftover = await _trim_leftovers_via_status_event(
+    leftover = await _trim_leftovers_via_status_report(
         hass,
-        setup,
-        mock_client,
+        mock_config_entry,
+        use_panel,
         issue_registry,
         zones={
-            16: ZoneState(zone_id=16, name="", area_id=1, open=False, bypassed=True),
-            17: ZoneState(zone_id=17, name="", area_id=1, open=False, bypassed=True),
+            16: SimulatedZone(name="", bypassed=True),
+            17: SimulatedZone(name="", bypassed=True),
         },
         translation_key="arm_automatic_not_armed_disconnected_still_bypassed_unnamed_other",
         translation_placeholders={
@@ -897,27 +942,19 @@ async def test_trimmed_issue_description_drops_unnamed_cleared_zones(
 
 async def test_trimmed_issue_keeps_a_zone_name_with_a_comma_and_digits(
     hass: HomeAssistant,
-    setup: Setup,
-    mock_client: ClientHarness,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
     """A remaining leftover keeps its name when that name has a comma and digits."""
-    leftover = await _trim_leftovers_via_status_event(
+    leftover = await _trim_leftovers_via_status_report(
         hass,
-        setup,
-        mock_client,
+        mock_config_entry,
+        use_panel,
         issue_registry,
         zones={
-            16: ZoneState(
-                zone_id=16,
-                name="Floor 1, kitchen",
-                area_id=1,
-                open=False,
-                bypassed=True,
-            ),
-            17: ZoneState(
-                zone_id=17, name="Hall", area_id=1, open=False, bypassed=True
-            ),
+            16: SimulatedZone(name="Floor 1, kitchen", bypassed=True),
+            17: SimulatedZone(name="Hall", bypassed=True),
         },
         translation_key="arm_automatic_not_armed_disconnected_still_bypassed_named_other",
         translation_placeholders={

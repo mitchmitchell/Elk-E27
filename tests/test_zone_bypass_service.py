@@ -1,4 +1,20 @@
-"""Real zone_bypass service tests for pre-validation, rollback, and locking."""
+"""
+Real zone_bypass service tests for pre-validation, rollback, and locking.
+
+The successful-call Repairs issue tests and the area-less zone test run on a
+loaded entry against an in-process SimulatedPanel, so each call goes through
+the real elke27 client and the panel's status reports, and its result is read
+from the panel (#249). The rest stay
+hand-built until SimulatedPanel can do what they need: the refusal, rollback,
+PIN, timeout and cancellation tests need per-route panel errors (G5); the
+status-report tests need reports delivered before or after a write (G4); the
+unacknowledged and unconfirmed tests need ack-only replies (G6); the
+test_two_panels_* tests need two simulated panels in one hass (G9); and the
+invalid-target and unknown-zone tests, plus the send-count, skip, duplicate
+and lock-order tests, check how many writes were sent or how they interleave,
+which the panel's end state cannot show: a version that wrote zone 1, then
+rejected a later target and rolled zone 1 back would end in the same state.
+"""
 
 from __future__ import annotations
 
@@ -41,6 +57,7 @@ from elke27_lib.events import (
     ZonesStatusBulkUpdated,
     ZoneStatusUpdated,
 )
+from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -74,10 +91,13 @@ from tests.conftest import (
     ClientHarness,
     FakeClient,
     Setup,
+    UsePanel,
     command_result,
     connection_event,
     entity_ids,
     panel_snapshot,
+    settle_panel,
+    setup_entry,
     snapshot_with,
 )
 
@@ -514,7 +534,7 @@ async def test_invalid_target_sends_nothing(
     else:
         order = [*order, bad_entity]
     client.calls.clear()
-    with pytest.raises(ServiceValidationError) as err:
+    with pytest.raises(ServiceValidationError, match="Elk E27 zone") as err:
         await hass.services.async_call(
             DOMAIN,
             "zone_bypass",
@@ -546,7 +566,7 @@ async def test_unknown_zone_in_list_sends_nothing(
     call_order = sorted([zones[3], missing, zones[1]])
     assert call_order == [zones[1], missing, zones[3]]
     client.calls.clear()
-    with pytest.raises(ServiceValidationError) as err:
+    with pytest.raises(ServiceValidationError, match="99") as err:
         await _call_zone_bypass(hass, call_order)
     assert err.value.translation_key == "zone_not_found"
     assert _bypass_calls(client) == []
@@ -819,23 +839,16 @@ async def test_duplicate_targets_preserve_order_under_sorted_entity_ids(
 
 async def test_area_less_zone_skips_lock_and_still_bypasses(
     hass: HomeAssistant,
-    setup: Setup,
-    mock_client: ClientHarness,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
 ) -> None:
-    base = _three_zone_snapshot()
-    zones_map = dict(base.zones)
-    zones_map[5] = ZoneState(
-        zone_id=5, name="No area", area_id=None, open=False, bypassed=False
-    )
-    client = ThreeZoneClient(
-        snapshot=dataclasses.replace(base, zones=MappingProxyType(zones_map))
-    )
-    await setup(client)
+    zones_map = {**_sim_zones(), 5: SimulatedZone(name="No area", area_id=None)}
+    panel = await _load_sim(hass, mock_config_entry, use_panel, zones=zones_map)
     zones = _zone_entities(hass)
     assert 5 in zones
-    client.calls.clear()
     await _call_zone_bypass(hass, [zones[1], zones[5]])
-    assert _panel_bypass_calls(mock_client) == [(1, True), (5, True)]
+    await settle_panel(hass, panel)
+    assert _bypassed_zones(hass, zones) == {1, 5}
 
 
 async def test_zone_already_bypassed_under_lock_is_not_sent_again(
@@ -1463,217 +1476,183 @@ async def test_two_panels_crossing_lock_order_completes_with_sorted_entry_locks(
     assert sorted(_client_bypass_calls(harness_b)) == [(91, True), (92, True)]
 
 
-async def test_successful_zone_bypass_clears_matching_still_unbypassed_issue(
+def _sim_zones(*, bypassed: tuple[int, ...] = ()) -> dict[int, SimulatedZone]:
+    return {
+        zone_id: SimulatedZone(name=f"Zone {name}", bypassed=zone_id in bypassed)
+        for zone_id, name in ((1, "A"), (2, "B"), (3, "C"))
+    }
+
+
+async def _load_sim(
     hass: HomeAssistant,
-    three_zones: tuple[FakeClient, ClientHarness],
-    issue_registry: ir.IssueRegistry,
-) -> None:
-    _client, _mock_client = three_zones
-    zones = _zone_entities(hass)
-    entry_id = hass.config_entries.async_entries(DOMAIN)[0].entry_id
+    entry: MockConfigEntry,
+    use_panel: UsePanel,
+    *,
+    zones: dict[int, SimulatedZone],
+) -> SimulatedPanel:
+    panel = use_panel(
+        SimulatedPanel(areas={1: SimulatedArea(name="House")}, zones=zones)
+    )
+    await setup_entry(hass, entry)
+    return panel
+
+
+def _bypassed_zones(hass: HomeAssistant, zones: dict[int, str]) -> set[int]:
+    return {
+        zone_id
+        for zone_id, entity_id in zones.items()
+        if hass.states.get(entity_id).attributes["bypassed"] is True
+    }
+
+
+def _raise_still_changed(
+    hass: HomeAssistant, entry: MockConfigEntry, zone_ids: list[int], *, bypass: bool
+) -> str:
+    snapshot = entry.runtime_data.coordinator.data
     notify_still_changed_zones_by_panel(
         hass,
         zones_by_config_entry={
-            entry_id: [
-                ZoneState(
-                    zone_id=1, name="Zone A", area_id=1, open=False, bypassed=False
-                )
-            ]
+            entry.entry_id: [snapshot.zones[zone_id] for zone_id in zone_ids]
         },
-        bypass=False,
+        bypass=bypass,
     )
-    issue_id = zones_still_unbypassed_issue_id(entry_id)
+    if bypass:
+        return zones_still_bypassed_issue_id(entry.entry_id)
+    return zones_still_unbypassed_issue_id(entry.entry_id)
+
+
+def _issue_zone_ids(issue_registry: ir.IssueRegistry, issue_id: str) -> str | None:
+    issue = issue_registry.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert (issue.data or {}).get("zone_ids") in (
+        issue.translation_placeholders or {}
+    ).get("zones", "")
+    return (issue.data or {}).get("zone_ids")
+
+
+async def test_successful_zone_bypass_clears_matching_still_unbypassed_issue(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    panel = await _load_sim(hass, mock_config_entry, use_panel, zones=_sim_zones())
+    zones = _zone_entities(hass)
+    issue_id = _raise_still_changed(hass, mock_config_entry, [1], bypass=False)
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
     await _call_zone_bypass(hass, [zones[1]])
+    await settle_panel(hass, panel)
+    assert _bypassed_zones(hass, zones) == {1}
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
 async def test_successful_bypass_keeps_remainder_on_still_unbypassed_issue(
     hass: HomeAssistant,
-    three_zones: tuple[FakeClient, ClientHarness],
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
-    _client, _mock_client = three_zones
+    panel = await _load_sim(hass, mock_config_entry, use_panel, zones=_sim_zones())
     zones = _zone_entities(hass)
-    entry_id = hass.config_entries.async_entries(DOMAIN)[0].entry_id
-    notify_still_changed_zones_by_panel(
-        hass,
-        zones_by_config_entry={
-            entry_id: [
-                ZoneState(
-                    zone_id=1, name="Zone A", area_id=1, open=False, bypassed=False
-                ),
-                ZoneState(
-                    zone_id=2, name="Zone B", area_id=1, open=False, bypassed=False
-                ),
-            ]
-        },
-        bypass=False,
-    )
-    issue_id = zones_still_unbypassed_issue_id(entry_id)
+    issue_id = _raise_still_changed(hass, mock_config_entry, [1, 2], bypass=False)
     await _call_zone_bypass(hass, [zones[1]])
-    issue = issue_registry.async_get_issue(DOMAIN, issue_id)
-    assert issue is not None
-    assert "2" in ((issue.translation_placeholders or {}).get("zones") or "")
-    assert (issue.data or {}).get("zone_ids") == "2"
+    await settle_panel(hass, panel)
+    assert _bypassed_zones(hass, zones) == {1}
+    assert _issue_zone_ids(issue_registry, issue_id) == "2"
 
 
 async def test_successful_unbypass_deletes_last_bypassed_still_changed_issue(
     hass: HomeAssistant,
-    setup: Setup,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
-    client = ThreeZoneClient(snapshot=_three_zone_snapshot(zone2_bypassed=True))
-    await setup(client)
-    zones = _zone_entities(hass)
-    entry_id = hass.config_entries.async_entries(DOMAIN)[0].entry_id
-    notify_still_changed_zones_by_panel(
-        hass,
-        zones_by_config_entry={
-            entry_id: [
-                ZoneState(
-                    zone_id=2, name="Zone B", area_id=1, open=False, bypassed=True
-                ),
-            ]
-        },
-        bypass=True,
+    panel = await _load_sim(
+        hass, mock_config_entry, use_panel, zones=_sim_zones(bypassed=(2,))
     )
-    issue_id = zones_still_bypassed_issue_id(entry_id)
+    zones = _zone_entities(hass)
+    issue_id = _raise_still_changed(hass, mock_config_entry, [2], bypass=True)
     await _call_zone_bypass(hass, [zones[2]], bypass=False)
+    await settle_panel(hass, panel)
+    assert _bypassed_zones(hass, zones) == set()
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
 async def test_successful_bypass_keeps_a_zone_the_panel_still_shows_bypassed(
     hass: HomeAssistant,
-    three_zones: tuple[FakeClient, ClientHarness],
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
-    client, _mock_client = three_zones
-    client.snapshot = _zone_bypassed_snapshot(client.snapshot, 1, bypassed=True)
-    zones = _zone_entities(hass)
-    entry_id = hass.config_entries.async_entries(DOMAIN)[0].entry_id
-    notify_still_changed_zones_by_panel(
-        hass,
-        zones_by_config_entry={
-            entry_id: [
-                ZoneState(
-                    zone_id=1, name="Zone A", area_id=1, open=False, bypassed=True
-                ),
-            ]
-        },
-        bypass=True,
+    panel = await _load_sim(
+        hass, mock_config_entry, use_panel, zones=_sim_zones(bypassed=(1,))
     )
-    issue_id = zones_still_bypassed_issue_id(entry_id)
+    zones = _zone_entities(hass)
+    issue_id = _raise_still_changed(hass, mock_config_entry, [1], bypass=True)
     await _call_zone_bypass(hass, [zones[2]])
-    issue = issue_registry.async_get_issue(DOMAIN, issue_id)
-    assert issue is not None
-    assert "1" in ((issue.translation_placeholders or {}).get("zones") or "")
-    assert (issue.data or {}).get("zone_ids") == "1"
+    await settle_panel(hass, panel)
+    assert _bypassed_zones(hass, zones) == {1, 2}
+    assert _issue_zone_ids(issue_registry, issue_id) == "1"
 
 
 async def test_unbypass_skipped_already_unbypassed_clears_still_bypassed_issue(
     hass: HomeAssistant,
-    three_zones: tuple[FakeClient, ClientHarness],
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
-    _client, _mock_client = three_zones
+    panel = await _load_sim(hass, mock_config_entry, use_panel, zones=_sim_zones())
     zones = _zone_entities(hass)
-    entry_id = hass.config_entries.async_entries(DOMAIN)[0].entry_id
-    notify_still_changed_zones_by_panel(
-        hass,
-        zones_by_config_entry={
-            entry_id: [
-                ZoneState(
-                    zone_id=1, name="Zone A", area_id=1, open=False, bypassed=True
-                ),
-            ]
-        },
-        bypass=True,
-    )
-    issue_id = zones_still_bypassed_issue_id(entry_id)
+    issue_id = _raise_still_changed(hass, mock_config_entry, [1], bypass=True)
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
     await _call_zone_bypass(hass, [zones[1]], bypass=False)
+    await settle_panel(hass, panel)
+    assert _bypassed_zones(hass, zones) == set()
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
 async def test_skipped_at_target_trims_coordinator_observed_zone_from_issue(
     hass: HomeAssistant,
-    setup: Setup,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
-    client = ThreeZoneClient(snapshot=_three_zone_snapshot(zone2_bypassed=True))
-    await setup(client)
-    zones = _zone_entities(hass)
-    entry_id = hass.config_entries.async_entries(DOMAIN)[0].entry_id
-    notify_still_changed_zones_by_panel(
-        hass,
-        zones_by_config_entry={
-            entry_id: [
-                ZoneState(
-                    zone_id=1, name="Zone A", area_id=1, open=False, bypassed=True
-                ),
-                ZoneState(
-                    zone_id=2, name="Zone B", area_id=1, open=False, bypassed=True
-                ),
-            ]
-        },
-        bypass=True,
+    panel = await _load_sim(
+        hass, mock_config_entry, use_panel, zones=_sim_zones(bypassed=(2,))
     )
-    issue_id = zones_still_bypassed_issue_id(entry_id)
+    zones = _zone_entities(hass)
+    issue_id = _raise_still_changed(hass, mock_config_entry, [1, 2], bypass=True)
     await _call_zone_bypass(hass, [zones[1]], bypass=False)
-    issue = issue_registry.async_get_issue(DOMAIN, issue_id)
-    assert issue is not None
-    assert "2" in ((issue.translation_placeholders or {}).get("zones") or "")
-    assert (issue.data or {}).get("zone_ids") == "2"
+    await settle_panel(hass, panel)
+    assert _bypassed_zones(hass, zones) == {2}
+    assert _issue_zone_ids(issue_registry, issue_id) == "2"
 
 
 @pytest.mark.parametrize("service_bypass", [True, False], ids=["bypass", "unbypass"])
 async def test_trimmed_still_changed_issue_keeps_its_kind(
     hass: HomeAssistant,
-    setup: Setup,
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
     service_bypass: bool,
 ) -> None:
-    await setup(
-        ThreeZoneClient(
-            snapshot=_three_zone_snapshot(zone2_bypassed=not service_bypass)
-        )
+    issue_bypassed = not service_bypass
+    panel = await _load_sim(
+        hass,
+        mock_config_entry,
+        use_panel,
+        zones=_sim_zones(bypassed=(1,) if service_bypass else (3,)),
     )
     zones = _zone_entities(hass)
-    entry_id = hass.config_entries.async_entries(DOMAIN)[0].entry_id
-    issue_bypassed = not service_bypass
-    notify_still_changed_zones_by_panel(
-        hass,
-        zones_by_config_entry={
-            entry_id: [
-                ZoneState(
-                    zone_id=1,
-                    name="Zone A",
-                    area_id=1,
-                    open=False,
-                    bypassed=issue_bypassed,
-                ),
-                ZoneState(
-                    zone_id=3,
-                    name="Zone C",
-                    area_id=1,
-                    open=False,
-                    bypassed=issue_bypassed,
-                ),
-            ]
-        },
-        bypass=issue_bypassed,
+    issue_id = _raise_still_changed(
+        hass, mock_config_entry, [1, 3], bypass=issue_bypassed
     )
     await _call_zone_bypass(hass, [zones[1]], bypass=service_bypass)
-    issue_id = (
-        zones_still_bypassed_issue_id(entry_id)
-        if issue_bypassed
-        else zones_still_unbypassed_issue_id(entry_id)
-    )
+    await settle_panel(hass, panel)
+    assert (1 in _bypassed_zones(hass, zones)) is service_bypass
+    assert _issue_zone_ids(issue_registry, issue_id) == "3"
     issue = issue_registry.async_get_issue(DOMAIN, issue_id)
     assert issue is not None
-    assert "3" in ((issue.translation_placeholders or {}).get("zones") or "")
-    assert (issue.data or {}).get("zone_ids") == "3"
     base = (
         ISSUE_ZONES_STILL_BYPASSED if issue_bypassed else ISSUE_ZONES_STILL_UNBYPASSED
     )
@@ -1684,56 +1663,32 @@ async def test_trimmed_still_changed_issue_keeps_its_kind(
 
 async def test_bypass_of_every_listed_zone_deletes_still_unbypassed_issue(
     hass: HomeAssistant,
-    three_zones: tuple[FakeClient, ClientHarness],
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
-    _client, _mock_client = three_zones
+    panel = await _load_sim(hass, mock_config_entry, use_panel, zones=_sim_zones())
     zones = _zone_entities(hass)
-    entry_id = hass.config_entries.async_entries(DOMAIN)[0].entry_id
-    notify_still_changed_zones_by_panel(
-        hass,
-        zones_by_config_entry={
-            entry_id: [
-                ZoneState(
-                    zone_id=1, name="Zone A", area_id=1, open=False, bypassed=False
-                ),
-                ZoneState(
-                    zone_id=3, name="Zone C", area_id=1, open=False, bypassed=False
-                ),
-            ]
-        },
-        bypass=False,
-    )
-    issue_id = zones_still_unbypassed_issue_id(entry_id)
+    issue_id = _raise_still_changed(hass, mock_config_entry, [1, 3], bypass=False)
     await _call_zone_bypass(hass, [zones[1], zones[3]])
+    await settle_panel(hass, panel)
+    assert _bypassed_zones(hass, zones) == {1, 3}
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
 async def test_successful_unbypass_leaves_unrelated_still_unbypassed_issue(
     hass: HomeAssistant,
-    three_zones: tuple[FakeClient, ClientHarness],
+    mock_config_entry: MockConfigEntry,
+    use_panel: UsePanel,
     issue_registry: ir.IssueRegistry,
 ) -> None:
-    _client, _mock_client = three_zones
+    panel = await _load_sim(hass, mock_config_entry, use_panel, zones=_sim_zones())
     zones = _zone_entities(hass)
-    entry_id = hass.config_entries.async_entries(DOMAIN)[0].entry_id
-    notify_still_changed_zones_by_panel(
-        hass,
-        zones_by_config_entry={
-            entry_id: [
-                ZoneState(
-                    zone_id=1, name="Zone A", area_id=1, open=False, bypassed=False
-                ),
-            ]
-        },
-        bypass=False,
-    )
-    issue_id = zones_still_unbypassed_issue_id(entry_id)
+    issue_id = _raise_still_changed(hass, mock_config_entry, [1], bypass=False)
     await _call_zone_bypass(hass, [zones[2]])
-    issue = issue_registry.async_get_issue(DOMAIN, issue_id)
-    assert issue is not None
-    assert "1" in ((issue.translation_placeholders or {}).get("zones") or "")
-    assert (issue.data or {}).get("zone_ids") == "1"
+    await settle_panel(hass, panel)
+    assert _bypassed_zones(hass, zones) == {2}
+    assert _issue_zone_ids(issue_registry, issue_id) == "1"
 
 
 async def test_code_rejected_after_partial_rollback_shows_notification(
