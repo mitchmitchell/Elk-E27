@@ -351,17 +351,18 @@ async def test_issue_clears_only_when_the_area_is_reported_armed_as_requested(
     issue_registry: ir.IssueRegistry,
 ) -> None:
     """The area must be reported in the requested mode; another area does not count."""
-    panel = _three_zone_panel(bypassed=False, areas=2)
+    panel = _three_zone_panel(bypassed=False, arm_state="ARMED_STAY", areas=2)
     coordinator = await _load(hass, mock_config_entry, use_panel, panel)
     issue_id = _raise_issue(
         hass, coordinator, mock_config_entry.entry_id, [2], mode=ArmMode.ARMED_STAY
     )
+    panel.set_area(2, arm_state="ARMED_STAY")
+    await settle_panel(hass, panel)
+    assert _alarm_state(hass) == "armed_home"
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
     panel.set_area(1, arm_state="ARMED_AWAY")
     await settle_panel(hass, panel)
     assert _alarm_state(hass) == "armed_away"
-    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
-    panel.set_area(2, arm_state="ARMED_STAY")
-    await settle_panel(hass, panel)
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
     panel.set_area(1, arm_state="ARMED_STAY")
     await settle_panel(hass, panel)
