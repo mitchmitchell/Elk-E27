@@ -1,4 +1,12 @@
-"""Guards for #215 wording polish (R1-R4, R6) and named mutants M1-M8."""
+"""
+Guards for #215 wording polish (R1-R4, R6) and named mutants M1-M8.
+
+These tests check strings and issue bookkeeping, and the service tests need a
+failed or cancelled Arm automatic that SimulatedPanel in elke27 0.8.0 cannot
+produce, so they keep hand-built state (#249). The automatic-arming issue clear
+and trim behaviour is tested on SimulatedPanel in
+test_arm_automatic_issue_events.py.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +16,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from elke27_lib import AreaState, ArmMode, PanelSnapshot, ZoneState
+from elke27_lib import AreaState, PanelSnapshot, ZoneState
 from elke27_lib.errors import Elke27ConnectionError
 import pytest
 
@@ -19,10 +27,7 @@ from custom_components.elke27.arm_automatic_errors import (
 from custom_components.elke27.arming import zone_bypass_label, zone_display_label
 from custom_components.elke27.const import DOMAIN, ISSUE_ZONES_STILL_BYPASSED
 from custom_components.elke27.zone_notifications import (
-    arm_automatic_issue_id,
     async_clear_zones_from_still_changed_issues,
-    async_reconcile_arm_automatic_issues,
-    notify_arm_automatic_failure,
     notify_still_changed_zones_by_panel,
     zones_still_bypassed_issue_id,
 )
@@ -257,117 +262,6 @@ async def test_m5_automatic_arming_does_not_create_a_persistent_notification(
     ]
     assert issues == []
     assert not hass.data.get("persistent_notification")
-
-
-def test_arm_automatic_issue_clears_when_leftover_zones_are_reported(
-    hass: HomeAssistant,
-    issue_registry: IssueRegistry,
-) -> None:
-    """A leftover bypass clears only after a panel-reported unbypassed status."""
-    entry_id = "entry-arm"
-    notify_arm_automatic_failure(
-        hass,
-        config_entry_id=entry_id,
-        area_id=1,
-        translation_key="arm_automatic_not_armed_disconnected_still_bypassed_named_one",
-        translation_placeholders={
-            "area_name": "House",
-            "area_number": "1",
-            "still_bypassed_zones": "Front door (16)",
-        },
-        leftover_zones=[
-            ZoneState(
-                zone_id=16, name="Front door", area_id=1, open=False, bypassed=True
-            )
-        ],
-        requested_mode=ArmMode.ARMED_AWAY.value,
-    )
-    issue_id = arm_automatic_issue_id(entry_id, 1)
-    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
-    zone = ZoneState(
-        zone_id=16, name="Front door", area_id=1, open=False, bypassed=False
-    )
-    area = AreaState(area_id=1, name="House", ready=True, arm_mode=ArmMode.DISARMED)
-    snapshot = dataclasses.replace(
-        PanelSnapshot.empty(), areas={1: area}, zones={16: zone}
-    )
-    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, set(), set())
-    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
-    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, {16}, set())
-    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
-
-
-def test_arm_automatic_issue_clears_when_area_is_reported_armed(
-    hass: HomeAssistant,
-    issue_registry: IssueRegistry,
-) -> None:
-    """A leftover issue clears when the area is reported armed as requested."""
-    entry_id = "entry-arm"
-    notify_arm_automatic_failure(
-        hass,
-        config_entry_id=entry_id,
-        area_id=1,
-        translation_key="arm_automatic_not_armed_disconnected_still_bypassed_named_one",
-        translation_placeholders={
-            "area_name": "House",
-            "area_number": "1",
-            "still_bypassed_zones": "Front door (16)",
-        },
-        leftover_zones=[
-            ZoneState(
-                zone_id=16, name="Front door", area_id=1, open=False, bypassed=True
-            )
-        ],
-        requested_mode=ArmMode.ARMED_STAY.value,
-    )
-    issue_id = arm_automatic_issue_id(entry_id, 1)
-    area = AreaState(area_id=1, name="House", ready=True, arm_mode=ArmMode.ARMED_STAY)
-    snapshot = dataclasses.replace(PanelSnapshot.empty(), areas={1: area})
-    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, set(), set())
-    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
-    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, set(), {1})
-    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
-
-
-def test_arm_automatic_issue_trims_leftover_zones_reported_one_at_a_time(
-    hass: HomeAssistant,
-    issue_registry: IssueRegistry,
-) -> None:
-    """Two leftover zones clear when the panel reports them in separate updates."""
-    entry_id = "entry-arm-two"
-    notify_arm_automatic_failure(
-        hass,
-        config_entry_id=entry_id,
-        area_id=1,
-        translation_key="arm_automatic_not_armed_disconnected_still_bypassed_named_other",
-        translation_placeholders={
-            "area_name": "House",
-            "area_number": "1",
-            "still_bypassed_zones": "Front door (16), Hall (17)",
-        },
-        leftover_zones=[
-            ZoneState(
-                zone_id=16, name="Front door", area_id=1, open=False, bypassed=True
-            ),
-            ZoneState(zone_id=17, name="Hall", area_id=1, open=False, bypassed=True),
-        ],
-        requested_mode=ArmMode.ARMED_AWAY.value,
-    )
-    issue_id = arm_automatic_issue_id(entry_id, 1)
-    zones = {
-        16: ZoneState(
-            zone_id=16, name="Front door", area_id=1, open=False, bypassed=False
-        ),
-        17: ZoneState(zone_id=17, name="Hall", area_id=1, open=False, bypassed=False),
-    }
-    area = AreaState(area_id=1, name="House", ready=True, arm_mode=ArmMode.DISARMED)
-    snapshot = dataclasses.replace(PanelSnapshot.empty(), areas={1: area}, zones=zones)
-    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, {16}, set())
-    leftover = issue_registry.async_get_issue(DOMAIN, issue_id)
-    assert leftover is not None
-    assert (leftover.data or {}).get("leftover_zone_ids") == "17"
-    async_reconcile_arm_automatic_issues(hass, entry_id, snapshot, {17}, set())
-    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
 async def test_cancelled_automatic_arming_with_no_leftover_does_not_create_an_issue(
