@@ -975,7 +975,7 @@ Use **Download diagnostics** on the entry. Useful fields:
 | `fallback_refresh_count`, `last_fallback_at`, `stale_auto_refresh_count` | Soak counters: post-command fallback reads and automatic stale reads since the entry loaded. |
 | `elke27_version`, `integration_version` | Installed versions; include them when reporting an issue. |
 | `area_device_count` | How many area devices the integration created. |
-| `zones_not_on_panel` | Zone numbers whose entities are disabled because the panel no longer reports them (see [Zones no longer on the panel](#zones-no-longer-on-the-panel)). |
+| `not_on_panel` | For each of `areas`, `zones`, `outputs`, `lights`, `locks` and `thermostats`, the numbers whose entities are disabled because the panel no longer reports them (see [Zones no longer on the panel](#zones-no-longer-on-the-panel)). |
 | `entry_state` | The entry's state (for example `loaded` or `setup_error`). An entry that isn't loaded only has the entry fields (versions, link-keys presence, redacted identity), with no session or snapshot fields. |
 
 Host, panel MAC, unique ID and client ID are redacted; link keys are never included.
@@ -1082,34 +1082,46 @@ state before retrying.
 
 ### Zones no longer on the panel
 
-A zone entity loaded by the integration is `unavailable` while the panel link is down or
+An entity loaded by the integration is `unavailable` only while the panel link is down or
 the integration isn't ready. An existing entity whose zone changed to `UNDEFINED` also
 shows as `unavailable` after the integration reloads, because the integration doesn't load
 that zone (see [Known issues](#known-issues)). When the panel stops reporting a zone, for
 example an unused zone your installer removed, Elk E27 notices the next time it connects
-to the panel. It disables that zone's entity, so it no longer shows as `unavailable`, logs
-one `WARNING` listing the zones, and raises one issue under **Settings → System →
-Repairs**, *Elk E27 zones no longer on the panel*. Nothing is deleted on its own.
-Diagnostics list the zones as `zones_not_on_panel`.
+to the panel. The same applies to areas (alarm control panels), outputs (switches),
+lights, locks and thermostats (climate). Elk E27 disables the entity, so it no longer shows
+as `unavailable`, logs one `WARNING` per kind listing the numbers, for example *Outputs no
+longer on the panel, their entities are disabled: 3*, and raises one issue under
+**Settings → System → Repairs**, *Elk E27 entities no longer on the panel*, that lists the
+entities. Nothing is deleted on its own. Diagnostics list the numbers by kind under
+`not_on_panel`.
+
+Once the panel has sent a kind's complete list, an item the panel reports but leaves out
+of that list gets no entity. Lights, locks and thermostats are checked only once the panel
+has sent their complete list in that connection. Until then, entities are still added for
+the ones the panel reports, but none are disabled or enabled again. An entity whose item
+the panel hasn't sent yet in that connection, or a thermostat whose mode isn't known,
+shows `unknown`, never a made-up state such as `off`.
 
 - **To delete them:** open the issue and select **Submit**. The screen lists the entities
   first; submitting deletes only those, along with their history link. You can also delete
-  the entity of a zone that is no longer on the panel directly in Home Assistant, instead
-  of through the Repairs issue.
+  such an entity directly in Home Assistant, instead of through the Repairs issue. The
+  issue then drops it from its list, and closes once none are left.
 - **To keep them:** close the issue's screen. The entities stay disabled, with any names,
   areas and settings you gave them.
-- **If you enable one again** while the panel still leaves the zone out, Home Assistant
-  reloads the integration about 30 seconds later, and the new session disables it again
-  with another `WARNING`. This is expected. Add the zone back on the panel instead, or
-  delete the entity through the issue.
-- **If the zone comes back on the panel,** its entity is turned back on the next time the
-  panel connects, but only if the integration disabled it. The zone leaves the Repairs
-  issue, which clears once no such zones remain. Home Assistant reloads the integration
-  shortly after to show it again.
+- **If you enable one again** while the panel still leaves it out, Home Assistant reloads
+  the integration about 30 seconds later, and the new session disables it again with
+  another `WARNING`. This is expected. Add it back on the panel instead, or delete the
+  entity through the issue.
+- **If it comes back on the panel,** its entity is turned back on the next time the panel
+  connects, but only if the integration disabled it. It leaves the Repairs issue, which
+  clears once nothing is listed. Home Assistant reloads the integration shortly after to
+  show it again.
 
-A zone you disabled yourself is never changed, whether the panel reports it or not. Nothing
-changes while the panel is disconnected or still loading, so a dropped link never disables
-a zone.
+An entity you disabled yourself is never changed, whether the panel reports it or not.
+Nothing changes while the panel is disconnected or still loading, so a dropped link never
+disables an entity. An area device can be deleted from its device page only after the panel
+has connected and sent its complete list of areas, and only if that list leaves the area
+out.
 
 ### Entities are stuck, missing or stay unavailable
 

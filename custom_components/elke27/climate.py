@@ -17,11 +17,12 @@ from homeassistant.components.climate.const import (
     HVACAction,
     HVACMode,
 )
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import Platform, UnitOfTemperature
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .coordinator import Elke27DataUpdateCoordinator
 from .entity import (
+    async_track_inventory,
     build_unique_id,
     device_info_for_entry,
     raise_if_not_sent,
@@ -65,7 +66,7 @@ _TSTAT_TO_FAN_MODE: dict[str, str] = {
 
 
 async def async_setup_entry(
-    _hass: HomeAssistant,
+    hass: HomeAssistant,
     entry: Elke27ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
@@ -74,22 +75,21 @@ async def async_setup_entry(
     coordinator = data.coordinator
     known_ids: set[int] = set()
 
-    def _async_add_tstats() -> None:
+    def _async_add_tstats(listed: frozenset[int] | None) -> None:
         snapshot = coordinator.data
         entities: list[Elke27Thermostat] = []
         if not snapshot.thermostats:
             _LOGGER.debug("No thermostats available for entity creation")
             return
         for tstat_id, tstat in snapshot.thermostats.items():
-            if tstat_id in known_ids:
+            if tstat_id in known_ids or (listed is not None and tstat_id not in listed):
                 continue
             known_ids.add(tstat_id)
             entities.append(Elke27Thermostat(coordinator, entry, tstat_id, tstat))
         if entities:
             async_add_entities(entities)
 
-    _async_add_tstats()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_tstats))
+    async_track_inventory(hass, entry, Platform.CLIMATE, known_ids, _async_add_tstats)
 
 
 class Elke27Thermostat(
@@ -135,25 +135,20 @@ class Elke27Thermostat(
     @property
     def available(self) -> bool:
         """Return if the entity is available."""
-        return (
-            super().available
-            and self.coordinator.is_ready
-            and _get_tstat(self.coordinator.data, self._tstat_id) is not None
-        )
+        return super().available and self.coordinator.is_ready
 
     @property
-    def hvac_mode(self) -> HVACMode:
-        """Return the current HVAC mode."""
+    def hvac_mode(self) -> HVACMode | None:
+        """Return the current HVAC mode, or None while it isn't known."""
         tstat = _get_tstat(self.coordinator.data, self._tstat_id)
         if tstat is None:
             self._log_missing()
-            return HVACMode.OFF
+            return None
         mode = tstat.mode
         # Temporary until elke27_lib ships py.typed (strict mypy treats fields as Any).
         if isinstance(mode, str):
-            normalized = mode.strip().upper()
-            return _TSTAT_TO_HVAC_MODE.get(normalized, HVACMode.OFF)
-        return HVACMode.OFF
+            return _TSTAT_TO_HVAC_MODE.get(mode.strip().upper())
+        return None
 
     @property
     def hvac_action(self) -> HVACAction | None:

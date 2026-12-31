@@ -8,10 +8,12 @@ from typing import TYPE_CHECKING, Any
 from elke27_lib.errors import Elke27PinRequiredError
 
 from homeassistant.components.lock import LockEntity
+from homeassistant.const import Platform
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .coordinator import Elke27DataUpdateCoordinator
 from .entity import (
+    async_track_inventory,
     build_unique_id,
     device_info_for_entry,
     raise_if_not_sent,
@@ -33,7 +35,7 @@ PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
-    _hass: HomeAssistant,
+    hass: HomeAssistant,
     entry: Elke27ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
@@ -42,22 +44,21 @@ async def async_setup_entry(
     coordinator = data.coordinator
     known_ids: set[int] = set()
 
-    def _async_add_locks() -> None:
+    def _async_add_locks(listed: frozenset[int] | None) -> None:
         snapshot = coordinator.data
         entities: list[Elke27Lock] = []
         if not snapshot.locks:
             _LOGGER.debug("No locks available for entity creation")
             return
         for lock_id, lock in snapshot.locks.items():
-            if lock_id in known_ids:
+            if lock_id in known_ids or (listed is not None and lock_id not in listed):
                 continue
             known_ids.add(lock_id)
             entities.append(Elke27Lock(coordinator, entry, lock_id, lock))
         if entities:
             async_add_entities(entities)
 
-    _async_add_locks()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_locks))
+    async_track_inventory(hass, entry, Platform.LOCK, known_ids, _async_add_locks)
 
 
 class Elke27Lock(CoordinatorEntity[Elke27DataUpdateCoordinator], LockEntity):
@@ -105,11 +106,7 @@ class Elke27Lock(CoordinatorEntity[Elke27DataUpdateCoordinator], LockEntity):
     @property
     def available(self) -> bool:
         """Return if the entity is available."""
-        return (
-            super().available
-            and self.coordinator.is_ready
-            and _get_lock(self.coordinator.data, self._lock_id) is not None
-        )
+        return super().available and self.coordinator.is_ready
 
     async def async_lock(self, **_kwargs: Any) -> None:
         """Lock if supported by the client."""

@@ -8,8 +8,8 @@ in-process SimulatedPanel (entities_panel) and assert on Home Assistant state.
 
 Arm-state mapping, including an unknown arm mode (unknown arm_state strings)
 and triggered, is covered through Home Assistant in tests/test_alarm_services.py.
-The missing-field tests (test_missing_area,
-test_missing_area_attributes, test_unknown_open_state, test_no_zone_definition)
+The missing-field tests (test_missing_area_attributes, test_unknown_open_state,
+test_no_zone_definition)
 stay hand-built because SimulatedPanel always reports every configured area and
 zone with a known open state and a definition. The delay tests stay hand-built
 until the simulator can script ee_timer and a lagging arm_cmd_state (#249).
@@ -331,16 +331,6 @@ class AlarmEntityTest(unittest.IsolatedAsyncioTestCase):
         )
         entity.coordinator.data = armed
         assert entity.alarm_state is AlarmControlPanelState.ARMED_AWAY
-
-    def test_missing_area(self) -> None:
-        """A missing area makes the entity unavailable with no state."""
-        snapshot = _two_area_snapshot()
-        entity = _area_entity(snapshot, _hub())
-        entity.coordinator.data = dataclasses.replace(
-            snapshot, areas=MappingProxyType({})
-        )
-        assert entity.alarm_state is None
-        assert not entity.available
 
 
 @unittest.skipUnless(_HAS_DEPS, "homeassistant and elke27 are required")

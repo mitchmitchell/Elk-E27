@@ -1,4 +1,4 @@
-"""Repairs fix flows for the 0.1.x upgrade issues and zones not on the panel."""
+"""Repairs fix flows for the 0.1.x upgrade issues and entities not on the panel."""
 
 from __future__ import annotations
 
@@ -9,11 +9,10 @@ import probatio
 
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import Platform
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 
-from .const import DOMAIN, ISSUE_ZONES_NOT_ON_PANEL
-from .entity import not_on_panel_entries
+from .const import DOMAIN, ISSUE_NOT_ON_PANEL
+from .entity import not_on_panel_by_platform
 from .migration import (
     ambiguous_keepers,
     async_rebuild_legacy_record,
@@ -227,8 +226,8 @@ class BlockedUpgradeFlow(_EntryFlow):
         return len(targets) < len(current)
 
 
-class ZonesNotOnPanelFlow(_EntryFlow):
-    """Zones not on the panel: delete their entities only when the user confirms."""
+class NotOnPanelFlow(_EntryFlow):
+    """Entities not on the panel: delete them only when the user confirms."""
 
     _shown: frozenset[str] = frozenset()
 
@@ -255,23 +254,26 @@ class ZonesNotOnPanelFlow(_EntryFlow):
             return self.async_abort(reason="entry_not_loaded")
         if user_input is not None:
             registry = er.async_get(self.hass)
-            for _numeric_id, reg in not_on_panel_entries(
-                self.hass, entry, Platform.BINARY_SENSOR
-            ):
+            for reg in _retired(not_on_panel_by_platform(self.hass, entry)):
                 if reg.id in self._shown:
                     registry.async_remove(reg.entity_id)
-        retired = not_on_panel_entries(self.hass, entry, Platform.BINARY_SENSOR)
+        retired = _retired(not_on_panel_by_platform(self.hass, entry))
         if not retired:
             return self.async_create_entry(data={})
-        self._shown = frozenset(reg.id for _numeric_id, reg in retired)
+        self._shown = frozenset(reg.id for reg in retired)
         return self._show(
             "confirm",
             {
-                "zones": ", ".join(str(numeric_id) for numeric_id, _reg in retired),
                 "count": str(len(retired)),
-                "entities": _bullets(reg.entity_id for _numeric_id, reg in retired),
+                "entities": _bullets(reg.entity_id for reg in retired),
             },
         )
+
+
+def _retired(
+    by_platform: dict[str, list[tuple[int, er.RegistryEntry]]],
+) -> list[er.RegistryEntry]:
+    return [reg for entries in by_platform.values() for _numeric_id, reg in entries]
 
 
 async def async_create_fix_flow(
@@ -288,6 +290,6 @@ async def async_create_fix_flow(
         return RecordRebuildFlow(issue_id, entry_id)
     if flow == "blocked":
         return BlockedUpgradeFlow(issue_id, entry_id)
-    if flow == ISSUE_ZONES_NOT_ON_PANEL:
-        return ZonesNotOnPanelFlow(issue_id, entry_id)
+    if flow == ISSUE_NOT_ON_PANEL:
+        return NotOnPanelFlow(issue_id, entry_id)
     return RetryFlow(issue_id, entry_id)

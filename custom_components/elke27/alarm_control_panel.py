@@ -15,12 +15,19 @@ from homeassistant.components.alarm_control_panel.const import (
     AlarmControlPanelState,
     CodeFormat,
 )
+from homeassistant.const import Platform
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .arming import ZoneBypassFailedError, area_faulted_zones, is_definitive_refusal
 from .coordinator import Elke27DataUpdateCoordinator
-from .entity import area_device_info, build_unique_id, raise_if_not_sent, unique_base
+from .entity import (
+    area_device_info,
+    async_track_inventory,
+    build_unique_id,
+    raise_if_not_sent,
+    unique_base,
+)
 from .errors import (
     PinAction,
     code_all_zero_error,
@@ -43,7 +50,7 @@ PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
-    _hass: HomeAssistant,
+    hass: HomeAssistant,
     entry: Elke27ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
@@ -52,14 +59,14 @@ async def async_setup_entry(
     coordinator = data.coordinator
     known_ids: set[int] = set()
 
-    def _async_add_areas() -> None:
+    def _async_add_areas(listed: frozenset[int] | None) -> None:
         snapshot = coordinator.data
         entities: list[Elke27AreaAlarmControlPanel] = []
         if not snapshot.areas:
             _LOGGER.debug("No areas available for entity creation")
             return
         for area_id, area in snapshot.areas.items():
-            if area_id in known_ids:
+            if area_id in known_ids or (listed is not None and area_id not in listed):
                 continue
             known_ids.add(area_id)
             entities.append(
@@ -69,8 +76,9 @@ async def async_setup_entry(
             _LOGGER.debug("Adding %s area entities", len(entities))
             async_add_entities(entities)
 
-    _async_add_areas()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_areas))
+    async_track_inventory(
+        hass, entry, Platform.ALARM_CONTROL_PANEL, known_ids, _async_add_areas
+    )
 
 
 class Elke27AreaAlarmControlPanel(
@@ -141,11 +149,7 @@ class Elke27AreaAlarmControlPanel(
     @property
     def available(self) -> bool:
         """Return if the entity is available."""
-        return (
-            super().available
-            and self.coordinator.is_ready
-            and _get_area(self.coordinator.data, self._area_id) is not None
-        )
+        return super().available and self.coordinator.is_ready
 
     async def async_alarm_arm_away(self, code: str | None = None) -> None:
         """Arm the area in away mode."""
