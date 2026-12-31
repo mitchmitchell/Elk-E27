@@ -657,8 +657,11 @@ area devices. Two cases keep their previous behavior:
   area, which sit on the panel device.
 - If the panel's integration entry isn't loaded, targeting its panel device gives the
   previous error instead of the panel-device validation error: no alarm area or zone was
-  selected, or an entity's panel integration isn't loaded. Nothing is sent to that panel, but
-  valid targets on another loaded panel in the same call can still be armed or bypassed.
+  selected, or an entity's panel integration isn't loaded. Nothing is sent to that panel.
+  If the panel device still reaches entities for the action (zones with no panel area for
+  `elke27.zone_bypass`, or child areas on a 0.2.0 install), the whole call fails with the
+  integration-not-loaded error and nothing is sent; otherwise valid targets on another
+  loaded panel in the same call still act.
 
 ### `elke27.zone_bypass`
 
