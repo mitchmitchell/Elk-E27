@@ -59,14 +59,14 @@ async def async_setup_entry(
     coordinator = data.coordinator
     known_ids: set[int] = set()
 
-    def _async_add_areas() -> None:
+    def _async_add_areas(listed: frozenset[int] | None) -> None:
         snapshot = coordinator.data
         entities: list[Elke27AreaAlarmControlPanel] = []
         if not snapshot.areas:
             _LOGGER.debug("No areas available for entity creation")
             return
         for area_id, area in snapshot.areas.items():
-            if area_id in known_ids:
+            if area_id in known_ids or (listed is not None and area_id not in listed):
                 continue
             known_ids.add(area_id)
             entities.append(

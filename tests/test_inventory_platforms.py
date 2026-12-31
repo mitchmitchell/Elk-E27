@@ -23,7 +23,10 @@ from elke27_lib.testing import SimulatedArea, SimulatedPanel, SimulatedZone
 import pytest
 
 from custom_components.elke27.const import DOMAIN
-from custom_components.elke27.entity import not_on_panel_issue_id
+from custom_components.elke27.entity import (
+    not_on_panel_by_platform,
+    not_on_panel_issue_id,
+)
 from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, Platform
 from homeassistant.core import Event, EventStateChangedData, callback
@@ -253,6 +256,19 @@ def _issue(hass: HomeAssistant, entry: MockConfigEntry) -> ir.IssueEntry | None:
     )
 
 
+def _not_on_panel(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, list[int]]:
+    return {
+        platform: [numeric_id for numeric_id, _reg in entries]
+        for platform, entries in not_on_panel_by_platform(hass, entry).items()
+    }
+
+
+def _entity_id(hass: HomeAssistant, spec: Spec, numeric_id: int) -> str | None:
+    return er.async_get(hass).async_get_entity_id(
+        spec.platform, DOMAIN, f"{BASE}:{numeric_id}"
+    )
+
+
 def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [
         record.getMessage()
@@ -295,7 +311,8 @@ async def test_b1_id_left_out_after_reconnect_is_retired(
     assert hass.states.get(retired.entity_id) is None
     issue = _issue(hass, entry)
     assert issue is not None
-    assert issue.translation_placeholders == {"ids": f"\n- {spec.label}: {ID}"}
+    assert issue.translation_placeholders is None
+    assert _not_on_panel(hass, entry) == {spec.platform: [ID]}
     assert _warnings(caplog) == [
         (
             f"{spec.label} no longer on the panel, their entities are disabled: "
@@ -441,7 +458,8 @@ async def test_domain_without_inventory_gets_no_action(
     assert _warnings(caplog) == []
     issue = _issue(hass, entry)
     assert issue is not None
-    assert issue.translation_placeholders == {"ids": f"\n- {spec.label}: {ID}"}
+    assert issue.translation_placeholders is None
+    assert _not_on_panel(hass, entry) == {spec.platform: [ID]}
 
     await _reconnect(hass, entry, router, _session(spec, frozenset({ID})))
 
@@ -452,9 +470,7 @@ async def test_domain_without_inventory_gets_no_action(
     )
     issue = _issue(hass, entry)
     assert issue is not None
-    assert issue.translation_placeholders == {
-        "ids": f"\n- {spec.label}: {OTHER_ID}, {NEW_ID}"
-    }
+    assert _not_on_panel(hass, entry) == {spec.platform: [OTHER_ID, NEW_ID]}
 
 
 async def test_one_issue_lists_every_platform_and_fix_flow_deletes_all(
@@ -469,8 +485,9 @@ async def test_one_issue_lists_every_platform_and_fix_flow_deletes_all(
 
     issue = _issue(hass, entry)
     assert issue is not None
-    assert issue.translation_placeholders == {
-        "ids": f"\n- Zones: {ID}\n- Outputs: {OTHER_ID}"
+    assert _not_on_panel(hass, entry) == {
+        Platform.BINARY_SENSOR: [ID],
+        Platform.SWITCH: [OTHER_ID],
     }
     assert await async_setup_component(hass, "repairs", {})
     manager = repairs_flow_manager(hass)
@@ -481,6 +498,7 @@ async def test_one_issue_lists_every_platform_and_fix_flow_deletes_all(
     assert shown["type"] is FlowResultType.FORM
     placeholders = shown["description_placeholders"]
     assert placeholders is not None
+    assert set(placeholders) == {"count", "entities"}
     assert placeholders["count"] == "2"
     assert placeholders["entities"] == f"\n- {zone.entity_id}\n- {output.entity_id}"
 
@@ -505,8 +523,9 @@ async def test_issue_drops_entities_deleted_outside_the_fix_flow(
     registry = er.async_get(hass)
     issue = _issue(hass, entry)
     assert issue is not None
-    assert issue.translation_placeholders == {
-        "ids": f"\n- Zones: {ID}\n- Outputs: {OTHER_ID}"
+    assert _not_on_panel(hass, entry) == {
+        Platform.BINARY_SENSOR: [ID],
+        Platform.SWITCH: [OTHER_ID],
     }
 
     registry.async_remove(zone.entity_id)
@@ -514,9 +533,89 @@ async def test_issue_drops_entities_deleted_outside_the_fix_flow(
 
     issue = _issue(hass, entry)
     assert issue is not None
-    assert issue.translation_placeholders == {"ids": f"\n- Outputs: {OTHER_ID}"}
+    assert _not_on_panel(hass, entry) == {Platform.SWITCH: [OTHER_ID]}
 
     registry.async_remove(output.entity_id)
     await hass.async_block_till_done()
 
+    assert _issue(hass, entry) is None
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [(None, STATE_UNKNOWN), ("BOGUS", STATE_UNKNOWN), ("HEAT", "heat")],
+)
+async def test_thermostat_mode_it_does_not_know_is_unknown(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    router: Router,
+    mode: str | None,
+    expected: str,
+) -> None:
+    """A thermostat whose mode is None or unrecognized shows unknown, never off."""
+    spec = SPECS[-1]
+    router.session = _session(spec, frozenset({ID}))
+    await _load(hass, entry, router)
+    entity_id = _entity(hass, spec, ID).entity_id
+    coordinator = entry.runtime_data.coordinator
+    snapshot = coordinator.data
+    tstat = replace(snapshot.thermostats[ID], mode=mode)
+
+    coordinator.async_set_updated_data(
+        replace(snapshot, thermostats=MappingProxyType({ID: tstat}))
+    )
+    await hass.async_block_till_done()
+
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.state == expected
+    assert (state.attributes.get("hvac_action") is None) is (expected == STATE_UNKNOWN)
+
+
+@pytest.mark.parametrize("spec", SPECS[2:], ids=lambda spec: spec.field)
+async def test_snapshot_id_the_inventory_leaves_out_gets_no_entity(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    router: Router,
+    caplog: pytest.LogCaptureFixture,
+    spec: Spec,
+) -> None:
+    """A snapshot id the domain's inventory doesn't list gets no entity or issue."""
+    session = _session(spec, frozenset({ID, NEW_ID}))
+    session.listed = {spec.field: frozenset({ID})}
+    router.session = session
+    await _load(hass, entry, router)
+
+    assert NEW_ID in getattr(entry.runtime_data.coordinator.data, spec.field)
+    assert _entity(hass, spec, ID).disabled_by is None
+    assert _entity_id(hass, spec, NEW_ID) is None
+    assert _warnings(caplog) == []
+    assert _issue(hass, entry) is None
+
+
+@pytest.mark.parametrize("spec", SPECS, ids=lambda spec: spec.field)
+async def test_unlisted_id_appearing_later_gets_no_entity(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    router: Router,
+    caplog: pytest.LogCaptureFixture,
+    spec: Spec,
+) -> None:
+    """An id the inventory doesn't list that a later snapshot adds gets no entity."""
+    router.session = _session(spec, frozenset({ID}))
+    await _load(hass, entry, router)
+    coordinator = entry.runtime_data.coordinator
+    snapshot = coordinator.data
+    objects = getattr(snapshot, spec.field)
+    grown: dict[str, Any] = {
+        spec.field: MappingProxyType({**objects, NEW_ID: objects[ID]})
+    }
+
+    coordinator.async_set_updated_data(replace(snapshot, **grown))
+    await hass.async_block_till_done()
+
+    assert NEW_ID in getattr(coordinator.data, spec.field)
+    assert _entity_id(hass, spec, NEW_ID) is None
+    assert _entity(hass, spec, ID).disabled_by is None
+    assert _warnings(caplog) == []
     assert _issue(hass, entry) is None

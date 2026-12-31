@@ -27,6 +27,7 @@ from pytest_homeassistant.components.diagnostics import get_diagnostics_for_conf
 from custom_components.elke27.const import DOMAIN
 from custom_components.elke27.entity import (
     async_reconcile_inventory,
+    not_on_panel_entries,
     not_on_panel_issue_id,
 )
 from homeassistant.components.repairs import repairs_flow_manager
@@ -247,7 +248,8 @@ def _assert_retired(
     assert issue is not None
     assert issue.is_fixable
     assert issue.translation_key == "entities_not_on_panel"
-    assert issue.translation_placeholders == {"ids": f"\n- Zones: {ZONE}"}
+    assert issue.translation_placeholders is None
+    assert _retired_zone_ids(hass, entry) == [ZONE]
     assert issue.severity is ir.IssueSeverity.WARNING
     warnings = _zone_warnings(caplog)
     assert len(warnings) == 1
@@ -256,6 +258,15 @@ def _assert_retired(
 
 
 @pytest.mark.usefixtures("fast_backoff")
+def _retired_zone_ids(hass: HomeAssistant, entry: MockConfigEntry) -> list[int]:
+    return [
+        numeric_id
+        for numeric_id, _reg in not_on_panel_entries(
+            hass, entry, Platform.BINARY_SENSOR
+        )
+    ]
+
+
 async def test_b1_zone_left_out_after_reconnect_is_retired(
     hass: HomeAssistant,
     entry: MockConfigEntry,
@@ -557,7 +568,7 @@ async def test_b5_flow_deletes_only_on_confirm(
     assert result["step_id"] == "confirm"
     assert result["data_schema"].schema == {}
     placeholders = result["description_placeholders"]
-    assert placeholders["ids"] == f"\n- Zones: {ZONE}"
+    assert set(placeholders) == {"count", "entities"}
     assert placeholders["count"] == "1"
     assert placeholders["entities"] == f"\n- {orphan.entity_id}"
     manager.async_abort(result["flow_id"])
@@ -593,7 +604,6 @@ async def test_flow_lists_again_what_it_did_not_show(
 
     registry = er.async_get(hass)
     assert again["type"] is FlowResultType.FORM
-    assert again["description_placeholders"]["ids"] == "\n- Zones: 41"
     assert again["description_placeholders"]["entities"] == f"\n- {later.entity_id}"
     assert registry.async_get(orphan.entity_id) is None
     assert registry.async_get(later.entity_id) is not None
@@ -840,7 +850,7 @@ async def test_two_block_reconnect_retires_only_the_zone_left_out(
         assert hass.states.get(zone.entity_id).state == "off"
     issue = _issue(hass, entry)
     assert issue is not None
-    assert issue.translation_placeholders == {"ids": f"\n- Zones: {LEFT_OUT}"}
+    assert _retired_zone_ids(hass, entry) == [LEFT_OUT]
     assert len(_entity_warnings(caplog)) == 1
 
 

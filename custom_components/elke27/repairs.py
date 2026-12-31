@@ -12,7 +12,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 
 from .const import DOMAIN, ISSUE_NOT_ON_PANEL
-from .entity import not_on_panel_by_platform, not_on_panel_summary
+from .entity import not_on_panel_by_platform
 from .migration import (
     ambiguous_keepers,
     async_rebuild_legacy_record,
@@ -257,15 +257,13 @@ class NotOnPanelFlow(_EntryFlow):
             for reg in _retired(not_on_panel_by_platform(self.hass, entry)):
                 if reg.id in self._shown:
                     registry.async_remove(reg.entity_id)
-        by_platform = not_on_panel_by_platform(self.hass, entry)
-        retired = _retired(by_platform)
+        retired = _retired(not_on_panel_by_platform(self.hass, entry))
         if not retired:
             return self.async_create_entry(data={})
         self._shown = frozenset(reg.id for reg in retired)
         return self._show(
             "confirm",
             {
-                "ids": not_on_panel_summary(by_platform),
                 "count": str(len(retired)),
                 "entities": _bullets(reg.entity_id for reg in retired),
             },

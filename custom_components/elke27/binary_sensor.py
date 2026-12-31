@@ -89,7 +89,7 @@ async def async_setup_entry(
     known_ids: set[int] = set()
     skipped_zone_ids: set[int] = set()
 
-    def _async_add_zones() -> None:
+    def _async_add_zones(listed: frozenset[int] | None) -> None:
         snapshot = coordinator.data
         entities: list[Elke27ZoneBinarySensor] = []
         if not snapshot.zones:
@@ -112,7 +112,7 @@ async def async_setup_entry(
                 skipped += 1
                 continue
             skipped_zone_ids.discard(zone_id)
-            if zone_id in known_ids:
+            if zone_id in known_ids or (listed is not None and zone_id not in listed):
                 continue
             if (
                 zone.area_id

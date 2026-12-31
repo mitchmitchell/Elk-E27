@@ -376,25 +376,13 @@ def not_on_panel_by_platform(
     }
 
 
-def not_on_panel_summary(
-    by_platform: dict[str, list[tuple[int, er.RegistryEntry]]],
-) -> str:
-    """Return one bullet per platform: its label and the ids not on the panel."""
-    return "".join(
-        f"\n- {INVENTORY_DOMAINS[platform].label}: "
-        f"{_id_list([numeric_id for numeric_id, _reg in entries])}"
-        for platform, entries in by_platform.items()
-    )
-
-
 @callback
 def async_refresh_not_on_panel_issue(
     hass: HomeAssistant, entry: Elke27ConfigEntry
 ) -> None:
     """Raise or update the entry's issue of ids not on the panel, or clear it."""
     issue_id = not_on_panel_issue_id(entry.entry_id)
-    by_platform = not_on_panel_by_platform(hass, entry)
-    if not by_platform:
+    if not not_on_panel_by_platform(hass, entry):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
     ir.async_create_issue(
@@ -405,7 +393,6 @@ def async_refresh_not_on_panel_issue(
         data={"entry_id": entry.entry_id, "flow": ISSUE_NOT_ON_PANEL},
         severity=ir.IssueSeverity.WARNING,
         translation_key=ISSUE_NOT_ON_PANEL,
-        translation_placeholders={"ids": not_on_panel_summary(by_platform)},
     )
 
 
@@ -475,12 +462,13 @@ def async_track_inventory(
     entry: Elke27ConfigEntry,
     platform: str,
     known_ids: set[int],
-    add_entities: Callable[[], None],
+    add_entities: Callable[[frozenset[int] | None], None],
 ) -> None:
     """
     Add this platform's entities, and reconcile each session's inventory once.
 
-    A domain whose inventory field is None gets no reconcile. The last
+    Once the domain's inventory is set, ids it doesn't list get no entity. A
+    domain whose inventory field is None gets no reconcile. The last
     reconciled id set is cleared while there is none, so every new session
     reconciles once. The previous set is kept across that gap to find ids
     whose entity was deleted while they were retired, so they are added again.
@@ -508,10 +496,10 @@ def async_track_inventory(
         ids = None if inventory is None else domain.ids(inventory)
         if ids is None or ids == reconciled:
             reconciled = ids
-            add_entities()
+            add_entities(ids)
             return
         _forget_deleted(ids)
-        add_entities()
+        add_entities(ids)
         async_reconcile_inventory(hass, entry, snapshot, platform, ids)
         reconciled = previous = ids
 

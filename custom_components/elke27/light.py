@@ -51,14 +51,14 @@ async def async_setup_entry(
     coordinator = data.coordinator
     known_ids: set[int] = set()
 
-    def _async_add_lights() -> None:
+    def _async_add_lights(listed: frozenset[int] | None) -> None:
         snapshot = coordinator.data
         entities: list[Elke27Light] = []
         if not snapshot.lights:
             _LOGGER.debug("No lights available for entity creation")
             return
         for light_id, light in snapshot.lights.items():
-            if light_id in known_ids:
+            if light_id in known_ids or (listed is not None and light_id not in listed):
                 continue
             known_ids.add(light_id)
             entities.append(Elke27Light(coordinator, entry, light_id, light))

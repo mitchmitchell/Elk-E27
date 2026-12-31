@@ -1092,13 +1092,15 @@ lights, locks and thermostats (climate). Elk E27 disables the entity, so it no l
 as `unavailable`, logs one `WARNING` per kind listing the numbers, for example *Outputs no
 longer on the panel, their entities are disabled: 3*, and raises one issue under
 **Settings → System → Repairs**, *Elk E27 entities no longer on the panel*, that lists the
-numbers by kind. Nothing is deleted on its own. Diagnostics list the numbers by kind under
+entities. Nothing is deleted on its own. Diagnostics list the numbers by kind under
 `not_on_panel`.
 
-Lights, locks and thermostats are checked only once the panel has sent their complete
-list in that connection. Until then, entities are still added for the ones the panel
-reports, but none are disabled or enabled again. An entity whose item the panel hasn't
-sent yet in that connection shows `unknown`, never a made-up state such as `off`.
+Once the panel has sent a kind's complete list, an item the panel reports but leaves out
+of that list gets no entity. Lights, locks and thermostats are checked only once the panel
+has sent their complete list in that connection. Until then, entities are still added for
+the ones the panel reports, but none are disabled or enabled again. An entity whose item
+the panel hasn't sent yet in that connection, or a thermostat whose mode isn't known,
+shows `unknown`, never a made-up state such as `off`.
 
 - **To delete them:** open the issue and select **Submit**. The screen lists the entities
   first; submitting deletes only those, along with their history link. You can also delete

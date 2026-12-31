@@ -1235,7 +1235,7 @@
         "step": {
           "confirm": {
             "title": "Delete entities no longer on the panel",
-            "description": "The panel no longer reports these, so Elk E27 disabled their entities:{ids}\n\nNothing was deleted, and names, areas and other settings you gave them are kept. If one is added back on the panel, its entity is turned back on the next time the panel connects.\n\nEntities to delete ({count}):{entities}\n\nSelect **Submit** to delete these entities. This removes their history link. To keep them, close this."
+            "description": "The panel no longer reports the items behind these entities, so Elk E27 disabled them. Nothing was deleted, and names, areas and other settings you gave them are kept. If one is added back on the panel, its entity is turned back on the next time the panel connects.\n\nEntities to delete ({count}):{entities}\n\nSelect **Submit** to delete these entities. This removes their history link. To keep them, close this."
           }
         }
       }

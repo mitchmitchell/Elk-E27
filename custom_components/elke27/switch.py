@@ -44,14 +44,16 @@ async def async_setup_entry(
     coordinator = data.coordinator
     known_output_ids: set[int] = set()
 
-    def _async_add_outputs() -> None:
+    def _async_add_outputs(listed: frozenset[int] | None) -> None:
         snapshot = coordinator.data
         entities: list[Elke27OutputSwitch] = []
         if not snapshot.outputs:
             _LOGGER.debug("No outputs available for entity creation")
             return
         for output_id, output in snapshot.outputs.items():
-            if output_id in known_output_ids:
+            if output_id in known_output_ids or (
+                listed is not None and output_id not in listed
+            ):
                 continue
             known_output_ids.add(output_id)
             entities.append(Elke27OutputSwitch(coordinator, entry, output_id, output))

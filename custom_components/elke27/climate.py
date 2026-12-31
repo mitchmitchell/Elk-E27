@@ -75,14 +75,14 @@ async def async_setup_entry(
     coordinator = data.coordinator
     known_ids: set[int] = set()
 
-    def _async_add_tstats() -> None:
+    def _async_add_tstats(listed: frozenset[int] | None) -> None:
         snapshot = coordinator.data
         entities: list[Elke27Thermostat] = []
         if not snapshot.thermostats:
             _LOGGER.debug("No thermostats available for entity creation")
             return
         for tstat_id, tstat in snapshot.thermostats.items():
-            if tstat_id in known_ids:
+            if tstat_id in known_ids or (listed is not None and tstat_id not in listed):
                 continue
             known_ids.add(tstat_id)
             entities.append(Elke27Thermostat(coordinator, entry, tstat_id, tstat))
@@ -139,7 +139,7 @@ class Elke27Thermostat(
 
     @property
     def hvac_mode(self) -> HVACMode | None:
-        """Return the current HVAC mode, or None while the thermostat is missing."""
+        """Return the current HVAC mode, or None while it isn't known."""
         tstat = _get_tstat(self.coordinator.data, self._tstat_id)
         if tstat is None:
             self._log_missing()
@@ -147,9 +147,8 @@ class Elke27Thermostat(
         mode = tstat.mode
         # Temporary until elke27_lib ships py.typed (strict mypy treats fields as Any).
         if isinstance(mode, str):
-            normalized = mode.strip().upper()
-            return _TSTAT_TO_HVAC_MODE.get(normalized, HVACMode.OFF)
-        return HVACMode.OFF
+            return _TSTAT_TO_HVAC_MODE.get(mode.strip().upper())
+        return None
 
     @property
     def hvac_action(self) -> HVACAction | None:

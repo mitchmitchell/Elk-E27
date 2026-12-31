@@ -44,14 +44,14 @@ async def async_setup_entry(
     coordinator = data.coordinator
     known_ids: set[int] = set()
 
-    def _async_add_locks() -> None:
+    def _async_add_locks(listed: frozenset[int] | None) -> None:
         snapshot = coordinator.data
         entities: list[Elke27Lock] = []
         if not snapshot.locks:
             _LOGGER.debug("No locks available for entity creation")
             return
         for lock_id, lock in snapshot.locks.items():
-            if lock_id in known_ids:
+            if lock_id in known_ids or (listed is not None and lock_id not in listed):
                 continue
             known_ids.add(lock_id)
             entities.append(Elke27Lock(coordinator, entry, lock_id, lock))
