@@ -241,9 +241,9 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 ### Compatibility
 
-Version 0.8.0 and later versions need Home Assistant 2026.12.0 or newer and are tested in CI against
-2026.12.4. Home Assistant 2026.10 and 2026.11 are no longer supported; the rows below show
-what each earlier release was tested with.
+Version 0.8.0 and later versions need Home Assistant 2026.12.0 or newer and are tested in
+CI against 2026.12.4. Home Assistant 2026.10 and 2026.11 are no longer supported; the rows
+below show what each earlier release was tested with.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
@@ -652,12 +652,13 @@ area devices. Two cases keep their previous behavior:
 - A label on the panel device isn't a direct panel device target. On an install upgraded from
   0.2.0 where the areas are still child devices of the panel device, targeting that label can
   reach those child areas: `elke27.alarm_arm_automatic` arms them and `elke27.zone_bypass`
-  bypasses their zones. Targeting a label on the panel device can also make
-  `elke27.zone_bypass` bypass the zones with no panel area, which sit on the panel device.
+  bypasses their zones. Targeting a label on the panel device, or a Home Assistant area or
+  floor that contains it, can also make `elke27.zone_bypass` bypass the zones with no panel
+  area, which sit on the panel device.
 - If the panel's integration entry isn't loaded, targeting its panel device gives the
   previous error instead of the panel-device validation error: no alarm area or zone was
-  selected, or an entity's panel integration isn't loaded. The call fails and sends
-  nothing to that panel.
+  selected, or an entity's panel integration isn't loaded. Nothing is sent to that panel, but
+  valid targets on another loaded panel in the same call can still be armed or bypassed.
 
 ### `elke27.zone_bypass`
 
@@ -1078,16 +1079,20 @@ state before retrying.
 
 ### Zones no longer on the panel
 
-A zone entity loaded by the integration is `unavailable` while the panel link is down or the integration isn't ready. An existing entity whose zone changed to `UNDEFINED` also shows as `unavailable` after the integration reloads, because the integration doesn't load that zone (see [Known issues](#known-issues)). When the panel stops
-reporting a zone, for example an unused zone your installer removed, Elk E27 notices the
-next time it connects to the panel. It disables that zone's entity, so it no longer shows as
-`unavailable`, logs one `WARNING` listing the zones, and raises one issue under
-**Settings → System → Repairs**, *Elk E27 zones no longer on the panel*. Nothing is deleted
-on its own. Diagnostics list the zones as `zones_not_on_panel`.
+A zone entity loaded by the integration is `unavailable` while the panel link is down or
+the integration isn't ready. An existing entity whose zone changed to `UNDEFINED` also
+shows as `unavailable` after the integration reloads, because the integration doesn't load
+that zone (see [Known issues](#known-issues)). When the panel stops reporting a zone, for
+example an unused zone your installer removed, Elk E27 notices the next time it connects
+to the panel. It disables that zone's entity, so it no longer shows as `unavailable`, logs
+one `WARNING` listing the zones, and raises one issue under **Settings → System →
+Repairs**, *Elk E27 zones no longer on the panel*. Nothing is deleted on its own.
+Diagnostics list the zones as `zones_not_on_panel`.
 
 - **To delete them:** open the issue and select **Submit**. The screen lists the entities
-  first; submitting deletes only those, along with their history link. You can also delete the entity of a zone that is no longer
-  on the panel directly in Home Assistant, instead of through the Repairs issue.
+  first; submitting deletes only those, along with their history link. You can also delete
+  the entity of a zone that is no longer on the panel directly in Home Assistant, instead
+  of through the Repairs issue.
 - **To keep them:** close the issue's screen. The entities stay disabled, with any names,
   areas and settings you gave them.
 - **If you enable one again** while the panel still leaves the zone out, Home Assistant
