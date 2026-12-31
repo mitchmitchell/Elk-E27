@@ -1096,11 +1096,14 @@ numbers by kind. Nothing is deleted on its own. Diagnostics list the numbers by 
 `not_on_panel`.
 
 Lights, locks and thermostats are checked only once the panel has sent their complete
-list in that connection. Until then their entities are left as they are.
+list in that connection. Until then, entities are still added for the ones the panel
+reports, but none are disabled or enabled again. An entity whose item the panel hasn't
+sent yet in that connection shows `unknown`, never a made-up state such as `off`.
 
 - **To delete them:** open the issue and select **Submit**. The screen lists the entities
   first; submitting deletes only those, along with their history link. You can also delete
-  such an entity directly in Home Assistant, instead of through the Repairs issue.
+  such an entity directly in Home Assistant, instead of through the Repairs issue. The
+  issue then drops it from its list, and closes once none are left.
 - **To keep them:** close the issue's screen. The entities stay disabled, with any names,
   areas and settings you gave them.
 - **If you enable one again** while the panel still leaves it out, Home Assistant reloads

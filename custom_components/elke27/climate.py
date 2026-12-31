@@ -138,12 +138,12 @@ class Elke27Thermostat(
         return super().available and self.coordinator.is_ready
 
     @property
-    def hvac_mode(self) -> HVACMode:
-        """Return the current HVAC mode."""
+    def hvac_mode(self) -> HVACMode | None:
+        """Return the current HVAC mode, or None while the thermostat is missing."""
         tstat = _get_tstat(self.coordinator.data, self._tstat_id)
         if tstat is None:
             self._log_missing()
-            return HVACMode.OFF
+            return None
         mode = tstat.mode
         # Temporary until elke27_lib ships py.typed (strict mypy treats fields as Any).
         if isinstance(mode, str):

@@ -25,7 +25,7 @@ import pytest
 from custom_components.elke27.const import DOMAIN
 from custom_components.elke27.entity import not_on_panel_issue_id
 from homeassistant.components.repairs import repairs_flow_manager
-from homeassistant.const import STATE_UNAVAILABLE, Platform
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, Platform
 from homeassistant.core import Event, EventStateChangedData, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import (
@@ -49,6 +49,7 @@ BASE = dr.format_mac(PANEL_MAC)
 FRONT_DOOR = "binary_sensor.house_front_door"
 ID = 3
 OTHER_ID = 4
+NEW_ID = 5
 
 _STATES: dict[str, Callable[[int], Any]] = {
     "outputs": lambda n: OutputState(output_id=n, name=f"Output {n}"),
@@ -386,7 +387,7 @@ async def test_listed_id_missing_from_snapshot_stays_available(
     await hass.async_block_till_done()
 
     assert ID not in getattr(coordinator.data, spec.field)
-    assert hass.states.get(entity_id).state != STATE_UNAVAILABLE
+    assert hass.states.get(entity_id).state == STATE_UNKNOWN
     assert _entity(hass, spec, ID).disabled_by is None
 
 
@@ -422,10 +423,10 @@ async def test_domain_without_inventory_gets_no_action(
     caplog: pytest.LogCaptureFixture,
     spec: Spec,
 ) -> None:
-    """A None inventory field neither retires nor re-enables; a later list does."""
+    """A None field still adds entities but neither retires nor re-enables any."""
     _orphan(hass, entry, spec, ID, er.RegistryEntryDisabler.INTEGRATION)
     _orphan(hass, entry, spec, OTHER_ID)
-    session = _session(spec, frozenset({ID}))
+    session = _session(spec, frozenset({ID, NEW_ID}))
     session.listed = {spec.field: None}
     router.session = session
     await _load(hass, entry, router)
@@ -434,6 +435,9 @@ async def test_domain_without_inventory_gets_no_action(
     assert ID in getattr(entry.runtime_data.coordinator.data, spec.field)
     assert _entity(hass, spec, ID).disabled_by is er.RegistryEntryDisabler.INTEGRATION
     assert _entity(hass, spec, OTHER_ID).disabled_by is None
+    added = _entity(hass, spec, NEW_ID)
+    assert added.disabled_by is None
+    assert hass.states.get(added.entity_id).state != STATE_UNAVAILABLE
     assert _warnings(caplog) == []
     issue = _issue(hass, entry)
     assert issue is not None
@@ -448,7 +452,9 @@ async def test_domain_without_inventory_gets_no_action(
     )
     issue = _issue(hass, entry)
     assert issue is not None
-    assert issue.translation_placeholders == {"ids": f"\n- {spec.label}: {OTHER_ID}"}
+    assert issue.translation_placeholders == {
+        "ids": f"\n- {spec.label}: {OTHER_ID}, {NEW_ID}"
+    }
 
 
 async def test_one_issue_lists_every_platform_and_fix_flow_deletes_all(
@@ -484,4 +490,33 @@ async def test_one_issue_lists_every_platform_and_fix_flow_deletes_all(
     registry = er.async_get(hass)
     assert registry.async_get(zone.entity_id) is None
     assert registry.async_get(output.entity_id) is None
+    assert _issue(hass, entry) is None
+
+
+async def test_issue_drops_entities_deleted_outside_the_fix_flow(
+    hass: HomeAssistant, entry: MockConfigEntry, router: Router
+) -> None:
+    """Deleting a retired entity in the registry updates the issue, then clears it."""
+    zones, outputs = SPECS[1], SPECS[2]
+    zone = _orphan(hass, entry, zones, ID)
+    output = _orphan(hass, entry, outputs, OTHER_ID)
+    router.session = _session(outputs, frozenset())
+    await _load(hass, entry, router)
+    registry = er.async_get(hass)
+    issue = _issue(hass, entry)
+    assert issue is not None
+    assert issue.translation_placeholders == {
+        "ids": f"\n- Zones: {ID}\n- Outputs: {OTHER_ID}"
+    }
+
+    registry.async_remove(zone.entity_id)
+    await hass.async_block_till_done()
+
+    issue = _issue(hass, entry)
+    assert issue is not None
+    assert issue.translation_placeholders == {"ids": f"\n- Outputs: {OTHER_ID}"}
+
+    registry.async_remove(output.entity_id)
+    await hass.async_block_till_done()
+
     assert _issue(hass, entry) is None

@@ -41,7 +41,7 @@ if TYPE_CHECKING:
         ZoneState,
     )
 
-    from homeassistant.core import HomeAssistant
+    from homeassistant.core import Event, HomeAssistant
 
     from .coordinator import Elke27DataUpdateCoordinator
     from .models import Elke27ConfigEntry
@@ -406,6 +406,26 @@ def async_refresh_not_on_panel_issue(
         severity=ir.IssueSeverity.WARNING,
         translation_key=ISSUE_NOT_ON_PANEL,
         translation_placeholders={"ids": not_on_panel_summary(by_platform)},
+    )
+
+
+@callback
+def async_track_not_on_panel_removals(
+    hass: HomeAssistant, entry: Elke27ConfigEntry
+) -> None:
+    """Refresh the not-on-panel issue when an entity is removed from the registry."""
+    issue_id = not_on_panel_issue_id(entry.entry_id)
+
+    @callback
+    def _async_entity_removed(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        if (
+            event.data["action"] == "remove"
+            and ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+        ):
+            async_refresh_not_on_panel_issue(hass, entry)
+
+    entry.async_on_unload(
+        hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _async_entity_removed)
     )
 
 

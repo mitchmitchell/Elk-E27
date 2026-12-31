@@ -25,6 +25,7 @@ from .coordinator import PRIMED_DOMAINS, SETUP_RETRY_ERRORS, Elke27DataUpdateCoo
 from .entity import (
     area_has_device,
     area_id_from_device_identifier,
+    async_track_not_on_panel_removals,
     device_info_for_entry,
     entry_identity_key,
     not_on_panel_issue_id,
@@ -171,6 +172,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: Elke27ConfigEntry) -> bo
     entry.async_on_unload(coordinator.async_shutdown_client)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = Elke27RuntimeData(coordinator=coordinator)
+    async_track_not_on_panel_removals(hass, entry)
     # 0.1.x upgrade, Phase B: before the panel device is created and before the
     # platforms register entities, or the new unique_ids would collide.
     if legacy_migration_pending(entry):
