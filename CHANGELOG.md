@@ -5,6 +5,12 @@ All notable changes to the Elk E27 Alarm Engine Integration. Full release notes 
 
 ## [Unreleased]
 
+### Docs
+- Clarification for 0.8.0 ([#257](https://github.com/mitchmitchell/Elk-E27/issues/257), landed in [#318](https://github.com/mitchmitchell/Elk-E27/pull/318)): `elke27.alarm_arm_automatic` and `elke27.zone_bypass` refuse the whole call when any `device_id` target names the Elk E27 panel device, even if the call includes other valid targets. This includes an older composite device ID that Home Assistant split into several devices, one of which is the panel device. Entities, area devices, Home Assistant areas, floors and labels still work as before. Two cases keep their previous behavior: a label on the panel device of an install with the 0.2.0 child-device layout can still reach those child areas, and targeting the panel device of an integration entry that isn't loaded gives the previous error and still sends nothing to that panel. See [Panel device targets](README.md#panel-device-targets).
+- Clarification for 0.8.0 ([#320](https://github.com/mitchmitchell/Elk-E27/pull/320)): if the panel doesn't report its model, firmware or serial number at startup or when the integration reloads, the values already in the device registry are kept.
+- Clarified and corrected the README: removed and `UNDEFINED` zone entities, where a removed zone's entity can be deleted, failed discovery scans, and the `elke27.alarm_arm_automatic` response. The 0.8.0 compatibility row now records its hardware test.
+- Corrected the 0.7.0 release notes, which said the case of an area already armed before the call was covered only by unit tests; it was also verified on hardware.
+
 ## [0.8.0] - 2026-12-30
 
 ### Breaking changes

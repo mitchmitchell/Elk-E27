@@ -66,7 +66,9 @@ Details under [Installation](#installation).
 
 The integration creates a **panel device**, showing the panel's name, model, firmware
 version, serial number and MAC address, and (since 0.2.0) one **area device** per area, linked
-to the panel device. Each area's alarm control panel and its zones belong to that area's
+to the panel device. If the panel doesn't report its model, firmware version or serial number
+at startup or when the integration reloads, the panel device keeps the values already stored
+in Home Assistant. Each area's alarm control panel and its zones belong to that area's
 device. Zones with no area and panel-wide entities (outputs, lights, locks, thermostats, panel
 status) belong to the panel device. Entities are named after the names programmed into the
 panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
@@ -239,13 +241,13 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 
 ### Compatibility
 
-Release 0.8.0 and later need Home Assistant 2026.12.0 or newer and are tested in CI against
+Version 0.8.0 and later versions need Home Assistant 2026.12.0 or newer and are tested in CI against
 2026.12.4. Home Assistant 2026.10 and 2026.11 are no longer supported; the rows below show
 what each earlier release was tested with.
 
 | Integration | `elke27` library | Home Assistant tested | Panel tested |
 |---|---|---|---|
-| 0.8.0 | [0.8.1](https://pypi.org/project/elke27/0.8.1/) | CI: 2026.12.4 (minimum 2026.12.0); hardware: pending | pending (garage door covers left out until verified on hardware) |
+| 0.8.0 | [0.8.1](https://pypi.org/project/elke27/0.8.1/) | CI: 2026.12.4 (minimum 2026.12.0); hardware: RC PASS Dec 30 at `93123058` (Home Assistant 2026.12.4); Marketplace upgrade: pending | RC PASS Dec 30 at `93123058`: TEST E27 panel, model 260, firmware 2.6.1; Marketplace upgrade: pending (installed by a manual copy); garage door covers: pending (left out until verified on hardware) |
 | 0.7.0 | [0.8.0](https://pypi.org/project/elke27/0.8.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: RC PASS Dec 24 at `fb3d1c5` (TEST Home Assistant 2026.10.2) | `elke27.alarm_arm_automatic` without response data, with response data, and called again on an area that was already armed (`already_armed`, no zones listed) passed on TEST hardware Dec 24 at `fb3d1c5` with elke27 0.8.0, as did arming with 16 open zones bypassed and listed in the response; the already-armed case reported by panel error 11028 is unit-test-only; TEST E27 panel, model 260, firmware 2.6.1; garage door covers left out until verified on hardware |
 | 0.6.0 | [0.7.0](https://pypi.org/project/elke27/0.7.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage door covers left out until verified on hardware) |
 | 0.5.3 | [0.6.0](https://pypi.org/project/elke27/0.6.0/) | CI: 2026.10.4 (minimum 2026.10.0); hardware: pending | pending (garage doors waived, not hardware-tested) |
@@ -427,7 +429,7 @@ and zones) or occupancy sensors. Your Home Assistant automation decides **when**
 
 | Field | Required | Description |
 |---|---|---|
-| `target` | yes | One or more Elk E27 alarm control panel entities, or an area device or Home Assistant area that contains them. Not the Elk E27 panel device |
+| `target` | yes | One or more Elk E27 alarm control panel entities, or an area device, Home Assistant area, floor or label that contains them. Not the Elk E27 panel device ([see details](#panel-device-targets)) |
 | `mode` | yes | `away` or `home` |
 | `code` | yes | Numeric alarm user code |
 
@@ -555,7 +557,7 @@ Each entry in `areas` has:
 |---|---|
 | `entity_id` | Alarm control panel entity of the area |
 | `area_id` | Elk area number |
-| `name` | Area name, or `null` when the area has no name |
+| `name` | Area name from the panel. If the panel area has no name, the name of its alarm control panel entity (your custom name, or else its original name), or `null` if that entity has no name either |
 | `result` | `armed` (this call armed the area) or `already_armed` (the area was already armed or arming and was left unchanged) |
 | `bypassed_zones` | The zones this call bypassed in this area |
 
@@ -609,9 +611,11 @@ code directly, and keep any automation that uses `!secret` in a
 included automation file, not in the UI-managed `automations.yaml` (see the `!secret` note
 under [Examples](#examples)).
 
-If an area was already armed before the call, it is reported as `already_armed` with
-`bypassed_zones: []`, so `any_bypassed` is `false` and this **If-then** example sends no
-notification.
+If every targeted area was already armed before the call, each is reported as
+`already_armed` with `bypassed_zones: []`, so `any_bypassed` is `false` and this **If-then**
+example sends no notification. `any_bypassed` is still `true`, and the example sends a
+notification, if another targeted area had zones bypassed by the same call, or if this call
+had already bypassed zones before the panel reported an area as already armed (error 11028).
 
 #### `elke27_arm_automatic_failed` event
 
@@ -633,13 +637,35 @@ data includes:
 See [Retry automatic arming after a failure](#retry-automatic-arming-after-a-failure) for an
 example.
 
+### Panel device targets
+
+Both `elke27.alarm_arm_automatic` and `elke27.zone_bypass` refuse a `device_id` target
+that names the Elk E27 panel device. If the same call also names other, valid targets, the
+whole call fails with the validation error before anything is sent, and none of the targets
+is armed or bypassed. This also applies to an older composite device ID: Home Assistant split
+a device that several integrations shared into one device per integration, and the old ID is
+refused if one of those devices is the Elk E27 panel device.
+
+Home Assistant areas, floors and labels still work as targets, as do individual entities and
+area devices. Two cases keep their previous behavior:
+
+- A label on the panel device isn't a direct panel device target. On an install upgraded from
+  0.2.0 where the areas are still child devices of the panel device, targeting that label can
+  reach those child areas: `elke27.alarm_arm_automatic` arms them and `elke27.zone_bypass`
+  bypasses their zones. Targeting a label on the panel device can also make
+  `elke27.zone_bypass` bypass the zones with no panel area, which sit on the panel device.
+- If the panel's integration entry isn't loaded, targeting its panel device gives the
+  previous error instead of the panel-device validation error: no alarm area or zone was
+  selected, or an entity's panel integration isn't loaded. The call fails and sends
+  nothing to that panel.
+
 ### `elke27.zone_bypass`
 
 Bypasses one or more zones so they are ignored while the area is armed, or removes the bypass.
 
 | Field | Required | Description |
 |---|---|---|
-| `target` | yes | One or more Elk E27 zone binary sensors, or an area device that contains them. Not the Elk E27 panel device: a zone with no panel area is targeted by its zone entity |
+| `target` | yes | One or more Elk E27 zone binary sensors, or an area device, Home Assistant area, floor or label that contains them. Not the Elk E27 panel device: a zone with no panel area is targeted by its zone entity ([see details](#panel-device-targets)) |
 | `code` | yes | Numeric alarm user code |
 | `bypass` | no | `true` (default) to bypass, `false` to remove the bypass |
 
@@ -865,6 +891,7 @@ These are by design or limits of the panel.
 ## Known issues
 
 These are problems that are tracked for a fix.
+
 - **Zones changed to `UNDEFINED`:** if you change an existing zone to `UNDEFINED` and the
   panel still reports that zone, the integration doesn't disable its entity and raises no
   Repairs issue for it.
@@ -957,7 +984,7 @@ Host, panel MAC, unique ID and client ID are redacted; link keys are never inclu
 | *Unable to authenticate with the panel…* | The access code and passphrase are correct. These are the linking credentials set by your installer, not your alarm code. Confirm them with your installer if in doubt. |
 | *The panel requires linking…* | Enter the access code and passphrase again. |
 | *The panel has no room for another linked client…* | The panel keeps a list of linked clients, and it's full. This often happens after deleting and re-adding the integration several times, because each add links a new client ID and the old ones stay on the panel. Remove an unused linked client using the Elk Connect mobile app; this needs the installer code, so contact your installer if you don't have it. Then add the integration again. Your access code and passphrase are not the problem. |
-| *No panels were discovered…* | The panel is online and on the same network segment, and UDP broadcast on port 2362 isn't blocked. Otherwise use **Manual setup**. |
+| *No panels were discovered…* | The panel is online and on the same network segment, and UDP broadcast on port 2362 isn't blocked. This message also appears when the discovery scan itself fails, for example because of a network error; setup then opens manual setup and logs a warning. Enter the panel's details in **Manual setup**, or try **Discover panels** again. |
 | *This panel is already configured.* | The panel already has an entry, matched by MAC address, or by the panel's serial number when it reports a real one, or, if neither is reported, by the same host and port. |
 | *Elk E27 upgrade notes can't be read* (Repairs) | See [Upgrade problems shown in Repairs](#upgrade-problems-shown-in-repairs). |
 
@@ -1051,7 +1078,7 @@ state before retrying.
 
 ### Zones no longer on the panel
 
-A zone entity is `unavailable` only while the panel link is down. When the panel stops
+A zone entity loaded by the integration is `unavailable` while the panel link is down or the integration isn't ready. An existing entity whose zone changed to `UNDEFINED` also shows as `unavailable` after the integration reloads, because the integration doesn't load that zone (see [Known issues](#known-issues)). When the panel stops
 reporting a zone, for example an unused zone your installer removed, Elk E27 notices the
 next time it connects to the panel. It disables that zone's entity, so it no longer shows as
 `unavailable`, logs one `WARNING` listing the zones, and raises one issue under
@@ -1059,7 +1086,8 @@ next time it connects to the panel. It disables that zone's entity, so it no lon
 on its own. Diagnostics list the zones as `zones_not_on_panel`.
 
 - **To delete them:** open the issue and select **Submit**. The screen lists the entities
-  first; submitting deletes only those, along with their history link.
+  first; submitting deletes only those, along with their history link. You can also delete the entity of a zone that is no longer
+  on the panel directly in Home Assistant, instead of through the Repairs issue.
 - **To keep them:** close the issue's screen. The entities stay disabled, with any names,
   areas and settings you gave them.
 - **If you enable one again** while the panel still leaves the zone out, Home Assistant
@@ -1069,8 +1097,7 @@ on its own. Diagnostics list the zones as `zones_not_on_panel`.
 - **If the zone comes back on the panel,** its entity is turned back on the next time the
   panel connects, but only if the integration disabled it. The zone leaves the Repairs
   issue, which clears once no such zones remain. Home Assistant reloads the integration
-  shortly after to show it again. You can also delete the entity of a zone that is no longer
-  on the panel directly in Home Assistant, instead of through the Repairs issue.
+  shortly after to show it again.
 
 A zone you disabled yourself is never changed, whether the panel reports it or not. Nothing
 changes while the panel is disconnected or still loading, so a dropped link never disables
@@ -1189,7 +1216,11 @@ both actions now fail with a validation error for that target. For
 [`elke27.alarm_arm_automatic`](#elke27alarm_arm_automatic), target the alarm control panel
 entities or area devices of the areas you want to arm. For
 [`elke27.zone_bypass`](#elke27zone_bypass), target the zone entities (`binary_sensor.*`) of
-the zones you want to bypass. This release uses `elke27` 0.8.1, which is installed with the
+the zones you want to bypass. Home Assistant areas, floors and labels still work as targets
+for both actions. If a call combines the panel device with other targets, or uses an older
+composite device ID that includes the panel device, the whole call is refused. See
+[Panel device targets](#panel-device-targets) for these rules and the two cases that keep
+their previous behavior. This release uses `elke27` 0.8.1, which is installed with the
 update. A zone the panel no longer reports is disabled and gets a Repairs issue, and is
 re-enabled if the panel reports it again (unless you disabled it yourself); see
 [Zones no longer on the panel](#zones-no-longer-on-the-panel). The `cover` (garage door)
