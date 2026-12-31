@@ -180,6 +180,25 @@ async def test_zone_waits_for_its_area_device(
     assert entity.device_id == area.id
 
 
+async def test_zone_waits_for_its_area_without_inventory(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: ClientHarness
+) -> None:
+    """A fresh snapshot with other areas but no inventory still defers the zone."""
+    snapshot = panel_snapshot()
+    garage = dataclasses.replace(snapshot.zones[1], zone_id=4, area_id=2)
+    mock_client.snapshot = dataclasses.replace(
+        snapshot, zones=MappingProxyType({**snapshot.zones, 4: garage})
+    )
+    await _setup(hass, mock_config_entry)
+    coordinator = mock_config_entry.runtime_data.coordinator
+    assert coordinator.data.areas
+    assert not coordinator.data.stale
+    assert coordinator.data.inventory is None
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, f"{KEY}:1") is not None
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, f"{KEY}:4") is None
+
+
 async def test_zone_on_panel_device_when_snapshot_full(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
@@ -236,7 +255,10 @@ async def test_remove_config_entry_device(
     assert not await async_remove_config_entry_device(hass, mock_config_entry, panel)
 
     coordinator = mock_config_entry.runtime_data.coordinator
-    coordinator.data = _with_areas(coordinator.data, {})
+    snapshot = coordinator.data
+    assert snapshot.areas
+    assert not snapshot.stale
+    coordinator.data = dataclasses.replace(snapshot, inventory=None)
     assert not await async_remove_config_entry_device(hass, mock_config_entry, gone)
 
 

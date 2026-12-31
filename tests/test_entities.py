@@ -333,14 +333,14 @@ class AlarmEntityTest(unittest.IsolatedAsyncioTestCase):
         assert entity.alarm_state is AlarmControlPanelState.ARMED_AWAY
 
     def test_missing_area(self) -> None:
-        """A missing area makes the entity unavailable with no state."""
+        """A missing area has no state; only the link decides availability."""
         snapshot = _two_area_snapshot()
         entity = _area_entity(snapshot, _hub())
         entity.coordinator.data = dataclasses.replace(
             snapshot, areas=MappingProxyType({})
         )
         assert entity.alarm_state is None
-        assert not entity.available
+        assert entity.available
 
 
 @unittest.skipUnless(_HAS_DEPS, "homeassistant and elke27 are required")

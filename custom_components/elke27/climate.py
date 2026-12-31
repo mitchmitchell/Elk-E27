@@ -17,11 +17,12 @@ from homeassistant.components.climate.const import (
     HVACAction,
     HVACMode,
 )
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import Platform, UnitOfTemperature
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .coordinator import Elke27DataUpdateCoordinator
 from .entity import (
+    async_track_inventory,
     build_unique_id,
     device_info_for_entry,
     raise_if_not_sent,
@@ -65,7 +66,7 @@ _TSTAT_TO_FAN_MODE: dict[str, str] = {
 
 
 async def async_setup_entry(
-    _hass: HomeAssistant,
+    hass: HomeAssistant,
     entry: Elke27ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
@@ -88,8 +89,7 @@ async def async_setup_entry(
         if entities:
             async_add_entities(entities)
 
-    _async_add_tstats()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_tstats))
+    async_track_inventory(hass, entry, Platform.CLIMATE, known_ids, _async_add_tstats)
 
 
 class Elke27Thermostat(
@@ -135,11 +135,7 @@ class Elke27Thermostat(
     @property
     def available(self) -> bool:
         """Return if the entity is available."""
-        return (
-            super().available
-            and self.coordinator.is_ready
-            and _get_tstat(self.coordinator.data, self._tstat_id) is not None
-        )
+        return super().available and self.coordinator.is_ready
 
     @property
     def hvac_mode(self) -> HVACMode:

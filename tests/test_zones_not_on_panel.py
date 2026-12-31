@@ -246,8 +246,8 @@ def _assert_retired(
     issue = _issue(hass, entry)
     assert issue is not None
     assert issue.is_fixable
-    assert issue.translation_key == "zones_not_on_panel"
-    assert issue.translation_placeholders == {"zones": str(ZONE)}
+    assert issue.translation_key == "entities_not_on_panel"
+    assert issue.translation_placeholders == {"ids": f"\n- Zones: {ZONE}"}
     assert issue.severity is ir.IssueSeverity.WARNING
     warnings = _zone_warnings(caplog)
     assert len(warnings) == 1
@@ -464,7 +464,14 @@ async def test_b9_diagnostics_list_zones_not_on_panel(
 
     result = await get_diagnostics_for_config_entry(hass, hass_client, entry)
 
-    assert result["zones_not_on_panel"] == [ZONE]
+    assert result["not_on_panel"] == {
+        "areas": [],
+        "zones": [ZONE],
+        "outputs": [],
+        "lights": [],
+        "locks": [],
+        "thermostats": [],
+    }
 
 
 async def test_zone_in_inventory_is_available_while_ready(
@@ -550,7 +557,7 @@ async def test_b5_flow_deletes_only_on_confirm(
     assert result["step_id"] == "confirm"
     assert result["data_schema"].schema == {}
     placeholders = result["description_placeholders"]
-    assert placeholders["zones"] == str(ZONE)
+    assert placeholders["ids"] == f"\n- Zones: {ZONE}"
     assert placeholders["count"] == "1"
     assert placeholders["entities"] == f"\n- {orphan.entity_id}"
     manager.async_abort(result["flow_id"])
@@ -586,7 +593,7 @@ async def test_flow_lists_again_what_it_did_not_show(
 
     registry = er.async_get(hass)
     assert again["type"] is FlowResultType.FORM
-    assert again["description_placeholders"]["zones"] == "41"
+    assert again["description_placeholders"]["ids"] == "\n- Zones: 41"
     assert again["description_placeholders"]["entities"] == f"\n- {later.entity_id}"
     assert registry.async_get(orphan.entity_id) is None
     assert registry.async_get(later.entity_id) is not None
@@ -693,7 +700,7 @@ async def test_inventory_reconciles_once_per_session(
     registry.async_update_entity(orphan.entity_id, disabled_by=None)
 
     with patch(
-        "custom_components.elke27.binary_sensor.async_reconcile_inventory",
+        "custom_components.elke27.entity.async_reconcile_inventory",
         wraps=async_reconcile_inventory,
     ) as reconcile:
         for opened in (True, False, True):
@@ -817,31 +824,11 @@ async def test_two_block_reconnect_retires_only_the_zone_left_out(
     """A zone left out of block one is retired; the zones in block two stay."""
     router.panel = _paged_panel(PAGED_ZONES)
     await _load(hass, entry, router)
-    previous = router.panel
-    router.panel = _paged_panel(
-        zone_id for zone_id in PAGED_ZONES if zone_id != LEFT_OUT
+    await _reconnect(
+        hass,
+        router,
+        _paged_panel(zone_id for zone_id in PAGED_ZONES if zone_id != LEFT_OUT),
     )
-    back = asyncio.Event()
-
-    @callback
-    def _zone_20(event: Event[EventStateChangedData]) -> None:
-        old_state = event.data["old_state"]
-        new_state = event.data["new_state"]
-        if (
-            event.data["entity_id"] == "binary_sensor.house_zone_20"
-            and old_state is not None
-            and new_state is not None
-            and old_state.state == STATE_UNAVAILABLE
-            and new_state.state != STATE_UNAVAILABLE
-        ):
-            back.set()
-
-    unsub = hass.bus.async_listen("state_changed", _zone_20)
-    previous.drop_link()
-    async with asyncio.timeout(10):
-        await back.wait()
-    unsub()
-    await settle_panel(hass, router.panel)
 
     retired = _zone_entry(hass, f"{BASE}:{LEFT_OUT}")
     assert retired is not None
@@ -853,7 +840,7 @@ async def test_two_block_reconnect_retires_only_the_zone_left_out(
         assert hass.states.get(zone.entity_id).state == "off"
     issue = _issue(hass, entry)
     assert issue is not None
-    assert issue.translation_placeholders == {"zones": str(LEFT_OUT)}
+    assert issue.translation_placeholders == {"ids": f"\n- Zones: {LEFT_OUT}"}
     assert len(_entity_warnings(caplog)) == 1
 
 
@@ -870,7 +857,7 @@ async def test_partial_paged_inventory_retires_nothing(
     caplog: pytest.LogCaptureFixture,
     second_block_reply: Callable[[Mapping[str, Any]], list[Mapping[str, Any]]],
 ) -> None:
-    """A session whose second zone block never arrives retires and adds nothing."""
+    """A session whose second zone block never arrives retires nothing."""
     router.panel = _paged_panel(PAGED_ZONES)
     await _load(hass, entry, router)
     previous = router.panel

@@ -9,10 +9,12 @@ from elke27_lib.errors import Elke27PinRequiredError
 
 from homeassistant.components.light import LightEntity
 from homeassistant.components.light.const import ATTR_BRIGHTNESS, ColorMode
+from homeassistant.const import Platform
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .coordinator import Elke27DataUpdateCoordinator
 from .entity import (
+    async_track_inventory,
     build_unique_id,
     device_info_for_entry,
     raise_if_not_sent,
@@ -40,7 +42,7 @@ _ELK_RESTORE_LAST_LEVEL = 100
 
 
 async def async_setup_entry(
-    _hass: HomeAssistant,
+    hass: HomeAssistant,
     entry: Elke27ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
@@ -63,8 +65,7 @@ async def async_setup_entry(
         if entities:
             async_add_entities(entities)
 
-    _async_add_lights()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_lights))
+    async_track_inventory(hass, entry, Platform.LIGHT, known_ids, _async_add_lights)
 
 
 class Elke27Light(CoordinatorEntity[Elke27DataUpdateCoordinator], LightEntity):
@@ -149,11 +150,7 @@ class Elke27Light(CoordinatorEntity[Elke27DataUpdateCoordinator], LightEntity):
     @property
     def available(self) -> bool:
         """Return if the entity is available."""
-        return (
-            super().available
-            and self.coordinator.is_ready
-            and _get_light(self.coordinator.data, self._light_id) is not None
-        )
+        return super().available and self.coordinator.is_ready
 
     def _log_missing(self) -> None:
         """Log when the light snapshot is missing."""

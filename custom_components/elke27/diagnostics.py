@@ -14,7 +14,7 @@ from elke27_lib import redact_for_diagnostics
 
 from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_HOST, CONF_PORT, Platform
+from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.loader import async_get_integration
 
 from .const import (
@@ -25,7 +25,7 @@ from .const import (
     DOMAIN,
     MANUFACTURER_NUMBER,
 )
-from .entity import area_has_device, not_on_panel_entries
+from .entity import INVENTORY_DOMAINS, area_has_device, not_on_panel_entries
 from .migration import (
     LEGACY_UNIQUE_ID_RE,
     LegacyMigrationRecordError,
@@ -112,12 +112,13 @@ async def async_get_config_entry_diagnostics(
         "area_device_count": sum(
             1 for area_id in snapshot.areas if area_has_device(snapshot, area_id)
         ),
-        "zones_not_on_panel": [
-            numeric_id
-            for numeric_id, _reg in not_on_panel_entries(
-                hass, entry, Platform.BINARY_SENSOR
-            )
-        ],
+        "not_on_panel": {
+            domain.key: [
+                numeric_id
+                for numeric_id, _reg in not_on_panel_entries(hass, entry, platform)
+            ]
+            for platform, domain in INVENTORY_DOMAINS.items()
+        },
         "snapshot_meta": snapshot_meta,
         "snapshot": redacted_snapshot,
     }

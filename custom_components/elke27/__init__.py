@@ -28,7 +28,6 @@ from .entity import (
     device_info_for_entry,
     entry_identity_key,
     not_on_panel_issue_id,
-    snapshot_is_full,
 )
 from .identity import is_valid_integration_id
 from .migration import (
@@ -240,7 +239,7 @@ async def async_remove_config_entry_device(
     coordinator = entry.runtime_data.coordinator
     area_ids = _entry_area_ids(entry, coordinator, device_entry)
     snapshot = coordinator.data
-    if not area_ids or not snapshot_is_full(snapshot):
+    if not area_ids or snapshot.inventory is None:
         return False
     return not any(area_has_device(snapshot, area_id) for area_id in area_ids)
 

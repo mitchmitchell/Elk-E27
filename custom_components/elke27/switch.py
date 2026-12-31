@@ -8,10 +8,12 @@ from typing import TYPE_CHECKING, Any
 from elke27_lib.errors import Elke27PinRequiredError
 
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.const import Platform
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .coordinator import Elke27DataUpdateCoordinator
 from .entity import (
+    async_track_inventory,
     build_unique_id,
     device_info_for_entry,
     raise_if_not_sent,
@@ -33,7 +35,7 @@ PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
-    _hass: HomeAssistant,
+    hass: HomeAssistant,
     entry: Elke27ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
@@ -56,8 +58,9 @@ async def async_setup_entry(
         if entities:
             async_add_entities(entities)
 
-    _async_add_outputs()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_outputs))
+    async_track_inventory(
+        hass, entry, Platform.SWITCH, known_output_ids, _async_add_outputs
+    )
 
 
 class Elke27OutputSwitch(CoordinatorEntity[Elke27DataUpdateCoordinator], SwitchEntity):
@@ -99,11 +102,7 @@ class Elke27OutputSwitch(CoordinatorEntity[Elke27DataUpdateCoordinator], SwitchE
     @property
     def available(self) -> bool:
         """Return if the entity is available."""
-        return (
-            super().available
-            and self.coordinator.is_ready
-            and _get_output(self.coordinator.data, self._output_id) is not None
-        )
+        return super().available and self.coordinator.is_ready
 
     async def async_turn_on(self, **_kwargs: Any) -> None:
         """Turn the output on if supported by the client."""

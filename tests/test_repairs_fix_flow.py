@@ -10,9 +10,9 @@ import pytest
 from custom_components.elke27.migration import record_issue_id
 from custom_components.elke27.repairs import (
     BlockedUpgradeFlow,
+    NotOnPanelFlow,
     RecordRebuildFlow,
     RetryFlow,
-    ZonesNotOnPanelFlow,
     async_create_fix_flow,
 )
 
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
         ("rebuild", RecordRebuildFlow),
         ("blocked", BlockedUpgradeFlow),
         ("retry", RetryFlow),
-        ("zones_not_on_panel", ZonesNotOnPanelFlow),
+        ("entities_not_on_panel", NotOnPanelFlow),
     ],
 )
 async def test_fix_flow_follows_issue_data(

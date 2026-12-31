@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import logging
 import re
 from typing import TYPE_CHECKING
 
+from homeassistant.const import Platform
 from homeassistant.core import callback
 from homeassistant.helpers import (
     device_registry as dr,
@@ -20,12 +22,7 @@ from homeassistant.helpers.device_registry import (
 )
 from homeassistant.helpers.typing import Undefined
 
-from .const import (
-    CONF_PANEL_MAC,
-    CONF_PANEL_MAC_FILLED,
-    DOMAIN,
-    ISSUE_ZONES_NOT_ON_PANEL,
-)
+from .const import CONF_PANEL_MAC, CONF_PANEL_MAC_FILLED, DOMAIN, ISSUE_NOT_ON_PANEL
 from .errors import (
     NOT_ACCEPTED_TRANSLATION_KEY,
     NOT_CONNECTED_TRANSLATION_KEY,
@@ -36,7 +33,13 @@ from .identity import panel_serial_from_info
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from elke27_lib import AreaState, PanelInfo, PanelSnapshot, ZoneState
+    from elke27_lib import (
+        AreaState,
+        PanelInfo,
+        PanelInventory,
+        PanelSnapshot,
+        ZoneState,
+    )
 
     from homeassistant.core import HomeAssistant
 
@@ -132,11 +135,6 @@ def area_id_from_device_identifier(key: str, identifier: str) -> int | None:
     if not suffix.isascii() or not suffix.isdecimal():
         return None
     return int(suffix)
-
-
-def snapshot_is_full(snapshot: PanelSnapshot | None) -> bool:
-    """Return True when the snapshot can be trusted to list every area."""
-    return snapshot is not None and not snapshot.stale and bool(snapshot.areas)
 
 
 def area_has_device(snapshot: PanelSnapshot | None, area_id: int | None) -> bool:
@@ -298,9 +296,38 @@ def numeric_id_from_unique_id(base: str, unique_id: str) -> int | None:
     return int(suffix)
 
 
+@dataclass(frozen=True, slots=True)
+class InventoryDomain:
+    """One inventory domain: its label, its diagnostics key and its id set."""
+
+    label: str
+    key: str
+    ids: Callable[[PanelInventory], frozenset[int] | None]
+
+
+INVENTORY_DOMAINS: dict[str, InventoryDomain] = {
+    Platform.ALARM_CONTROL_PANEL: InventoryDomain(
+        "Areas", "areas", lambda inventory: inventory.areas
+    ),
+    Platform.BINARY_SENSOR: InventoryDomain(
+        "Zones", "zones", lambda inventory: inventory.zones
+    ),
+    Platform.SWITCH: InventoryDomain(
+        "Outputs", "outputs", lambda inventory: inventory.outputs
+    ),
+    Platform.LIGHT: InventoryDomain(
+        "Lights", "lights", lambda inventory: inventory.lights
+    ),
+    Platform.LOCK: InventoryDomain("Locks", "locks", lambda inventory: inventory.locks),
+    Platform.CLIMATE: InventoryDomain(
+        "Thermostats", "thermostats", lambda inventory: inventory.thermostats
+    ),
+}
+
+
 def not_on_panel_issue_id(entry_id: str) -> str:
-    """Return the Repairs issue id for this entry's zones not on the panel."""
-    return f"{ISSUE_ZONES_NOT_ON_PANEL}_{entry_id}"
+    """Return the Repairs issue id for this entry's entities not on the panel."""
+    return f"{ISSUE_NOT_ON_PANEL}_{entry_id}"
 
 
 def _platform_entries(
@@ -338,6 +365,50 @@ def not_on_panel_entries(
     ]
 
 
+def not_on_panel_by_platform(
+    hass: HomeAssistant, entry: Elke27ConfigEntry
+) -> dict[str, list[tuple[int, er.RegistryEntry]]]:
+    """Return each platform's entities not on the panel, for platforms with any."""
+    return {
+        platform: entries
+        for platform in INVENTORY_DOMAINS
+        if (entries := not_on_panel_entries(hass, entry, platform))
+    }
+
+
+def not_on_panel_summary(
+    by_platform: dict[str, list[tuple[int, er.RegistryEntry]]],
+) -> str:
+    """Return one bullet per platform: its label and the ids not on the panel."""
+    return "".join(
+        f"\n- {INVENTORY_DOMAINS[platform].label}: "
+        f"{_id_list([numeric_id for numeric_id, _reg in entries])}"
+        for platform, entries in by_platform.items()
+    )
+
+
+@callback
+def async_refresh_not_on_panel_issue(
+    hass: HomeAssistant, entry: Elke27ConfigEntry
+) -> None:
+    """Raise or update the entry's issue of ids not on the panel, or clear it."""
+    issue_id = not_on_panel_issue_id(entry.entry_id)
+    by_platform = not_on_panel_by_platform(hass, entry)
+    if not by_platform:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        data={"entry_id": entry.entry_id, "flow": ISSUE_NOT_ON_PANEL},
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_NOT_ON_PANEL,
+        translation_placeholders={"ids": not_on_panel_summary(by_platform)},
+    )
+
+
 @callback
 def async_reconcile_inventory(
     hass: HomeAssistant,
@@ -351,9 +422,9 @@ def async_reconcile_inventory(
 
     Nothing happens unless the snapshot carries an inventory. An entity whose
     id is missing from ids is disabled by the integration, and one Repairs
-    issue per entry lists those ids; nothing is deleted. An id that is back is
-    re-enabled only if the integration disabled it. Any other disabled_by,
-    such as the user's own, is never changed.
+    issue per entry lists those ids by platform; nothing is deleted. An id that
+    is back is re-enabled only if the integration disabled it. Any other
+    disabled_by, such as the user's own, is never changed.
     """
     if snapshot.inventory is None:
         return
@@ -370,27 +441,62 @@ def async_reconcile_inventory(
             retired.append(numeric_id)
     if retired:
         _LOGGER.warning(
-            "Zones no longer on the panel, their entities are disabled: %s; "
+            "%s no longer on the panel, their entities are disabled: %s; "
             "see Settings > System > Repairs",
+            INVENTORY_DOMAINS[platform].label,
             _id_list(retired),
         )
-    issue_id = not_on_panel_issue_id(entry.entry_id)
-    absent = [
-        numeric_id for numeric_id, _reg in not_on_panel_entries(hass, entry, platform)
-    ]
-    if not absent:
-        ir.async_delete_issue(hass, DOMAIN, issue_id)
-        return
-    ir.async_create_issue(
-        hass,
-        DOMAIN,
-        issue_id,
-        is_fixable=True,
-        data={"entry_id": entry.entry_id, "flow": ISSUE_ZONES_NOT_ON_PANEL},
-        severity=ir.IssueSeverity.WARNING,
-        translation_key=ISSUE_ZONES_NOT_ON_PANEL,
-        translation_placeholders={"zones": _id_list(absent)},
-    )
+    async_refresh_not_on_panel_issue(hass, entry)
+
+
+@callback
+def async_track_inventory(
+    hass: HomeAssistant,
+    entry: Elke27ConfigEntry,
+    platform: str,
+    known_ids: set[int],
+    add_entities: Callable[[], None],
+) -> None:
+    """
+    Add this platform's entities, and reconcile each session's inventory once.
+
+    A domain whose inventory field is None gets no reconcile. The last
+    reconciled id set is cleared while there is none, so every new session
+    reconciles once. The previous set is kept across that gap to find ids
+    whose entity was deleted while they were retired, so they are added again.
+    """
+    coordinator = entry.runtime_data.coordinator
+    domain = INVENTORY_DOMAINS[platform]
+    reconciled: frozenset[int] | None = None
+    previous: frozenset[int] | None = None
+
+    def _forget_deleted(ids: frozenset[int]) -> None:
+        if previous is None:
+            return
+        registry = er.async_get(hass)
+        base = unique_base(coordinator, entry)
+        for numeric_id in [n for n in known_ids if n in ids and n not in previous]:
+            unique_id = build_unique_id(base, numeric_id)
+            if registry.async_get_entity_id(platform, DOMAIN, unique_id) is None:
+                known_ids.discard(numeric_id)
+
+    @callback
+    def _async_update() -> None:
+        nonlocal reconciled, previous
+        snapshot = coordinator.data
+        inventory = snapshot.inventory
+        ids = None if inventory is None else domain.ids(inventory)
+        if ids is None or ids == reconciled:
+            reconciled = ids
+            add_entities()
+            return
+        _forget_deleted(ids)
+        add_entities()
+        async_reconcile_inventory(hass, entry, snapshot, platform, ids)
+        reconciled = previous = ids
+
+    _async_update()
+    entry.async_on_unload(coordinator.async_add_listener(_async_update))
 
 
 def _id_list(ids: list[int]) -> str:
