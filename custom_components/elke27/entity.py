@@ -31,7 +31,7 @@ from .errors import (
 from .identity import panel_serial_from_info
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from elke27_lib import (
         AreaState,
@@ -457,18 +457,20 @@ def async_reconcile_inventory(
 
 
 @callback
-def async_track_inventory(
+def async_track_inventory[T](
     hass: HomeAssistant,
     entry: Elke27ConfigEntry,
     platform: str,
     known_ids: set[int],
-    add_entities: Callable[[frozenset[int] | None], None],
+    objects: Callable[[PanelSnapshot], Mapping[int, T]],
+    add_entities: Callable[[Mapping[int, T]], None],
 ) -> None:
     """
     Add this platform's entities, and reconcile each session's inventory once.
 
-    Once the domain's inventory is set, ids it doesn't list get no entity. A
-    domain whose inventory field is None gets no reconcile. The last
+    add_entities gets the domain's snapshot objects. Once the domain's
+    inventory is set, it gets only the ids the inventory lists, so the others
+    get no entity. A domain whose inventory field is None gets no reconcile. The last
     reconciled id set is cleared while there is none, so every new session
     reconciles once. The previous set is kept across that gap to find ids
     whose entity was deleted while they were retired, so they are added again.
@@ -489,6 +491,13 @@ def async_track_inventory(
                 known_ids.discard(numeric_id)
 
     @callback
+    def _listed(snapshot: PanelSnapshot, ids: frozenset[int] | None) -> Mapping[int, T]:
+        found = objects(snapshot)
+        if ids is None:
+            return found
+        return {n: obj for n, obj in found.items() if n in ids}
+
+    @callback
     def _async_update() -> None:
         nonlocal reconciled, previous
         snapshot = coordinator.data
@@ -496,10 +505,10 @@ def async_track_inventory(
         ids = None if inventory is None else domain.ids(inventory)
         if ids is None or ids == reconciled:
             reconciled = ids
-            add_entities(ids)
+            add_entities(_listed(snapshot, ids))
             return
         _forget_deleted(ids)
-        add_entities(ids)
+        add_entities(_listed(snapshot, ids))
         async_reconcile_inventory(hass, entry, snapshot, platform, ids)
         reconciled = previous = ids
 

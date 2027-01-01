@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 from typing import TYPE_CHECKING, Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from elke27_lib import PanelInfo
 from elke27_lib.errors import (
     Elke27AuthError,
     Elke27ConnectionError,
@@ -22,6 +24,8 @@ from tests.conftest import (
     connection_event,
     connection_link_event,
     link_event,
+    make_coordinator,
+    panel_snapshot,
     reauth_flows,
 )
 
@@ -902,3 +906,20 @@ async def test_raw_ready_after_typed_only_drop_restores_entities(
         (logging.INFO, "Panel connection restored"),
     ]
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    ("reported", "expected"),
+    [("Main", "Main"), ("", "Configured"), (None, "Configured")],
+)
+def test_panel_name_falls_back_to_the_configured_name(
+    reported: str | None, expected: str
+) -> None:
+    """A panel name the panel reports empty or not at all uses the entry's name."""
+    hub = make_coordinator(MagicMock(), panel_name="Configured")
+    snapshot = dataclasses.replace(
+        panel_snapshot(), panel=PanelInfo(panel_name=reported)
+    )
+    hub._client = MagicMock(get_snapshot=MagicMock(return_value=snapshot))
+
+    assert hub.panel_name == expected

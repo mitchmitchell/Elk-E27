@@ -45,3 +45,7 @@ class TemperatureTest(unittest.TestCase):
         for raw_value, degrees in cases:
             with self.subTest(raw_value=raw_value):
                 assert temperature.normalize_temperature(raw_value) == degrees
+
+    def test_normalize_temperature_keeps_none(self) -> None:
+        """A temperature the panel hasn't reported stays None."""
+        assert temperature.normalize_temperature(None) is None

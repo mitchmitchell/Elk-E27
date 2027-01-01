@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+import dataclasses
 from typing import TYPE_CHECKING
 
 from elke27_lib import ThermostatState
 import pytest
 
+from homeassistant.const import STATE_UNKNOWN
 from homeassistant.util.unit_system import (
     METRIC_SYSTEM,
     US_CUSTOMARY_SYSTEM,
@@ -46,10 +48,11 @@ async def _load_climate(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
+    tstat: ThermostatState = _HALL_TSTAT,
 ) -> None:
     mock_client.snapshot = snapshot_with(
         mock_client.snapshot,
-        thermostats={1: _HALL_TSTAT},
+        thermostats={1: tstat},
     )
     mock_config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
@@ -133,3 +136,35 @@ async def test_climate_state_reports_setpoint_limits_in_display_unit(
         "min_temp": state.attributes["min_temp"],
         "max_temp": state.attributes["max_temp"],
     } == expected
+
+
+@pytest.mark.parametrize(
+    ("mode", "fan_mode", "state", "fan"),
+    [
+        ("HEAT", "AUTO", "heat", "auto"),
+        (None, None, STATE_UNKNOWN, None),
+        ("", "", STATE_UNKNOWN, None),
+        ("BOGUS", "BOGUS", STATE_UNKNOWN, None),
+    ],
+)
+async def test_missing_empty_or_unknown_modes_show_unknown(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    mode: str | None,
+    fan_mode: str | None,
+    state: str,
+    fan: str | None,
+) -> None:
+    """A mode that is None, empty or unknown shows unknown; so does its fan mode."""
+    tstat = dataclasses.replace(
+        _HALL_TSTAT, mode=mode, fan_mode=fan_mode, temperature=None
+    )
+    await _load_climate(hass, mock_config_entry, mock_client, tstat)
+
+    (entity_id,) = entity_ids(hass, "climate")
+    shown = hass.states.get(entity_id)
+    assert shown is not None
+    assert shown.state == state
+    assert shown.attributes.get("fan_mode") == fan
+    assert shown.attributes.get("current_temperature") is None
