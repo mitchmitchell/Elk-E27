@@ -16,7 +16,7 @@ from custom_components.elke27.errors import (
     NOT_ACCEPTED_TRANSLATION_KEY,
     NOT_CONNECTED_TRANSLATION_KEY,
 )
-from homeassistant.const import ATTR_CODE, STATE_UNAVAILABLE
+from homeassistant.const import ATTR_CODE, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.exceptions import HomeAssistantError
 
 if TYPE_CHECKING:
@@ -116,3 +116,40 @@ async def test_execute_not_ok_without_error_raises_not_accepted(
     with pytest.raises(HomeAssistantError) as err:
         await entity.async_lock()
     assert err.value.translation_key == NOT_ACCEPTED_TRANSLATION_KEY
+
+
+def _back_door(status: str | None, *, locked: bool | None = None) -> LockState:
+    return LockState(lock_id=1, name="Back Door", status=status, locked=locked)
+
+
+@pytest.mark.parametrize(
+    ("lock", "expected"),
+    [
+        (_back_door("UNLOCKED", locked=True), "locked"),
+        (_back_door("LOCKED", locked=False), "unlocked"),
+        (_back_door("LOCKED"), "locked"),
+        (_back_door(" on "), "locked"),
+        (_back_door("unlocked"), "unlocked"),
+        (_back_door(" OFF "), "unlocked"),
+        (_back_door("JAMMED"), STATE_UNKNOWN),
+        (_back_door(None), STATE_UNKNOWN),
+    ],
+)
+async def test_lock_state_from_locked_then_status_text(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: ClientHarness,
+    lock: LockState,
+    expected: str,
+) -> None:
+    """A known locked value wins; else status text is trimmed, uppercased, mapped."""
+    mock_client.snapshot = dataclasses.replace(
+        mock_client.snapshot, locks=MappingProxyType({1: lock})
+    )
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    state = hass.states.get(LOCK)
+    assert state is not None
+    assert state.state == expected

@@ -142,12 +142,14 @@ async def test_climate_state_reports_setpoint_limits_in_display_unit(
     ("mode", "fan_mode", "state", "fan"),
     [
         ("HEAT", "AUTO", "heat", "auto"),
+        (" COOL ", " ON ", "cool", "on"),
+        ("heat", "auto", "heat", "auto"),
         (None, None, STATE_UNKNOWN, None),
         ("", "", STATE_UNKNOWN, None),
         ("BOGUS", "BOGUS", STATE_UNKNOWN, None),
     ],
 )
-async def test_missing_empty_or_unknown_modes_show_unknown(
+async def test_mode_and_fan_mode_text_map_to_states(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_client: ClientHarness,
@@ -156,7 +158,7 @@ async def test_missing_empty_or_unknown_modes_show_unknown(
     state: str,
     fan: str | None,
 ) -> None:
-    """A mode that is None, empty or unknown shows unknown; so does its fan mode."""
+    """Mode text is trimmed and uppercased; None, empty or unknown shows unknown."""
     tstat = dataclasses.replace(
         _HALL_TSTAT, mode=mode, fan_mode=fan_mode, temperature=None
     )

@@ -103,7 +103,7 @@ class Elke27Lock(CoordinatorEntity[Elke27DataUpdateCoordinator], LockEntity):
         if lock.locked is not None:
             return bool(lock.locked)
         status = lock.status
-        if isinstance(status, str):
+        if status is not None:
             normalized = status.strip().upper()
             if normalized in {"ON", "LOCKED"}:
                 return True
