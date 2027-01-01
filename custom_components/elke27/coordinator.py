@@ -355,11 +355,8 @@ class Elke27DataUpdateCoordinator(DataUpdateCoordinator[PanelSnapshot]):
     def panel_name(self) -> str | None:
         """Return the panel name reported by the panel, else the configured name."""
         snapshot = self.get_snapshot()
-        if snapshot is not None:
-            panel_name = snapshot.panel.panel_name
-            # Temporary until elke27_lib ships py.typed.
-            if isinstance(panel_name, str) and panel_name:
-                return panel_name
+        if snapshot is not None and snapshot.panel.panel_name:
+            return snapshot.panel.panel_name
         return self._panel_name
 
     async def async_connect(self) -> None:

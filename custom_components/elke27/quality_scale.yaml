@@ -68,5 +68,7 @@ rules:
   strict-typing:
     status: todo
     comment: >-
-      CI runs strict mypy on custom_components/elke27; remaining isinstance/cast
-      at elke27_lib boundaries stay until elke27 ships py.typed.
+      CI runs strict mypy on custom_components/elke27 against elke27's own
+      types (it ships py.typed). Some event and arm-state inputs are still typed
+      Any and narrowed at runtime, and hassfest marks this done only for
+      integrations listed in Home Assistant core's .strict-typing file.

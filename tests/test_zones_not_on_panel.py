@@ -257,7 +257,6 @@ def _assert_retired(
     assert _entity_warnings(caplog) == warnings
 
 
-@pytest.mark.usefixtures("fast_backoff")
 def _retired_zone_ids(hass: HomeAssistant, entry: MockConfigEntry) -> list[int]:
     return [
         numeric_id
@@ -267,6 +266,7 @@ def _retired_zone_ids(hass: HomeAssistant, entry: MockConfigEntry) -> list[int]:
     ]
 
 
+@pytest.mark.usefixtures("fast_backoff")
 async def test_b1_zone_left_out_after_reconnect_is_retired(
     hass: HomeAssistant,
     entry: MockConfigEntry,

@@ -21,6 +21,8 @@ from .entity import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from elke27_lib import PanelSnapshot, ZoneDefinition, ZoneState
 
     from homeassistant.core import HomeAssistant
@@ -89,16 +91,16 @@ async def async_setup_entry(
     known_ids: set[int] = set()
     skipped_zone_ids: set[int] = set()
 
-    def _async_add_zones(listed: frozenset[int] | None) -> None:
+    def _async_add_zones(zones: Mapping[int, ZoneState]) -> None:
         snapshot = coordinator.data
         entities: list[Elke27ZoneBinarySensor] = []
-        if not snapshot.zones:
+        if not zones:
             _LOGGER.debug("No zones available for entity creation")
             return
         added = 0
         skipped = 0
         deferred = 0
-        for zone_id, zone in snapshot.zones.items():
+        for zone_id, zone in zones.items():
             zone_definition = snapshot.zone_definitions.get(zone_id)
             definition = _zone_definition_value(zone_definition)
             if definition == "UNDEFINED":
@@ -112,7 +114,7 @@ async def async_setup_entry(
                 skipped += 1
                 continue
             skipped_zone_ids.discard(zone_id)
-            if zone_id in known_ids or (listed is not None and zone_id not in listed):
+            if zone_id in known_ids:
                 continue
             if (
                 zone.area_id
@@ -138,7 +140,12 @@ async def async_setup_entry(
             async_add_entities(entities)
 
     async_track_inventory(
-        hass, entry, Platform.BINARY_SENSOR, known_ids, _async_add_zones
+        hass,
+        entry,
+        Platform.BINARY_SENSOR,
+        known_ids,
+        lambda snapshot: snapshot.zones,
+        _async_add_zones,
     )
 
 

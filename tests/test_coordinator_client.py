@@ -150,15 +150,18 @@ class TestHubPanelName:
         _entry, coordinator = await _hub_named(hass, mock_config_entry, "Configured")
         assert coordinator.panel_name == "Main Panel"
 
+    @pytest.mark.parametrize("reported", [None, ""])
     async def test_panel_name_falls_back_to_configured(
         self,
         hass: HomeAssistant,
         mock_config_entry: MockConfigEntry,
         mock_client: ClientHarness,
+        reported: str | None,
     ) -> None:
         """Without a snapshot name, the configured name is used."""
         mock_client.snapshot = dataclasses.replace(
-            mock_client.snapshot, panel=PanelInfo(mac=PANEL_MAC)
+            mock_client.snapshot,
+            panel=PanelInfo(mac=PANEL_MAC, panel_name=reported),
         )
         entry, coordinator = await _hub_named(hass, mock_config_entry, "Configured")
         assert coordinator.panel_name == "Configured"

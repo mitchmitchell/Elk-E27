@@ -22,6 +22,8 @@ from .entity import (
 from .errors import PinAction, pin_required_error
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from elke27_lib import LockState, PanelSnapshot
 
     from homeassistant.core import HomeAssistant
@@ -44,21 +46,27 @@ async def async_setup_entry(
     coordinator = data.coordinator
     known_ids: set[int] = set()
 
-    def _async_add_locks(listed: frozenset[int] | None) -> None:
-        snapshot = coordinator.data
+    def _async_add_locks(locks: Mapping[int, LockState]) -> None:
         entities: list[Elke27Lock] = []
-        if not snapshot.locks:
+        if not locks:
             _LOGGER.debug("No locks available for entity creation")
             return
-        for lock_id, lock in snapshot.locks.items():
-            if lock_id in known_ids or (listed is not None and lock_id not in listed):
+        for lock_id, lock in locks.items():
+            if lock_id in known_ids:
                 continue
             known_ids.add(lock_id)
             entities.append(Elke27Lock(coordinator, entry, lock_id, lock))
         if entities:
             async_add_entities(entities)
 
-    async_track_inventory(hass, entry, Platform.LOCK, known_ids, _async_add_locks)
+    async_track_inventory(
+        hass,
+        entry,
+        Platform.LOCK,
+        known_ids,
+        lambda snapshot: snapshot.locks,
+        _async_add_locks,
+    )
 
 
 class Elke27Lock(CoordinatorEntity[Elke27DataUpdateCoordinator], LockEntity):
@@ -95,7 +103,7 @@ class Elke27Lock(CoordinatorEntity[Elke27DataUpdateCoordinator], LockEntity):
         if lock.locked is not None:
             return bool(lock.locked)
         status = lock.status
-        if isinstance(status, str):
+        if status is not None:
             normalized = status.strip().upper()
             if normalized in {"ON", "LOCKED"}:
                 return True

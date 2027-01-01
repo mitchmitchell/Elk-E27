@@ -22,6 +22,8 @@ from .entity import (
 from .errors import PinAction, pin_required_error
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from elke27_lib import OutputState, PanelSnapshot
 
     from homeassistant.core import HomeAssistant
@@ -44,16 +46,13 @@ async def async_setup_entry(
     coordinator = data.coordinator
     known_output_ids: set[int] = set()
 
-    def _async_add_outputs(listed: frozenset[int] | None) -> None:
-        snapshot = coordinator.data
+    def _async_add_outputs(outputs: Mapping[int, OutputState]) -> None:
         entities: list[Elke27OutputSwitch] = []
-        if not snapshot.outputs:
+        if not outputs:
             _LOGGER.debug("No outputs available for entity creation")
             return
-        for output_id, output in snapshot.outputs.items():
-            if output_id in known_output_ids or (
-                listed is not None and output_id not in listed
-            ):
+        for output_id, output in outputs.items():
+            if output_id in known_output_ids:
                 continue
             known_output_ids.add(output_id)
             entities.append(Elke27OutputSwitch(coordinator, entry, output_id, output))
@@ -61,7 +60,12 @@ async def async_setup_entry(
             async_add_entities(entities)
 
     async_track_inventory(
-        hass, entry, Platform.SWITCH, known_output_ids, _async_add_outputs
+        hass,
+        entry,
+        Platform.SWITCH,
+        known_output_ids,
+        lambda snapshot: snapshot.outputs,
+        _async_add_outputs,
     )
 
 

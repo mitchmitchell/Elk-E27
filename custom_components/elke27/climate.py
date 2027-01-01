@@ -32,6 +32,8 @@ from .errors import PinAction, homeassistant_error, pin_required_error
 from .temperature import normalize_temperature
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from elke27_lib import PanelSnapshot, ThermostatState
 
     from homeassistant.core import HomeAssistant
@@ -75,21 +77,27 @@ async def async_setup_entry(
     coordinator = data.coordinator
     known_ids: set[int] = set()
 
-    def _async_add_tstats(listed: frozenset[int] | None) -> None:
-        snapshot = coordinator.data
+    def _async_add_tstats(thermostats: Mapping[int, ThermostatState]) -> None:
         entities: list[Elke27Thermostat] = []
-        if not snapshot.thermostats:
+        if not thermostats:
             _LOGGER.debug("No thermostats available for entity creation")
             return
-        for tstat_id, tstat in snapshot.thermostats.items():
-            if tstat_id in known_ids or (listed is not None and tstat_id not in listed):
+        for tstat_id, tstat in thermostats.items():
+            if tstat_id in known_ids:
                 continue
             known_ids.add(tstat_id)
             entities.append(Elke27Thermostat(coordinator, entry, tstat_id, tstat))
         if entities:
             async_add_entities(entities)
 
-    async_track_inventory(hass, entry, Platform.CLIMATE, known_ids, _async_add_tstats)
+    async_track_inventory(
+        hass,
+        entry,
+        Platform.CLIMATE,
+        known_ids,
+        lambda snapshot: snapshot.thermostats,
+        _async_add_tstats,
+    )
 
 
 class Elke27Thermostat(
@@ -145,10 +153,7 @@ class Elke27Thermostat(
             self._log_missing()
             return None
         mode = tstat.mode
-        # Temporary until elke27_lib ships py.typed (strict mypy treats fields as Any).
-        if isinstance(mode, str):
-            return _TSTAT_TO_HVAC_MODE.get(mode.strip().upper())
-        return None
+        return None if mode is None else _TSTAT_TO_HVAC_MODE.get(mode.strip().upper())
 
     @property
     def hvac_action(self) -> HVACAction | None:
@@ -204,10 +209,9 @@ class Elke27Thermostat(
         if tstat is None:
             return None
         fan_mode = tstat.fan_mode
-        # Temporary until elke27_lib ships py.typed (strict mypy treats fields as Any).
-        if isinstance(fan_mode, str):
-            return _TSTAT_TO_FAN_MODE.get(fan_mode.strip().upper())
-        return None
+        if fan_mode is None:
+            return None
+        return _TSTAT_TO_FAN_MODE.get(fan_mode.strip().upper())
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         """Set a new HVAC mode."""

@@ -23,6 +23,8 @@ from .entity import (
 from .errors import PinAction, pin_required_error
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from elke27_lib import LightState, PanelSnapshot
 
     from homeassistant.core import HomeAssistant
@@ -51,21 +53,27 @@ async def async_setup_entry(
     coordinator = data.coordinator
     known_ids: set[int] = set()
 
-    def _async_add_lights(listed: frozenset[int] | None) -> None:
-        snapshot = coordinator.data
+    def _async_add_lights(lights: Mapping[int, LightState]) -> None:
         entities: list[Elke27Light] = []
-        if not snapshot.lights:
+        if not lights:
             _LOGGER.debug("No lights available for entity creation")
             return
-        for light_id, light in snapshot.lights.items():
-            if light_id in known_ids or (listed is not None and light_id not in listed):
+        for light_id, light in lights.items():
+            if light_id in known_ids:
                 continue
             known_ids.add(light_id)
             entities.append(Elke27Light(coordinator, entry, light_id, light))
         if entities:
             async_add_entities(entities)
 
-    async_track_inventory(hass, entry, Platform.LIGHT, known_ids, _async_add_lights)
+    async_track_inventory(
+        hass,
+        entry,
+        Platform.LIGHT,
+        known_ids,
+        lambda snapshot: snapshot.lights,
+        _async_add_lights,
+    )
 
 
 class Elke27Light(CoordinatorEntity[Elke27DataUpdateCoordinator], LightEntity):
