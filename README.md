@@ -1102,11 +1102,11 @@ example an unused zone your installer removed, Elk E27 notices the next time it 
 to the panel. The same applies to areas (alarm control panels), outputs (switches),
 lights, locks and thermostats (climate). Elk E27 disables the entity, so it no longer
 shows as `unavailable`, logs one `WARNING` per kind listing the numbers, for example
-*Outputs no longer on the panel, their entities are disabled: 3*, and raises one issue
-under **Settings → System → Repairs**, *Elk E27 entities no longer on the panel*. The
-issue itself doesn't list the entities; they are listed only on the confirmation screen of
-its fix flow. Diagnostics list the numbers by kind under `not_on_panel`, and the `WARNING`
-log lists the numbers of the entities it just disabled. Nothing is deleted on its own.
+*Outputs no longer on the panel, their entities are disabled: 3; see Settings > System >
+Repairs*, and raises one issue under **Settings → System → Repairs**, *Elk E27 entities no
+longer on the panel*. Open the issue to see the entities. Diagnostics list the numbers by
+kind under `not_on_panel`, and the `WARNING` log lists the numbers of the entities it just
+disabled. Nothing is deleted on its own.
 
 Before the panel sends the complete list for a kind (areas, zones, outputs, lights, locks
 or thermostats), entities of that kind are still created from the current panel data, but
