@@ -191,6 +191,9 @@ panel. If an item has no name, a fallback such as `Area 1` or `Zone 12` is used.
 ### Climate (thermostats)
 
 - **HVAC modes:** Off, Heat, Cool and Heat/Cool (the panel's *Auto* mode).
+- **Unknown mode:** the thermostat shows `unknown` when its data is missing from the
+  current panel data, or when its mode is missing or unrecognized. It never shows a
+  made-up `off`; `off` means the panel reported the thermostat as off.
 - **Fan modes:** Auto, On.
 - **Setpoints:** a heat (low) and cool (high) setpoint, shown as a temperature range.
 - **Units and range:** the thermostat works in °F, 40–99 °F, whole degrees. On a Home Assistant
@@ -567,6 +570,15 @@ the call are not. An area that was already armed or in its exit delay is reporte
 (error 11028) while this call is bypassing or arming, the area is also reported as
 `already_armed`, and any zones this call had already bypassed are still listed, because
 they stay bypassed.
+
+**Fallback response:** in the rare case that every targeted area succeeded but the
+integration fails to build the normal response, the action still succeeds and logs an
+error, *Automatic arming succeeded, but its response data could not be built*. The
+fallback response contains the requested `mode`, and `any_bypassed` is still `true` if
+this call bypassed any zone (`false` otherwise). `bypassed_zone_labels` contains the
+labels of those zones, but may be incomplete or empty if creating the labels also fails.
+Both `bypassed_zones` and `areas` are empty lists. Automations should check `any_bypassed`
+rather than whether `bypassed_zones` or `areas` is empty.
 
 Example: arm away when everyone leaves, then notify which zones were bypassed
 (only if this call bypassed any).
@@ -1088,24 +1100,28 @@ shows as `unavailable` after the integration reloads, because the integration do
 that zone (see [Known issues](#known-issues)). When the panel stops reporting a zone, for
 example an unused zone your installer removed, Elk E27 notices the next time it connects
 to the panel. The same applies to areas (alarm control panels), outputs (switches),
-lights, locks and thermostats (climate). Elk E27 disables the entity, so it no longer shows
-as `unavailable`, logs one `WARNING` per kind listing the numbers, for example *Outputs no
-longer on the panel, their entities are disabled: 3*, and raises one issue under
-**Settings → System → Repairs**, *Elk E27 entities no longer on the panel*, that lists the
-entities. Nothing is deleted on its own. Diagnostics list the numbers by kind under
-`not_on_panel`.
+lights, locks and thermostats (climate). Elk E27 disables the entity, so it no longer
+shows as `unavailable`, logs one `WARNING` per kind listing the numbers, for example
+*Outputs no longer on the panel, their entities are disabled: 3; see Settings > System >
+Repairs*, and raises one issue under **Settings → System → Repairs**, *Elk E27 entities no
+longer on the panel*. Open the issue to see the entities. Diagnostics list the numbers by
+kind under `not_on_panel`, and the `WARNING` log lists the numbers of the entities it just
+disabled. Nothing is deleted on its own.
 
-Once the panel has sent a kind's complete list, an item the panel reports but leaves out
-of that list gets no entity. Lights, locks and thermostats are checked only once the panel
-has sent their complete list in that connection. Until then, entities are still added for
-the ones the panel reports, but none are disabled or enabled again. An entity whose item
-the panel hasn't sent yet in that connection, or a thermostat whose mode isn't known,
-shows `unknown`, never a made-up state such as `off`.
+Before the panel sends the complete list for a kind (areas, zones, outputs, lights, locks
+or thermostats), entities of that kind are still created from the current panel data, but
+no existing entity of that kind is disabled or enabled again. Once the panel has sent a
+kind's complete list, an item whose number isn't in that list gets no new entity, even if
+the panel reports the item itself, and the integration disables or re-enables existing
+entities of that kind to match the list. An entity whose item the panel hasn't sent yet in
+that connection, or a thermostat whose mode isn't known, shows `unknown`, never a made-up
+state such as `off`.
 
-- **To delete them:** open the issue and select **Submit**. The screen lists the entities
-  first; submitting deletes only those, along with their history link. You can also delete
-  such an entity directly in Home Assistant, instead of through the Repairs issue. The
-  issue then drops it from its list, and closes once none are left.
+- **To delete them:** open the issue to show its confirmation screen. Only this screen
+  lists the entities that will be deleted. Select **Submit** to delete only those, along
+  with their history link. You can also delete such an entity directly in Home Assistant,
+  instead of through the Repairs issue. The confirmation screen then no longer lists it,
+  and the issue closes once none are left.
 - **To keep them:** close the issue's screen. The entities stay disabled, with any names,
   areas and settings you gave them.
 - **If you enable one again** while the panel still leaves it out, Home Assistant reloads
@@ -1113,9 +1129,9 @@ shows `unknown`, never a made-up state such as `off`.
   another `WARNING`. This is expected. Add it back on the panel instead, or delete the
   entity through the issue.
 - **If it comes back on the panel,** its entity is turned back on the next time the panel
-  connects, but only if the integration disabled it. It leaves the Repairs issue, which
-  clears once nothing is listed. Home Assistant reloads the integration shortly after to
-  show it again.
+  connects, but only if the integration disabled it. The Repairs issue no longer includes
+  it on its confirmation screen, and clears once no such entities remain. Home Assistant
+  reloads the integration shortly after to show it again.
 
 An entity you disabled yourself is never changed, whether the panel reports it or not.
 Nothing changes while the panel is disconnected or still loading, so a dropped link never
