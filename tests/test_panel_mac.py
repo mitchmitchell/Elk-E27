@@ -42,7 +42,7 @@ from homeassistant.helpers import issue_registry as ir
 from tests.conftest import HOST, INTEGRATION_ID, LINK_KEYS_JSON, PORT, panel_snapshot
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import AsyncGenerator
 
     from homeassistant.core import HomeAssistant
 
@@ -111,8 +111,14 @@ def test_panel_mac_from_discovered_typed() -> None:
 
 
 @pytest.fixture
-def flow_client() -> Generator[Any]:
-    """Patch the config flow client, integration ID and entry setup."""
+async def flow_client(hass: HomeAssistant) -> AsyncGenerator[Any]:
+    """
+    Patch the config flow client, integration ID and entry setup.
+
+    A successful reauth schedules a reload of the entry. It is drained before
+    the patches are undone, so it never runs the real entry setup or writes to
+    storage after the test.
+    """
     client: Any = create_autospec(Elke27Client, instance=True)
     client.async_link.return_value = LINK_KEYS
     client.wait_ready.return_value = True
@@ -132,6 +138,7 @@ def flow_client() -> Generator[Any]:
         patch("custom_components.elke27.async_setup_entry", return_value=True),
     ):
         yield client
+        await hass.async_block_till_done()
 
 
 async def _manual(hass: HomeAssistant) -> dict[str, Any]:
